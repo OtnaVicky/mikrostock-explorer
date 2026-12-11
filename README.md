@@ -115,6 +115,10 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
 - **Urungkan / Ulangi**: `Ctrl+Z` dan `Ctrl+Y` (juga di menu **…**) membatalkan/mengulangi operasi berkas
   terakhir: ganti nama (termasuk batch), hapus (dipulihkan dari Recycle Bin), item baru, salin/tempel,
   potong/tempel, kompres & ekstrak ZIP, dan pintasan. Hingga 50 langkah undo.
+- **Pratinjau panel Detail**: gambar dan video tampil besar di atas panel Detail (klik untuk membuka
+  pratinjau ukuran penuh); file teks/kode menampilkan cuplikan isi (hingga 2500 karakter pertama).
+- **Pemulihan sesi tab**: tab yang terbuka beserta riwayat dan pengaturannya disimpan otomatis
+  dan dipulihkan saat aplikasi dibuka lagi — bisa dimatikan lewat **… → Opsi → Umum**.
 et view;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (\\HOST\share\…) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada
