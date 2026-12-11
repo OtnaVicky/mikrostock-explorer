@@ -112,6 +112,9 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   perilaku Explorer asli. Tersimpan di `localStorage` (`mse-folderviews`).
 - **Ikon shell asli**: file `.exe`/`.dll`/`.lnk` dan sejenisnya menampilkan ikon aslinya sendiri
   (diekstrak melalui `ExtractAssociatedIcon` dan di-cache di `userData/icons`) di semua tampilan.
+- **Urungkan / Ulangi**: `Ctrl+Z` dan `Ctrl+Y` (juga di menu **…**) membatalkan/mengulangi operasi berkas
+  terakhir: ganti nama (termasuk batch), hapus (dipulihkan dari Recycle Bin), item baru, salin/tempel,
+  potong/tempel, kompres & ekstrak ZIP, dan pintasan. Hingga 50 langkah undo.
 et view;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (\\HOST\share\…) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada

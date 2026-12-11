@@ -28,6 +28,10 @@ interface Props {
   onImportMeta: () => void;
   onDuplicates: () => void;
   duplicatesDisabled?: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
   canPaste: boolean;
   onCut: () => void;
   onCopy: () => void;
@@ -70,6 +74,10 @@ export function CommandBar({
   onImportMeta,
   onDuplicates,
   duplicatesDisabled,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
   canPaste,
   onCut,
   onCopy,
@@ -468,6 +476,26 @@ export function CommandBar({
                 close();
               }}
             />
+            <MenuItem
+              label="Urungkan"
+              icon={G.undo}
+              shortcut="Ctrl+Z"
+              disabled={!canUndo}
+              onClick={() => {
+                close();
+                onUndo();
+              }}
+            />
+            <MenuItem
+              label="Ulangi"
+              icon={G.redo}
+              shortcut="Ctrl+Y"
+              disabled={!canRedo}
+              onClick={() => {
+                close();
+                onRedo();
+              }}
+            />
             <MenuSeparator />
             <MenuItem
               label="Periksa pembaruan"
@@ -560,7 +588,7 @@ export function CommandBar({
               icon={G.info}
               onClick={() => {
                 close();
-                onAction("Mikrostock Explorer 0.2.0 — tiruan UI, bukan bagian dari Microsoft.");
+                onAction("Mikrostock Explorer 0.3.0 — tiruan UI, bukan bagian dari Microsoft.");
               }}
             />
           </>

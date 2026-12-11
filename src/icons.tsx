@@ -42,6 +42,8 @@ export const G = {
   pin: "\uE718",
   unpin: "\uE77A",
   filter: "\uE71C",
+  undo: "\uE7A7",
+  redo: "\uE7A8",
   details: "\uE946",
   grid: "\uE80A",
   list: "\uE8FD",

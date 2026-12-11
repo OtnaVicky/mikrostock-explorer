@@ -286,6 +286,122 @@ export default function App() {
   const [sys, setSys] = useState<SysInfo | null>(null);
   const [dirCache, setDirCache] = useState<Record<string, FsItem[]>>({});
   const [zipEntries, setZipEntries] = useState<Record<string, ZipEntry[]>>({});
+
+  /* ---------------- undo / redo (file operations) ---------------- */
+
+  type UndoOp =
+    | { k: "trash"; paths: string[] }
+    | { k: "rename"; pairs: { src: string; name: string }[] }
+    | { k: "restoreByOrig"; paths: string[] }
+    | { k: "move"; items: { src: string; destDir: string }[] }
+    | { k: "copy"; items: { src: string; destDir: string }[] };
+
+  interface UndoEntry {
+    label: string;
+    undo: UndoOp[];
+    redo: UndoOp[];
+  }
+
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<UndoEntry[]>([]);
+
+  const pushUndo = (entry: UndoEntry) => {
+    setUndoStack((s) => [...s.slice(-49), entry]);
+    setRedoStack([]);
+  };
+
+  const normUndoKey = (p: string) =>
+    `p:${p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()}`;
+
+  const applyUndoOp = async (op: UndoOp) => {
+    const api = window.winApi?.fs;
+    if (!api) return;
+    try {
+      switch (op.k) {
+        case "trash":
+          await api.trash(op.paths);
+          break;
+        case "rename": {
+          const dests = await api.renameMany(op.pairs);
+          op.pairs.forEach((pr, i) => {
+            if (dests[i]) store.renameKey(normUndoKey(pr.src), normUndoKey(dests[i]));
+          });
+          break;
+        }
+        case "restoreByOrig": {
+          const bin = await api.listRecycleBin();
+          const want = new Map(
+            op.paths.map((p) => [p.replace(/\//g, "\\").toLowerCase(), p] as const),
+          );
+          const infos: string[] = [];
+          const sorted = [...bin].sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
+          for (const it of sorted) {
+            if (!it.infoPath || !it.originalPath) continue;
+            const key = it.originalPath.replace(/\//g, "\\").toLowerCase();
+            if (want.has(key)) {
+              infos.push(it.infoPath);
+              want.delete(key);
+            }
+          }
+          if (infos.length) await api.restoreRecycle(infos);
+          break;
+        }
+        case "move":
+          for (const it of op.items) await api.copyItems([it.src], it.destDir, "move");
+          break;
+        case "copy":
+          for (const it of op.items) await api.copyItems([it.src], it.destDir, "copy");
+          break;
+      }
+    } catch {
+      /* best effort per op */
+    }
+  };
+
+  const refreshAfterUndo = (ops: UndoOp[]) => {
+    const dirs = new Set<string>();
+    for (const op of ops) {
+      if (op.k === "trash" || op.k === "restoreByOrig") {
+        op.paths.forEach((p) => dirs.add(parentDir(p)));
+      } else if (op.k === "rename") {
+        op.pairs.forEach((pr) => dirs.add(parentDir(pr.src)));
+      } else {
+        op.items.forEach((it) => {
+          dirs.add(it.destDir);
+          dirs.add(parentDir(it.src));
+        });
+      }
+    }
+    invalidateLoc("RecycleBin");
+    let reload = false;
+    dirs.forEach((d) => {
+      if (!d) return;
+      const loc = dirLoc(d);
+      if (loc === active.loc) reload = true;
+      else invalidateLoc(loc);
+    });
+    if (reload) reloadCurrent();
+  };
+
+  const runUndo = async () => {
+    const entry = undoStack[undoStack.length - 1];
+    if (!entry) return;
+    setUndoStack((s) => s.slice(0, -1));
+    setRedoStack((s) => [...s, entry]);
+    for (const op of entry.undo) await applyUndoOp(op);
+    refreshAfterUndo(entry.undo);
+    showToast(`Dibatalkan: ${entry.label}.`);
+  };
+
+  const runRedo = async () => {
+    const entry = redoStack[redoStack.length - 1];
+    if (!entry) return;
+    setRedoStack((s) => s.slice(0, -1));
+    setUndoStack((s) => [...s, entry]);
+    for (const op of entry.redo) await applyUndoOp(op);
+    refreshAfterUndo(entry.redo);
+    showToast(`Diulangi: ${entry.label}.`);
+  };
   const [loadingLoc, setLoadingLoc] = useState<string | null>(null);
   const [errorLoc, setErrorLoc] = useState<Record<string, string>>({});
   const [refreshTick, setRefreshTick] = useState(0);
@@ -804,6 +920,13 @@ export default function App() {
     if (!dest) return;
     try {
       const created = await api.zipExtract(zipPath, targets, dest);
+      if (created.length) {
+        pushUndo({
+          label: `mengekstrak ${created.length} item dari arsip`,
+          undo: [{ k: "trash", paths: created }],
+          redo: [{ k: "restoreByOrig", paths: created }],
+        });
+      }
       showToast(`Diekstrak ${created.length} file ke ${dest}.`);
       const destKey = dirLoc(dest);
       if (destKey === active.loc) reloadCurrent();
@@ -971,7 +1094,34 @@ export default function App() {
     const timer = window.setTimeout(() => setShowProgress(true), 400);
     setRefreshing(true);
     try {
-      return await api.copyWithPlan(plan.plan, mode, decisions, opId);
+      const result = await api.copyWithPlan(plan.plan, mode, decisions, opId);
+      if (result) {
+        const createdAll = result.created;
+        if (createdAll.length) {
+          if (mode === "copy") {
+            pushUndo({
+              label: `menyalin ${createdAll.length} item`,
+              undo: [{ k: "trash", paths: createdAll }],
+              redo: [{ k: "restoreByOrig", paths: createdAll }],
+            });
+          } else {
+            const undoItems = createdAll.map((destPath, i) => ({
+              src: destPath,
+              destDir: parentDir(sources[i] ?? destPath),
+            }));
+            const redoItems = createdAll.map((destPath, i) => ({
+              src: sources[i] ?? destPath,
+              destDir: destAbs,
+            }));
+            pushUndo({
+              label: `memindahkan ${createdAll.length} item`,
+              undo: [{ k: "move", items: undoItems }],
+              redo: [{ k: "move", items: redoItems }],
+            });
+          }
+        }
+      }
+      return result;
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? "";
       const cancelled = /cancelled/i.test(msg);
@@ -1243,6 +1393,13 @@ export default function App() {
         created.push(await api.createShortcut(p, dest));
       }
       patch({ sel: created, focusId: created[0] ?? null });
+      if (created.length) {
+        pushUndo({
+          label: `membuat ${created.length} pintasan`,
+          undo: [{ k: "trash", paths: created }],
+          redo: [{ k: "restoreByOrig", paths: created }],
+        });
+      }
       showToast("Pintasan ditempel.");
       reloadCurrent();
     } catch {
@@ -1285,6 +1442,14 @@ export default function App() {
       removeRecycleFromCache(new Set(infos));
       restored.forEach((p) => invalidateLoc(dirLoc(parentDir(p))));
       patch({ sel: [] });
+      pushUndo({
+        label:
+          restored.length > 1
+            ? `memulihkan ${restored.length} item`
+            : `memulihkan "${targets[0].name}"`,
+        undo: [{ k: "trash", paths: restored }],
+        redo: [{ k: "restoreByOrig", paths: restored }],
+      });
       showToast(restored.length > 1 ? `${restored.length} item dipulihkan.` : "Item dipulihkan.");
     } catch {
       showToast("Gagal memulihkan item.");
@@ -1359,6 +1524,12 @@ export default function App() {
       removeFromCaches(new Set(paths));
       invalidateLoc("RecycleBin");
       patch({ sel: [] });
+      pushUndo({
+        label:
+          paths.length > 1 ? `menghapus ${paths.length} item` : `menghapus "${targets[0].name}"`,
+        undo: [{ k: "restoreByOrig", paths }],
+        redo: [{ k: "trash", paths }],
+      });
       showToast(
         paths.length > 1
           ? `${paths.length} item dipindahkan ke Recycle Bin.`
@@ -1432,6 +1603,11 @@ export default function App() {
         oldKey,
         `p:${newPath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()}`,
       );
+      pushUndo({
+        label: `mengganti nama "${item.name}"`,
+        undo: [{ k: "rename", pairs: [{ src: newPath, name: item.name }] }],
+        redo: [{ k: "rename", pairs: [{ src: oldPath, name }] }],
+      });
       showToast(`Diganti nama menjadi “${name}”.`);
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? "";
@@ -1453,6 +1629,16 @@ export default function App() {
     affected.forEach((loc) => invalidateLoc(loc));
     patch({ sel: dests });
     reloadCurrent();
+    pushUndo({
+      label: `mengganti nama ${pairs.length} item`,
+      undo: [
+        {
+          k: "rename",
+          pairs: pairs.map((p, i) => ({ src: dests[i] ?? p.src, name: lastSegment(p.src) })),
+        },
+      ],
+      redo: [{ k: "rename", pairs }],
+    });
     showToast(`${pairs.length} item diganti namanya.`);
   };
 
@@ -1515,6 +1701,14 @@ export default function App() {
       } else {
         invalidateLoc(dirLoc(dest));
       }
+      pushUndo({
+        label:
+          kind === "folder"
+            ? `membuat folder "${lastSegment(created)}"`
+            : `membuat "${lastSegment(created)}"`,
+        undo: [{ k: "trash", paths: [created] }],
+        redo: [{ k: "restoreByOrig", paths: [created] }],
+      });
       showToast(kind === "folder" ? "Folder baru dibuat." : "Dokumen teks dibuat.");
     } catch {
       showToast("Gagal membuat item baru.");
@@ -1532,6 +1726,11 @@ export default function App() {
     setRefreshing(true);
     try {
       const zipPath = await api.zip(targets.map((t) => t.absPath!), dest);
+      pushUndo({
+        label: `mengompres "${lastSegment(zipPath)}"`,
+        undo: [{ k: "trash", paths: [zipPath] }],
+        redo: [{ k: "restoreByOrig", paths: [zipPath] }],
+      });
       showToast(`“${lastSegment(zipPath)}” dibuat.`);
       refreshAfterExternalChange(zipPath);
     } catch {
@@ -1547,6 +1746,11 @@ export default function App() {
     setRefreshing(true);
     try {
       const out = await api.unzip(item.absPath, dest);
+      pushUndo({
+        label: `mengekstrak "${item.name}"`,
+        undo: [{ k: "trash", paths: [out] }],
+        redo: [{ k: "restoreByOrig", paths: [out] }],
+      });
       showToast(`Diekstrak ke “${lastSegment(out)}”.`);
       refreshAfterExternalChange(out);
     } catch {
@@ -2473,6 +2677,21 @@ export default function App() {
         goBack();
       } else if (e.altKey && e.key === "ArrowRight") {
         goForward();
+      } else if (
+        e.ctrlKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "z" &&
+        !typing
+      ) {
+        e.preventDefault();
+        void runUndo();
+      } else if (
+        !typing &&
+        ((e.ctrlKey && e.key.toLowerCase() === "y") ||
+          (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "z"))
+      ) {
+        e.preventDefault();
+        void runRedo();
       } else if (e.key === "F2" && active.sel.length > 0) {
         e.preventDefault();
         doRename();
@@ -2532,6 +2751,10 @@ export default function App() {
         onExportMeta={() => setShowExport(true)}
         onImportMeta={() => setShowImport(true)}
         onDuplicates={() => setShowDuplicates(true)}
+        onUndo={() => void runUndo()}
+        onRedo={() => void runRedo()}
+        canUndo={undoStack.length > 0}
+        canRedo={redoStack.length > 0}
         duplicatesDisabled={!window.winApi?.fs}
         onSelectAll={() => {
           if (viewData.kind !== "home") patch({ sel: sortedItems.map((i) => i.id) });
