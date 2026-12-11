@@ -1,0 +1,2759 @@
+import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { AddressBar } from "./components/AddressBar";
+import { CommandBar } from "./components/CommandBar";
+import { Content } from "./components/Content";
+import { ContextMenu, type CtxEntry } from "./components/ContextMenu";
+import { DetailsPane } from "./components/DetailsPane";
+import { NavPane } from "./components/NavPane";
+import { Preview } from "./components/Preview";
+import { PropertiesDialog } from "./components/PropertiesDialog";
+import { ConflictDialog } from "./components/ConflictDialog";
+import { FolderOptionsDialog } from "./components/FolderOptionsDialog";
+import { ShareDialog } from "./components/ShareDialog";
+import { ShortcutWizard } from "./components/ShortcutWizard";
+import { ExportDialog, type ExportOptions } from "./components/ExportDialog";
+import { ImportDialog } from "./components/ImportDialog";
+import { BatchRenameDialog } from "./components/BatchRenameDialog";
+import { DuplicateDialog } from "./components/DuplicateDialog";
+import { UpdateDialog, type UpdateState } from "./components/UpdateDialog";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+import { StatusBar } from "./components/StatusBar";
+import { TagDialog } from "./components/TagDialog";
+import { TagManager } from "./components/TagManager";
+import { TitleBar } from "./components/TitleBar";
+import { getView, type FolderView, type FsItem } from "./data";
+import {
+  HAS_FS,
+  buildDirView,
+  dirLoc,
+  fetchDir,
+  fetchGalleryImages,
+  fetchRecycleBin,
+  fetchSearch,
+  fetchZipEntries,
+  fetchNetworkComputers,
+  fetchNetworkShares,
+  isComputerRootPath,
+  buildZipView,
+  isZipLoc,
+  zipChildrenOf,
+  zipFlatItems,
+  zipLoc,
+  zipLocParts,
+  composeMetaCsv,
+  composeMetaJson,
+  parseMetaText,
+  friendlyLabel,
+  isImageItem,
+  isVideoItem,
+  kindMatches,
+  lastSegment,
+  locFor,
+  parentDir,
+  pathOfLoc,
+  quickAccessItems,
+  samePath,
+  searchRootOf,
+  statRealPath,
+  thisPcItems,
+  titleOfLoc,
+  type SysInfo,
+} from "./fs";
+import type { ConflictItem, CopyDecision } from "./fs";
+import { groupOf } from "./grouping";
+import type { ExportRow, ImportPlan } from "./fs";
+import { G, Icon } from "./icons";
+import { fmtSize } from "./format";
+import { LABELS, TAG_COLORS, type TagDef } from "./meta";
+import { metaKeyOf, useMetaStore } from "./store";
+import type { FolderOpts, GroupBy, SearchKind, SortKey, Theme, ViewMode } from "./types";
+
+interface Tab {
+  id: string;
+  loc: string;
+  hist: string[];
+  hi: number;
+  view: ViewMode;
+  sortKey: SortKey;
+  sortDir: 1 | -1;
+  groupBy: GroupBy;
+  searchKind: SearchKind;
+  focusId: string | null;
+  sel: string[];
+  search: string;
+  pinned: boolean;
+}
+
+function makeTab(loc: string, base?: Tab): Tab {
+  return {
+    id: crypto.randomUUID(),
+    loc,
+    hist: [loc],
+    hi: 0,
+    view: base?.view ?? "large",
+    sortKey: base?.sortKey ?? "name",
+    sortDir: base?.sortDir ?? 1,
+    groupBy: base?.groupBy ?? "none",
+    searchKind: base?.searchKind ?? "all",
+    focusId: base?.focusId ?? null,
+    sel: [],
+    search: "",
+    pinned: false,
+  };
+}
+
+interface Ctx {
+  x: number;
+  y: number;
+  item?: FsItem;
+}
+
+const DEFAULT_FOLDER_OPTS: FolderOpts = {
+  hideExtensions: true,
+  showHidden: false,
+  recursiveSearch: true,
+  startup: "Home",
+};
+
+function loadFolderOpts(): FolderOpts {
+  try {
+    const raw = JSON.parse(localStorage.getItem("mse-fopt") || "null");
+    return { ...DEFAULT_FOLDER_OPTS, ...(raw ?? {}) };
+  } catch {
+    return DEFAULT_FOLDER_OPTS;
+  }
+}
+
+const INITIAL_FOLDER_OPTS = loadFolderOpts();
+
+/** Initial loc/view inherited when this window was opened from another window. */
+interface InitialParams {
+  loc?: string;
+  view?: ViewMode;
+  sortKey?: SortKey;
+  sortDir?: 1 | -1;
+  groupBy?: GroupBy;
+}
+
+function loadInitialParams(): InitialParams {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const view = q.get("view");
+    const sortKey = q.get("sortKey");
+    const sortDir = q.get("sortDir");
+    const groupBy = q.get("groupBy");
+    return {
+      loc: q.get("loc") || undefined,
+      view:
+        view && ["small", "medium", "large", "xlarge", "list", "tiles"].includes(view)
+          ? (view as ViewMode)
+          : undefined,
+      sortKey:
+        sortKey && ["name", "date", "type", "size"].includes(sortKey)
+          ? (sortKey as SortKey)
+          : undefined,
+      sortDir: sortDir === "-1" ? -1 : sortDir === "1" ? 1 : undefined,
+      groupBy:
+        groupBy && ["none", "name", "date", "type", "size"].includes(groupBy)
+          ? (groupBy as GroupBy)
+          : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+const INITIAL_PARAMS = loadInitialParams();
+
+/** Most recently modified files across the shell folders (Beranda → Terbaru). */
+async function loadRecent(sys: SysInfo, includeHidden = false): Promise<FsItem[]> {
+  const dirs = [sys.folders.desktop, sys.folders.documents, sys.folders.downloads, sys.folders.pictures];
+  const lists = await Promise.all(dirs.map((d) => fetchDir(d, includeHidden).catch(() => [] as FsItem[])));
+  const files = lists.flat().filter((i) => i.kind === "file" || i.kind === "shortcut");
+  files.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0));
+  return files.slice(0, 12).map((i) => ({
+    ...i,
+    path: friendlyLabel(parentDir(i.absPath ?? ""), sys),
+  }));
+}
+
+export default function App() {
+  const [theme, setTheme] = useState<Theme>(() => {
+    const stored = localStorage.getItem("mse-theme");
+    return stored === "dark" || stored === "system" ? stored : "light";
+  });
+  const [systemDark, setSystemDark] = useState<boolean>(() =>
+    typeof window !== "undefined" && window.matchMedia
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    const sync = () => setSystemDark(mq.matches);
+    const onVis = () => {
+      if (!document.hidden) sync();
+    };
+    mq.addEventListener("change", onChange);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      mq.removeEventListener("change", onChange);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+  const resolvedTheme: "light" | "dark" =
+    theme === "system" ? (systemDark ? "dark" : "light") : theme;
+  const [tabs, setTabs] = useState<Tab[]>(() => [
+    makeTab(INITIAL_PARAMS.loc ?? INITIAL_FOLDER_OPTS.startup, {
+      view: INITIAL_PARAMS.view,
+      sortKey: INITIAL_PARAMS.sortKey,
+      sortDir: INITIAL_PARAMS.sortDir,
+      groupBy: INITIAL_PARAMS.groupBy,
+    } as Tab),
+  ]);
+  const [activeId, setActiveId] = useState(() => tabs[0].id);
+  const [ctx, setCtx] = useState<Ctx | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const store = useMetaStore();
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("mse-details") !== "0");
+  const [tagDialog, setTagDialog] = useState<{ tag?: TagDef } | null>(null);
+  const [tagManager, setTagManager] = useState(false);
+  const [sys, setSys] = useState<SysInfo | null>(null);
+  const [dirCache, setDirCache] = useState<Record<string, FsItem[]>>({});
+  const [zipEntries, setZipEntries] = useState<Record<string, ZipEntry[]>>({});
+  const [loadingLoc, setLoadingLoc] = useState<string | null>(null);
+  const [errorLoc, setErrorLoc] = useState<Record<string, string>>({});
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [clipboard, setClipboard] = useState<{ paths: string[]; mode: "copy" | "cut" } | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [dragPaths, setDragPaths] = useState<string[] | null>(null);
+  const [dropLoc, setDropLoc] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<{ path: string; name: string }[]>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem("mse-pinned") || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [propsItems, setPropsItems] = useState<FsItem[] | null>(null);
+  const [tabCtx, setTabCtx] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [searchFocusSignal, setSearchFocusSignal] = useState(0);
+  const [conflictItems, setConflictItems] = useState<ConflictItem[] | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+  const conflictResolverRef = useRef<((d: Record<string, CopyDecision> | null) => void) | null>(null);
+  const [copyProgress, setCopyProgress] = useState<{
+    opId: string;
+    mode: string;
+    current: string;
+    done: number;
+    total: number;
+  } | null>(null);
+  const [showProgress, setShowProgress] = useState(false);
+  const [folderOpts, setFolderOpts] = useState<FolderOpts>(INITIAL_FOLDER_OPTS);
+  const [showFolderOpts, setShowFolderOpts] = useState(false);
+  const [shareItems, setShareItems] = useState<FsItem[] | null>(null);
+  const [showShortcutWizard, setShowShortcutWizard] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [batchItems, setBatchItems] = useState<FsItem[] | null>(null);
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const manualCheckRef = useRef(false);
+  const closedTabsRef = useRef<{ loc: string; view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy }[]>([]);
+
+  const anchorRef = useRef<string | null>(null);
+  const loadedTickRef = useRef<Record<string, number>>({});
+  const typeBufRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
+  const toastTimer = useRef<number | undefined>(undefined);
+  const refreshTimer = useRef<number | undefined>(undefined);
+
+  const active = tabs.find((t) => t.id === activeId) ?? tabs[0];
+  const viewData: FolderView = useMemo(() => {
+    const loc = active.loc;
+    if (!HAS_FS || !sys) return getView(loc);
+    const searching = active.search.trim().length > 0 && folderOpts.recursiveSearch;
+    const p = pathOfLoc(loc);
+    if (p) {
+      return buildDirView(
+        p,
+        sys,
+        searching ? dirCache[`search:${loc}`] ?? [] : dirCache[loc] ?? [],
+      );
+    }
+    if (isZipLoc(loc)) {
+      const parts = zipLocParts(loc);
+      if (parts) {
+        const all = zipEntries[parts.zipPath] ?? [];
+        const items = searching ? zipFlatItems(all, parts.zipPath) : (dirCache[loc] ?? []);
+        return buildZipView(parts.zipPath, parts.inner, sys, items);
+      }
+    }
+    if (loc === "Home") {
+      if (searching) {
+        return { ...getView("Home"), kind: "folder", items: dirCache[`search:${loc}`] ?? [] };
+      }
+      const pinnedItems: FsItem[] = pinned.flatMap((p) =>
+        Object.values(sys.folders).some((f) => samePath(f, p.path))
+          ? []
+          : [
+              {
+                id: `pin:${p.path}`,
+                name: p.name,
+                kind: "folder" as const,
+                type: "Folder File",
+                absPath: p.path,
+                target: dirLoc(p.path),
+              },
+            ],
+      );
+      return {
+        ...getView("Home"),
+        items: [...quickAccessItems(sys), ...pinnedItems, ...(dirCache["Home"] ?? [])],
+      };
+    }
+    if (loc === "Gallery") {
+      if (searching) {
+        return { ...getView("Gallery"), kind: "folder", items: dirCache[`search:${loc}`] ?? [] };
+      }
+      return { ...getView("Gallery"), items: dirCache["Gallery"] ?? [] };
+    }
+    if (loc === "This PC") {
+      if (searching) {
+        return { ...getView("This PC"), kind: "folder", items: dirCache[`search:${loc}`] ?? [] };
+      }
+      return { ...getView("This PC"), items: thisPcItems(sys) };
+    }
+    if (loc === "Network") {
+      return {
+        key: "Network",
+        title: "Jaringan",
+        kind: "network" as const,
+        crumbs: [{ label: "Jaringan", key: "Network" }],
+        items: dirCache["Network"] ?? [],
+      };
+    }
+    if (loc === "RecycleBin") {
+      return { ...getView("RecycleBin"), items: dirCache["RecycleBin"] ?? [] };
+    }
+    return getView(loc);
+  }, [active.loc, sys, dirCache, pinned, active.search, folderOpts, zipEntries]);
+
+  const getMetaFor = (item: FsItem) => store.get(metaKeyOf(item, active.loc));
+
+  const query = active.search.trim().toLowerCase();
+  const filtered = !query
+    ? viewData.items
+    : viewData.items
+        .filter((item) => kindMatches(item, active.searchKind))
+        .filter((item) => {
+        const meta = getMetaFor(item);
+        const tagText = meta.tags.map((id) => store.tags.find((t) => t.id === id)?.name ?? "").join(" ");
+        const labelText = meta.labels.map((id) => LABELS.find((l) => l.id === id)?.name ?? "").join(" ");
+        if (query.startsWith("#")) {
+          const needle = query.slice(1);
+          return meta.tags.some((id) => {
+            const tag = store.tags.find((t) => t.id === id);
+            return id.startsWith(needle) || (tag?.name.toLowerCase().startsWith(needle) ?? false);
+          });
+        }
+        if (query.startsWith("@")) {
+          const needle = query.slice(1);
+          return meta.labels.some((id) => {
+            const label = LABELS.find((l) => l.id === id);
+            return (
+              (label?.name.toLowerCase().startsWith(needle) ?? false) || label?.short.toLowerCase() === needle
+            );
+          });
+        }
+        return [item.name, item.type ?? "", meta.comment, tagText, labelText]
+          .join(" ")
+          .toLowerCase()
+          .includes(query);
+      });
+
+  const sortedItems = [...filtered].sort((a, b) => {
+    if (active.groupBy !== "none") {
+      const ga = groupOf(a, active.groupBy);
+      const gb = groupOf(b, active.groupBy);
+      let primary = ga.ord - gb.ord;
+      if (primary === 0 && ga.label !== gb.label) primary = ga.label.localeCompare(gb.label, "id");
+      if (primary !== 0) return primary;
+    }
+    let result = 0;
+    switch (active.sortKey) {
+      case "name":
+        result = a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" });
+        break;
+      case "date":
+        result = (a.ts ?? 0) - (b.ts ?? 0);
+        break;
+      case "type":
+        result = (a.type ?? "").localeCompare(b.type ?? "", "id") || a.name.localeCompare(b.name, "id");
+        break;
+      case "size":
+        result = (a.bytes ?? 0) - (b.bytes ?? 0);
+        break;
+    }
+    return result * active.sortDir;
+  });
+
+  const selected = new Set(active.sel);
+  const selectedItems = sortedItems.filter((item) => selected.has(item.id));
+  const selectedKeys = selectedItems.map((item) => metaKeyOf(item, active.loc));
+  const selectedMetas = selectedKeys.map((key) => store.get(key));
+  const selectedTagIds = store.tags
+    .filter((tag) => selectedMetas.length > 0 && selectedMetas.every((m) => m.tags.includes(tag.id)))
+    .map((tag) => tag.id);
+  const selectedLabelIds = LABELS.filter(
+    (label) => selectedMetas.length > 0 && selectedMetas.every((m) => m.labels.includes(label.id)),
+  ).map((label) => label.id);
+
+  const selectedSize =
+    selectedItems.length > 0 &&
+    selectedItems.every(
+      (i) => (i.kind === "file" || i.kind === "shortcut") && typeof i.bytes === "number",
+    )
+      ? fmtSize(selectedItems.reduce((a, i) => a + (i.bytes ?? 0), 0))
+      : null;
+
+  const historyItems = active.hist
+    .slice(0, active.hi)
+    .map((loc, i) => ({ title: titleOfLoc(loc, sys), index: i }))
+    .reverse();
+
+  useEffect(() => {
+    localStorage.setItem("mse-details", panelOpen ? "1" : "0");
+  }, [panelOpen]);
+
+  useEffect(() => {
+    localStorage.setItem("mse-pinned", JSON.stringify(pinned));
+  }, [pinned]);
+
+  useEffect(() => {
+    localStorage.setItem("mse-fopt", JSON.stringify(folderOpts));
+  }, [folderOpts]);
+
+  useEffect(() => {
+    const unsub = window.winApi?.onCopyProgress?.((p) => setCopyProgress(p));
+    return () => unsub?.();
+  }, []);
+
+  useEffect(() => {
+    const api = window.winApi;
+    if (!api?.onUpdateEvent) return;
+    const offs = [
+      api.onUpdateEvent("available", (p) => {
+        manualCheckRef.current = false;
+        setUpdateState({
+          kind: "available",
+          version: p.version ?? "",
+          releaseNotes: p.releaseNotes ?? "",
+        });
+      }),
+      api.onUpdateEvent("notAvailable", () => {
+        if (manualCheckRef.current) {
+          manualCheckRef.current = false;
+          showToast("Aplikasi sudah menggunakan versi terbaru.");
+        }
+      }),
+      api.onUpdateEvent("progress", (p) =>
+        setUpdateState({
+          kind: "downloading",
+          percent: p.percent ?? 0,
+          transferred: p.transferred ?? 0,
+          total: p.total ?? 0,
+          bytesPerSecond: p.bytesPerSecond ?? 0,
+        }),
+      ),
+      api.onUpdateEvent("downloaded", () => setUpdateState({ kind: "ready" })),
+      api.onUpdateEvent("cancelled", () => {
+        setUpdateState(null);
+        showToast("Pengunduhan pembaruan dibatalkan.");
+      }),
+      api.onUpdateEvent("error", () => {
+        if (manualCheckRef.current) {
+          manualCheckRef.current = false;
+          showToast("Tidak dapat memeriksa pembaruan saat ini.");
+        }
+      }),
+    ];
+    return () => offs.forEach((f) => f?.());
+  }, []);
+
+  // Load real shell folders + drives from the main process (Electron only).
+  useEffect(() => {
+    if (!HAS_FS) return;
+    let alive = true;
+    window.winApi?.fs
+      ?.systemInfo()
+      .then((info) => {
+        if (alive) setSys(info);
+      })
+      .catch(() => {
+        /* stay in dummy mode */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Lazily load real directory contents (cached per location until refreshed).
+  useEffect(() => {
+    if (!HAS_FS || !sys) return;
+    const loc = active.loc;
+    const p = pathOfLoc(loc);
+    const isHome = loc === "Home";
+    const isGallery = loc === "Gallery";
+    const isRecycle = loc === "RecycleBin";
+    const isNetwork = loc === "Network";
+    const zipParts = isZipLoc(loc) ? zipLocParts(loc) : null;
+    const compRoot = p && isComputerRootPath(p) ? p : null;
+    if (!p && !isHome && !isGallery && !isRecycle && !zipParts && !isNetwork) return;
+    if (loadedTickRef.current[loc] === refreshTick) return;
+    let cancelled = false;
+    setLoadingLoc(loc);
+    (async () => {
+      try {
+        let items: FsItem[];
+        if (zipParts) {
+          let entries = zipEntries[zipParts.zipPath];
+          if (!entries) {
+            entries = await fetchZipEntries(zipParts.zipPath);
+            if (cancelled) return;
+            setZipEntries((c) => ({ ...c, [zipParts.zipPath]: entries }));
+          }
+          items = zipChildrenOf(entries, zipParts.zipPath, zipParts.inner);
+        } else if (compRoot) {
+          items = await fetchNetworkShares(compRoot);
+        } else if (isNetwork) {
+          items = await fetchNetworkComputers();
+        } else if (p) items = await fetchDir(p, folderOpts.showHidden);
+        else if (isGallery) items = await fetchGalleryImages(sys.folders.pictures);
+        else if (isRecycle) items = await fetchRecycleBin();
+        else items = await loadRecent(sys, folderOpts.showHidden);
+        if (cancelled) return;
+        setDirCache((c) => ({ ...c, [loc]: items }));
+        loadedTickRef.current[loc] = refreshTick;
+      } catch {
+        if (cancelled) return;
+        setDirCache((c) => ({ ...c, [loc]: [] }));
+        loadedTickRef.current[loc] = refreshTick;
+        setErrorLoc((er) => ({
+          ...er,
+          [loc]: zipParts
+            ? "Arsip ZIP ini tidak dapat dibuka. File mungkin rusak atau bukan arsip yang valid."
+            : compRoot
+              ? "Komputer jaringan ini tidak dapat dijangkau. Periksa sambungan jaringan Anda."
+              : "Folder ini tidak dapat dibuka. Lokasinya mungkin telah dipindahkan atau Anda tidak memiliki izin akses.",
+        }));
+      } finally {
+        if (!cancelled) {
+          setLoadingLoc((cur) => (cur === loc ? null : cur));
+          setRefreshing(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [active.loc, sys, refreshTick, zipEntries]);
+
+  // Recursive search (Electron): scan the current subtree once, filter locally.
+  useEffect(() => {
+    if (!HAS_FS || !sys) return;
+    if (!active.search.trim()) return;
+    const root = searchRootOf(active.loc, sys);
+    if (!root) return;
+    if (!folderOpts.recursiveSearch) return;
+    const key = `search:${active.loc}`;
+    if (loadedTickRef.current[key] === refreshTick) return;
+    let cancelled = false;
+    setLoadingLoc(key);
+    fetchSearch(root, folderOpts.showHidden)
+      .then(({ items, truncated }) => {
+        if (cancelled) return;
+        setDirCache((c) => ({ ...c, [key]: items }));
+        loadedTickRef.current[key] = refreshTick;
+        if (truncated) showToast("Hasil pencarian dibatasi — coba folder yang lebih spesifik.");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDirCache((c) => ({ ...c, [key]: [] }));
+        loadedTickRef.current[key] = refreshTick;
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingLoc((cur) => (cur === key ? null : cur));
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active.loc, active.search, sys, refreshTick]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", resolvedTheme);
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    localStorage.setItem("mse-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.title = `${viewData.title} - Mikrostock Explorer`;
+  }, [viewData.title]);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(toastTimer.current);
+      window.clearTimeout(refreshTimer.current);
+    };
+  }, []);
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3000);
+  };
+
+  const patch = (p: Partial<Tab>) => {
+    setTabs((ts) => ts.map((t) => (t.id === activeId ? { ...t, ...p } : t)));
+  };
+
+  const navigate = (key: string) => {
+    setCtx(null);
+    setTabs((ts) =>
+      ts.map((t) => {
+        if (t.id !== activeId || t.loc === key) return t;
+        const hist = [...t.hist.slice(0, t.hi + 1), key];
+        return { ...t, loc: key, hist, hi: hist.length - 1, sel: [], search: "", searchKind: "all", focusId: null };
+      }),
+    );
+    anchorRef.current = null;
+  };
+
+  const goBack = () => {
+    setTabs((ts) =>
+      ts.map((t) => (t.id === activeId && t.hi > 0 ? { ...t, hi: t.hi - 1, loc: t.hist[t.hi - 1], sel: [], search: "", searchKind: "all", focusId: null } : t)),
+    );
+  };
+
+  const goForward = () => {
+    setTabs((ts) =>
+      ts.map((t) =>
+        t.id === activeId && t.hi < t.hist.length - 1
+          ? { ...t, hi: t.hi + 1, loc: t.hist[t.hi + 1], sel: [], search: "", searchKind: "all", focusId: null }
+          : t,
+      ),
+    );
+  };
+
+  const parent = viewData.crumbs.length > 1 ? viewData.crumbs[viewData.crumbs.length - 2] : null;
+  const canUp = !!parent?.key;
+
+  const refresh = () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    window.clearTimeout(refreshTimer.current);
+    if (HAS_FS) {
+      setErrorLoc((er) => {
+        if (!(active.loc in er)) return er;
+        const copy = { ...er };
+        delete copy[active.loc];
+        return copy;
+      });
+      setRefreshTick((t) => t + 1);
+      refreshTimer.current = window.setTimeout(() => setRefreshing(false), 900);
+    } else {
+      refreshTimer.current = window.setTimeout(() => setRefreshing(false), 650);
+    }
+  };
+
+  const demoToast = (label: string) =>
+    showToast(`“${label}” tersedia di aplikasi Electron — versi browser hanya demo.`);
+
+  const openRealFile = (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api || !item.absPath) return;
+    api
+      .openPath(item.absPath)
+      .then((err) => {
+        if (err) showToast(`Tidak dapat membuka “${item.name}”.`);
+      })
+      .catch(() => showToast(`Tidak dapat membuka “${item.name}”.`));
+  };
+
+  const openZipEntryFile = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api?.zipOpen || !item.zipPath || !item.zipEntry) {
+      showToast("Membuka file dari arsip tidak tersedia di mode browser.");
+      return;
+    }
+    try {
+      const tmp = await api.zipOpen(item.zipPath, item.zipEntry);
+      if (!tmp) throw new Error("empty");
+      const err = await api.openPath(tmp);
+      if (err) showToast(`Tidak dapat membuka ${item.name}.`);
+    } catch {
+      showToast(`Gagal mengekstrak ${item.name} dari arsip.`);
+    }
+  };
+
+  const extractZipToPicked = async (zipPath: string, targets: string[]) => {
+    const api = window.winApi?.fs;
+    if (!api?.zipExtract || !api.pickFolder) return;
+    const dest = await api.pickFolder().catch(() => null);
+    if (!dest) return;
+    try {
+      const created = await api.zipExtract(zipPath, targets, dest);
+      showToast(`Diekstrak ${created.length} file ke ${dest}.`);
+      const destKey = dirLoc(dest);
+      if (destKey === active.loc) reloadCurrent();
+      else invalidateLoc(destKey);
+    } catch {
+      showToast("Gagal mengekstrak arsip.");
+    }
+  };
+
+  const extractZipItemsToPicked = (items: FsItem[]) => {
+    const first = items[0];
+    if (!first?.zipPath) return;
+    return extractZipToPicked(
+      first.zipPath,
+      items.map((i) => i.zipEntry ?? ""),
+    );
+  };
+
+  const openItem = (item: FsItem) => {
+    if (item.originalPath) {
+      void doRestore([item]);
+      return;
+    }
+    if (item.zipPath && item.zipEntry) {
+      if (item.kind === "folder") navigate(zipLoc(item.zipPath, item.zipEntry));
+      else void openZipEntryFile(item);
+      return;
+    }
+    if (item.kind === "folder" || item.kind === "drive") {
+      if (item.absPath) {
+        navigate(dirLoc(item.absPath));
+        return;
+      }
+      navigate(item.target ?? `${active.loc}/${item.name}`);
+      return;
+    }
+    if (item.absPath && item.kind === "file" && item.ext?.toLowerCase() === "zip") {
+      navigate(zipLoc(item.absPath, ""));
+      return;
+    }
+    if (item.absPath && (isImageItem(item) || isVideoItem(item))) {
+      setPreviewId(item.id);
+      return;
+    }
+    if (item.absPath) {
+      openRealFile(item);
+      return;
+    }
+    showToast(`Membuka “${item.name}” belum tersedia di versi browser demo ini.`);
+  };
+
+  const openInNewTab = (item: FsItem) => {
+    if (item.kind === "folder" || item.kind === "drive") {
+      const loc = item.absPath ? dirLoc(item.absPath) : item.target ?? `${active.loc}/${item.name}`;
+      const tab = makeTab(loc, active);
+      setTabs((ts) => [...ts, tab]);
+      setActiveId(tab.id);
+      return;
+    }
+    openItem(item);
+  };
+
+  /* ---------------- real file operations ---------------- */
+
+  const targetsOf = (item?: FsItem): FsItem[] => (item ? [item] : selectedItems);
+
+  const reloadCurrent = () => {
+    setRefreshing(true);
+    setRefreshTick((t) => t + 1);
+  };
+
+  const removeFromCaches = (absPaths: Set<string>) => {
+    if (!absPaths.size) return;
+    setDirCache((cache) => {
+      let changed = false;
+      const next: Record<string, FsItem[]> = {};
+      for (const [k, list] of Object.entries(cache)) {
+        const filtered = list.filter((i) => !(i.absPath && absPaths.has(i.absPath)));
+        if (filtered.length !== list.length) changed = true;
+        next[k] = filtered;
+      }
+      return changed ? next : cache;
+    });
+  };
+
+  const updateInCaches = (oldAbs: string, patchItem: Partial<FsItem>) => {
+    setDirCache((cache) => {
+      const next: Record<string, FsItem[]> = {};
+      for (const [k, list] of Object.entries(cache)) {
+        next[k] = list.map((i) => (i.absPath === oldAbs ? { ...i, ...patchItem } : i));
+      }
+      return next;
+    });
+  };
+
+  const doCut = (item?: FsItem) => {
+    if (active.loc === "RecycleBin" || item?.originalPath) {
+      showToast("Pulihkan item terlebih dahulu untuk menyalinnya.");
+      return;
+    }
+    const targets = targetsOf(item).filter((i) => i.absPath);
+    if (!targets.length) {
+      demoToast("Potong");
+      return;
+    }
+    setClipboard({ paths: targets.map((i) => i.absPath!), mode: "cut" });
+  };
+
+  const doCopy = (item?: FsItem) => {
+    if (active.loc === "RecycleBin" || item?.originalPath) {
+      showToast("Pulihkan item terlebih dahulu untuk menyalinnya.");
+      return;
+    }
+    const targets = targetsOf(item).filter((i) => i.absPath);
+    if (!targets.length) {
+      demoToast("Salin");
+      return;
+    }
+    setClipboard({ paths: targets.map((i) => i.absPath!), mode: "copy" });
+  };
+
+  const canPaste = HAS_FS && !!clipboard && !!pathOfLoc(active.loc);
+
+  const askConflicts = (items: ConflictItem[]) =>
+    new Promise<Record<string, CopyDecision> | null>((resolve) => {
+      conflictResolverRef.current = resolve;
+      setConflictItems(items);
+    });
+
+  const resolveConflicts = (d: Record<string, CopyDecision> | null) => {
+    setConflictItems(null);
+    conflictResolverRef.current?.(d);
+    conflictResolverRef.current = null;
+  };
+
+  /** Shared paste pipeline: plan -> conflict dialog (if needed) -> planned copy with progress. */
+  const executeCopy = async (
+    sources: string[],
+    destAbs: string,
+    mode: "copy" | "move",
+    failMessage = "Gagal memproses item.",
+  ): Promise<{ created: string[]; moved: string[] } | null> => {
+    const api = window.winApi?.fs;
+    if (!api) return null;
+    let plan;
+    try {
+      plan = await api.planCopy(sources, destAbs);
+    } catch {
+      showToast(failMessage);
+      return null;
+    }
+    if (plan.plan.length === 0) {
+      showToast("Folder tidak dapat disalin/dipindahkan ke dalam dirinya sendiri.");
+      return null;
+    }
+    const conflicts = plan.plan.filter((p) => p.conflict);
+    let decisions: Record<string, CopyDecision> = {};
+    if (conflicts.length) {
+      const res = await askConflicts(conflicts);
+      if (!res) return null;
+      decisions = res;
+    }
+    const opId = crypto.randomUUID();
+    setCopyProgress({ opId, mode, current: sources[0] ?? "", done: 0, total: 0 });
+    const timer = window.setTimeout(() => setShowProgress(true), 400);
+    setRefreshing(true);
+    try {
+      return await api.copyWithPlan(plan.plan, mode, decisions, opId);
+    } catch (e) {
+      const msg = (e as { message?: string })?.message ?? "";
+      const cancelled = /cancelled/i.test(msg);
+      showToast(cancelled ? "Operasi dibatalkan." : failMessage);
+      invalidateLoc(dirLoc(destAbs));
+      if (dirLoc(destAbs) === active.loc) reloadCurrent();
+      return null;
+    } finally {
+      window.clearTimeout(timer);
+      setShowProgress(false);
+      setCopyProgress(null);
+      setRefreshing(false);
+    }
+  };
+
+  const doPaste = async () => {
+    const api = window.winApi?.fs;
+    const dest = pathOfLoc(active.loc);
+    if (!api || !clipboard || !dest) {
+      demoToast("Tempel");
+      return;
+    }
+    const clip = clipboard;
+    const result = await executeCopy(
+      clip.paths,
+      dest,
+      clip.mode === "cut" ? "move" : "copy",
+      "Gagal menempel item.",
+    );
+    if (!result) return;
+    if (clip.mode === "cut") {
+      removeFromCaches(new Set(result.moved));
+      setClipboard(null);
+    }
+    patch({ sel: result.created });
+    showToast(result.created.length > 1 ? `${result.created.length} item ditempel.` : "Item ditempel.");
+    reloadCurrent();
+  };
+
+  const buildExportRows = async (
+    scope: "folder" | "selected",
+    includeFolders: boolean,
+  ): Promise<ExportRow[]> => {
+    let items: FsItem[];
+    if (scope === "selected") {
+      items = selectedItems;
+    } else {
+      const root = searchRootOf(active.loc, sys);
+      if (HAS_FS && root) items = (await fetchSearch(root, folderOpts.showHidden)).items;
+      else items = viewData.items;
+    }
+    return items
+      .filter((i) => includeFolders || (i.kind !== "folder" && i.kind !== "drive"))
+      .map((i) => {
+        const m = getMetaFor(i);
+        return {
+          name: i.name,
+          path: i.absPath ?? "",
+          type: i.type ?? "",
+          size: i.bytes ?? 0,
+          modified: i.ts ? new Date(i.ts).toISOString() : "",
+          tags: m.tags
+            .map((id) => store.tags.find((t) => t.id === id)?.name ?? id)
+            .filter(Boolean) as string[],
+          labels: m.labels
+            .map((id) => LABELS.find((l) => l.id === id)?.name ?? id)
+            .filter(Boolean) as string[],
+          comment: m.comment,
+          hasTagsField: true,
+          hasLabelsField: true,
+          hasCommentField: true,
+        };
+      });
+  };
+
+  const handleExport = async (opts: ExportOptions) => {
+    const api = window.winApi?.fs;
+    const destDir = destDirNow() ?? sys?.folders.home;
+    setShowExport(false);
+    if (!api || !destDir) {
+      demoToast("Ekspor metadata");
+      return;
+    }
+    try {
+      const rows = await buildExportRows(opts.scope, opts.includeFolders);
+      let filename = opts.filename.trim() || `metadata-stok.${opts.format}`;
+      const ext = opts.format === "csv" ? ".csv" : ".json";
+      if (!filename.toLowerCase().endsWith(ext)) filename += ext;
+      const content = opts.format === "csv" ? composeMetaCsv(rows) : composeMetaJson(rows);
+      const dest = `${destDir.replace(/[\\/]+$/, "")}\\${filename}`;
+      await api.writeText(dest, content);
+      showToast(`Metadata diekspor (${rows.length} item): ${filename}`);
+      reloadCurrent();
+    } catch {
+      showToast("Gagal mengekspor metadata.");
+    }
+  };
+
+  const planImport = async (filePath: string): Promise<ImportPlan> => {
+    const api = window.winApi?.fs;
+    if (!api) throw new Error("Impor metadata hanya tersedia di aplikasi Electron.");
+    const text = await api.readText(filePath);
+    let rows;
+    try {
+      rows = parseMetaText(text, filePath);
+    } catch {
+      throw new Error("File tidak dapat dibaca sebagai CSV/JSON metadata.");
+    }
+    const byName = new Map<string, FsItem[]>();
+    if (HAS_FS && rows.some((r) => !r.path)) {
+      const root = searchRootOf(active.loc, sys);
+      if (root) {
+        const { items } = await fetchSearch(root, folderOpts.showHidden);
+        for (const it of items) {
+          const k = it.name.toLowerCase();
+          const arr = byName.get(k) ?? [];
+          arr.push(it);
+          byName.set(k, arr);
+        }
+      }
+    }
+    const normKey = (p: string) =>
+      `p:${p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()}`;
+    const matched: ImportPlan["matched"] = [];
+    let unmatched = 0;
+    const newTagsSet = new Set<string>();
+    const unknownLabelsSet = new Set<string>();
+    for (const row of rows) {
+      let key: string | null = null;
+      if (row.path) key = normKey(row.path);
+      else {
+        const candidates = byName.get(row.name.toLowerCase());
+        if (candidates && candidates.length === 1) key = metaKeyOf(candidates[0], active.loc);
+      }
+      if (!key) {
+        unmatched++;
+        continue;
+      }
+      for (const tn of row.tags) {
+        if (!store.tags.some((t) => t.name.toLowerCase() === tn.toLowerCase())) newTagsSet.add(tn);
+      }
+      for (const ln of row.labels) {
+        if (!LABELS.some((l) => l.name.toLowerCase() === ln.toLowerCase())) unknownLabelsSet.add(ln);
+      }
+      matched.push({
+        key,
+        name: row.name,
+        tags: row.tags,
+        labels: row.labels,
+        comment: row.comment,
+        hasTags: row.hasTagsField,
+        hasLabels: row.hasLabelsField,
+        hasComment: row.hasCommentField,
+      });
+    }
+    return { matched, unmatched, newTags: [...newTagsSet], unknownLabels: [...unknownLabelsSet] };
+  };
+
+  const confirmImport = (plan: ImportPlan) => {
+    const idByName = new Map(store.tags.map((t) => [t.name.toLowerCase(), t.id]));
+    plan.newTags.forEach((name, i) => {
+      const tag: TagDef = {
+        id: `custom-${crypto.randomUUID()}`,
+        name,
+        icon: "sell",
+        color: TAG_COLORS[i % TAG_COLORS.length],
+        custom: true,
+      };
+      store.addTag(tag);
+      idByName.set(name.toLowerCase(), tag.id);
+    });
+    for (const m of plan.matched) {
+      store.applyMeta(m.key, {
+        ...(m.hasTags
+          ? {
+              tags: m.tags
+                .map((n) => idByName.get(n.toLowerCase()))
+                .filter((x): x is string => !!x),
+            }
+          : {}),
+        ...(m.hasLabels
+          ? {
+              labels: m.labels
+                .map((n) => LABELS.find((l) => l.name.toLowerCase() === n.toLowerCase())?.id)
+                .filter((x): x is string => !!x),
+            }
+          : {}),
+        ...(m.hasComment ? { comment: m.comment } : {}),
+      });
+    }
+    setShowImport(false);
+    showToast(
+      `Impor selesai: ${plan.matched.length} item diperbarui${plan.unmatched ? `, ${plan.unmatched} dilewati` : ""}.`,
+    );
+    reloadCurrent();
+  };
+
+  const checkForUpdatesManual = async () => {
+    const api = window.winApi;
+    if (!api?.checkForUpdates) {
+      showToast("Pembaruan hanya tersedia di aplikasi terpasang.");
+      return;
+    }
+    manualCheckRef.current = true;
+    const packaged = await api.checkForUpdates().catch(() => false);
+    if (!packaged) {
+      manualCheckRef.current = false;
+      showToast("Pembaruan hanya tersedia di aplikasi terpasang.");
+    }
+  };
+
+  const openShare = (item?: FsItem) => {
+    const targets = targetsOf(item);
+    if (!targets.length) {
+      action("Bagikan");
+      return;
+    }
+    setShareItems(targets);
+  };
+
+  const doCreateShortcut = async (item?: FsItem) => {
+    const api = window.winApi?.fs;
+    const targets = targetsOf(item).filter((i) => i.absPath);
+    if (!api || !targets.length) {
+      demoToast("Buat pintasan");
+      return;
+    }
+    try {
+      const created: string[] = [];
+      for (const t of targets) {
+        created.push(await api.createShortcut(t.absPath!, parentDir(t.absPath!)));
+      }
+      patch({ sel: created, focusId: created[0] ?? null });
+      showToast("Pintasan dibuat.");
+      reloadCurrent();
+    } catch {
+      showToast("Gagal membuat pintasan.");
+    }
+  };
+
+  const createShortcutFromWizard = async (target: string, name: string) => {
+    const api = window.winApi?.fs;
+    const dest = destDirNow();
+    setShowShortcutWizard(false);
+    if (!api || !dest) {
+      demoToast("Buat pintasan");
+      return;
+    }
+    try {
+      const created = await api.createShortcutNamed(target.trim(), dest, name.trim());
+      patch({ sel: [created], focusId: created });
+      showToast("Pintasan dibuat.");
+      reloadCurrent();
+    } catch {
+      showToast("Gagal membuat pintasan.");
+    }
+  };
+
+  const doPasteShortcut = async () => {
+    const api = window.winApi?.fs;
+    const dest = pathOfLoc(active.loc);
+    if (!api || !clipboard || !dest) {
+      demoToast("Tempel sebagai pintasan");
+      return;
+    }
+    try {
+      const created: string[] = [];
+      for (const p of clipboard.paths) {
+        created.push(await api.createShortcut(p, dest));
+      }
+      patch({ sel: created, focusId: created[0] ?? null });
+      showToast("Pintasan ditempel.");
+      reloadCurrent();
+    } catch {
+      showToast("Gagal membuat pintasan.");
+    }
+  };
+
+  const askConfirm = (cfg: {
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+  }) =>
+    new Promise<boolean>((resolve) => {
+      setConfirmState({ ...cfg, resolve });
+    });
+
+  const resolveConfirm = (ok: boolean) => {
+    confirmState?.resolve(ok);
+    setConfirmState(null);
+  };
+
+  const removeRecycleFromCache = (infoPaths: Set<string>) => {
+    setDirCache((c) => {
+      const list = c["RecycleBin"];
+      if (!list) return c;
+      return { ...c, RecycleBin: list.filter((i) => !i.infoPath || !infoPaths.has(i.infoPath)) };
+    });
+  };
+
+  const doRestore = async (targets: FsItem[]) => {
+    const api = window.winApi?.fs;
+    const infos = targets.map((t) => t.infoPath).filter((x): x is string => !!x);
+    if (!api || !infos.length) {
+      demoToast("Pulihkan");
+      return;
+    }
+    try {
+      const restored = await api.restoreRecycle(infos);
+      removeRecycleFromCache(new Set(infos));
+      restored.forEach((p) => invalidateLoc(dirLoc(parentDir(p))));
+      patch({ sel: [] });
+      showToast(restored.length > 1 ? `${restored.length} item dipulihkan.` : "Item dipulihkan.");
+    } catch {
+      showToast("Gagal memulihkan item.");
+    }
+  };
+
+  const doDeleteForever = async (targets: FsItem[]) => {
+    const api = window.winApi?.fs;
+    const infos = targets.map((t) => t.infoPath).filter((x): x is string => !!x);
+    if (!api || !infos.length) {
+      demoToast("Hapus permanen");
+      return;
+    }
+    const ok = await askConfirm({
+      title: "Hapus Permanen",
+      message:
+        targets.length > 1
+          ? `${targets.length} item akan dihapus permanen dari Recycle Bin dan tidak dapat dikembalikan.`
+          : `“${targets[0].name}” akan dihapus permanen dan tidak dapat dikembalikan.`,
+      confirmLabel: "Hapus Permanen",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteForever(infos);
+      removeRecycleFromCache(new Set(infos));
+      patch({ sel: [] });
+      showToast("Item dihapus permanen.");
+    } catch {
+      showToast("Gagal menghapus item.");
+    }
+  };
+
+  const doEmptyRecycle = async () => {
+    const api = window.winApi?.fs;
+    if (!api) {
+      demoToast("Kosongkan Recycle Bin");
+      return;
+    }
+    const ok = await askConfirm({
+      title: "Kosongkan Recycle Bin",
+      message: "Semua item di Recycle Bin akan dihapus permanen dan tidak dapat dikembalikan.",
+      confirmLabel: "Kosongkan",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.emptyRecycle();
+      setDirCache((c) => ({ ...c, RecycleBin: [] }));
+      loadedTickRef.current["RecycleBin"] = refreshTick;
+      patch({ sel: [] });
+      showToast("Recycle Bin dikosongkan.");
+    } catch {
+      showToast("Gagal mengosongkan Recycle Bin.");
+    }
+  };
+
+  const doDelete = async (item?: FsItem) => {
+    if (active.loc === "RecycleBin") {
+      void doDeleteForever(item ? [item] : selectedItems);
+      return;
+    }
+    const api = window.winApi?.fs;
+    const targets = targetsOf(item).filter((i) => i.absPath);
+    if (!api || !targets.length) {
+      demoToast("Hapus");
+      return;
+    }
+    const paths = targets.map((i) => i.absPath!);
+    try {
+      await api.trash(paths);
+      removeFromCaches(new Set(paths));
+      invalidateLoc("RecycleBin");
+      patch({ sel: [] });
+      showToast(
+        paths.length > 1
+          ? `${paths.length} item dipindahkan ke Recycle Bin.`
+          : `“${targets[0].name}” dipindahkan ke Recycle Bin.`,
+      );
+    } catch {
+      showToast("Gagal memindahkan item ke Recycle Bin.");
+    }
+  };
+
+  const doRename = (item?: FsItem) => {
+    if (active.loc === "RecycleBin" || item?.originalPath) {
+      showToast("Pulihkan item terlebih dahulu untuk mengganti nama.");
+      return;
+    }
+    // Multi-selection → batch rename dialog.
+    const multi = item
+      ? selectedItems.length > 1 && selectedItems.some((s) => s.id === item.id)
+        ? selectedItems
+        : null
+      : selectedItems.length > 1
+        ? selectedItems
+        : null;
+    if (multi) {
+      const real = multi.filter((i) => i.absPath);
+      if (real.length > 1) {
+        setBatchItems(real);
+        return;
+      }
+    }
+    const target = item ?? (selectedItems.length === 1 ? selectedItems[0] : undefined);
+    if (!target?.absPath) {
+      if (!item && selectedItems.length > 1) showToast("Pilih satu item untuk mengganti nama.");
+      else demoToast("Ganti nama");
+      return;
+    }
+    setRenamingId(target.id);
+  };
+
+  const commitRename = async (item: FsItem, rawName: string) => {
+    setRenamingId(null);
+    const api = window.winApi?.fs;
+    let name = rawName.trim();
+    if (!api || !item.absPath || !name) return;
+    if (
+      folderOpts.hideExtensions &&
+      item.ext &&
+      (item.kind === "file" || item.kind === "shortcut")
+    ) {
+      const dot = item.name.lastIndexOf(".");
+      const origExt = dot > 0 ? item.name.slice(dot + 1) : item.ext;
+      const suffix = "." + origExt.toLowerCase();
+      if (!name.toLowerCase().endsWith(suffix)) name = `${name}.${origExt}`;
+    }
+    if (name === item.name) return;
+    const oldPath = item.absPath;
+    const oldKey = metaKeyOf(item, active.loc);
+    try {
+      const newPath = await api.rename(oldPath, name);
+      updateInCaches(oldPath, {
+        id: newPath,
+        name,
+        absPath: newPath,
+        target: item.kind === "folder" ? dirLoc(newPath) : item.target,
+      });
+      patch({
+        sel: active.sel.map((id) => (id === item.id ? newPath : id)),
+        focusId: active.focusId === item.id ? newPath : active.focusId,
+      });
+      store.renameKey(
+        oldKey,
+        `p:${newPath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()}`,
+      );
+      showToast(`Diganti nama menjadi “${name}”.`);
+    } catch (e) {
+      const msg = (e as { message?: string })?.message ?? "";
+      showToast(/already exists/i.test(msg) ? `“${name}” sudah ada di folder ini.` : "Nama tidak valid.");
+    }
+  };
+
+  /* ---------------- batch rename + duplicate finder ---------------- */
+
+  const applyBatchRename = async (pairs: { src: string; name: string }[]) => {
+    const api = window.winApi?.fs;
+    if (!api) throw new Error("Batch rename hanya tersedia di aplikasi Electron.");
+    const normKey = (p: string) => `p:${p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()}`;
+    const dests = await api.renameMany(pairs);
+    pairs.forEach((p, i) => {
+      if (dests[i]) store.renameKey(normKey(p.src), normKey(dests[i]));
+    });
+    const affected = new Set(pairs.map((p) => dirLoc(parentDir(p.src))));
+    affected.forEach((loc) => invalidateLoc(loc));
+    patch({ sel: dests });
+    reloadCurrent();
+    showToast(`${pairs.length} item diganti namanya.`);
+  };
+
+  const dupRootNow = (): string | null =>
+    searchRootOf(active.loc, sys) ?? destDirNow() ?? sys?.folders.home ?? null;
+
+  const scanDuplicates = async () => {
+    const api = window.winApi?.fs;
+    const root = dupRootNow();
+    if (!api || !root) throw new Error("Tidak ada folder yang dapat dipindai dari lokasi ini.");
+    return api.findDuplicates(root);
+  };
+
+  const trashDuplicates = async (paths: string[]) => {
+    const api = window.winApi?.fs;
+    if (!api || !paths.length) return;
+    const ok = await askConfirm({
+      title: "Pindahkan Duplikat",
+      message: `${paths.length} file duplikat akan dipindahkan ke Recycle Bin. Satu salinan dari setiap grup tetap disimpan.`,
+      confirmLabel: "Pindahkan",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.trash(paths);
+      removeFromCaches(new Set(paths));
+      invalidateLoc("RecycleBin");
+      reloadCurrent();
+      showToast(`${paths.length} file duplikat dipindahkan ke Recycle Bin.`);
+    } catch {
+      showToast("Gagal memindahkan file duplikat.");
+    }
+  };
+
+  /* ---------------- create / zip / properties ---------------- */
+
+  const destDirNow = (): string | null =>
+    pathOfLoc(active.loc) ?? (active.loc === "Gallery" ? sys?.folders.pictures ?? null : null);
+
+  const refreshAfterExternalChange = (absPath: string) => {
+    const loc = dirLoc(parentDir(absPath));
+    if (loc === active.loc || active.loc === "Gallery") reloadCurrent();
+    else invalidateLoc(loc);
+  };
+
+  const doNew = async (kind: "folder" | "text") => {
+    const api = window.winApi?.fs;
+    const dest = destDirNow();
+    if (!api || !dest) {
+      demoToast(kind === "folder" ? "Folder baru" : "Dokumen teks baru");
+      return;
+    }
+    try {
+      const created = await api.createEmpty(dest, kind);
+      const inCurrentFolder = dirLoc(dest) === active.loc;
+      if (inCurrentFolder || active.loc === "Gallery") {
+        patch({ sel: [created], focusId: created });
+        if (inCurrentFolder) setRenamingId(created);
+        reloadCurrent();
+      } else {
+        invalidateLoc(dirLoc(dest));
+      }
+      showToast(kind === "folder" ? "Folder baru dibuat." : "Dokumen teks dibuat.");
+    } catch {
+      showToast("Gagal membuat item baru.");
+    }
+  };
+
+  const doZip = async (item?: FsItem) => {
+    const api = window.winApi?.fs;
+    const targets = targetsOf(item).filter((i) => i.absPath);
+    if (!api || !targets.length) {
+      demoToast("Kompres ke ZIP");
+      return;
+    }
+    const dest = parentDir(targets[0].absPath!);
+    setRefreshing(true);
+    try {
+      const zipPath = await api.zip(targets.map((t) => t.absPath!), dest);
+      showToast(`“${lastSegment(zipPath)}” dibuat.`);
+      refreshAfterExternalChange(zipPath);
+    } catch {
+      showToast("Gagal membuat ZIP.");
+      setRefreshing(false);
+    }
+  };
+
+  const doUnzip = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api || !item.absPath) return;
+    const dest = parentDir(item.absPath);
+    setRefreshing(true);
+    try {
+      const out = await api.unzip(item.absPath, dest);
+      showToast(`Diekstrak ke “${lastSegment(out)}”.`);
+      refreshAfterExternalChange(out);
+    } catch {
+      showToast("Gagal mengekstrak ZIP.");
+      setRefreshing(false);
+    }
+  };
+
+  const openProperties = (item?: FsItem) => {
+    const targets = targetsOf(item);
+    if (!targets.length) {
+      action("Properti");
+      return;
+    }
+    setPropsItems(targets);
+  };
+
+  /* ---------------- drag & drop ---------------- */
+
+  const handleItemDragStart = (item: FsItem, e: ReactDragEvent) => {
+    if (!item.absPath) return;
+    const multi = selectedItems.length > 1 && selectedItems.some((i) => i.id === item.id);
+    const paths = (multi ? selectedItems : [item]).filter((i) => i.absPath).map((i) => i.absPath!);
+    setDragPaths(paths);
+    e.dataTransfer.setData("text/plain", paths.join("\n"));
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleItemDragEnd = () => {
+    setDragPaths(null);
+    setDropLoc(null);
+  };
+
+  const handleDragOverDest = (loc: string | null, e?: ReactDragEvent) => {
+    if (!dragPaths) return;
+    if (!loc || !e) {
+      setDropLoc(null);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = e.ctrlKey ? "copy" : e.shiftKey ? "move" : "move";
+    setDropLoc((cur) => (cur === loc ? cur : loc));
+  };
+
+  const invalidateLoc = (loc: string) => {
+    delete loadedTickRef.current[loc];
+    setDirCache((c) => {
+      if (!(loc in c)) return c;
+      const n = { ...c };
+      delete n[loc];
+      return n;
+    });
+  };
+
+  const performDrop = async (sources: string[], destAbs: string, forceMode?: "copy" | "move") => {
+    const api = window.winApi?.fs;
+    if (!api) return;
+    const filt = sources.filter((s) => !samePath(parentDir(s), destAbs));
+    if (!filt.length) {
+      showToast("Item sudah berada di folder ini.");
+      return;
+    }
+    const sameDrive = filt[0].slice(0, 2).toLowerCase() === destAbs.slice(0, 2).toLowerCase();
+    const mode = forceMode ?? (sameDrive ? "move" : "copy");
+    const result = await executeCopy(filt, destAbs, mode, "Gagal memindahkan item.");
+    if (!result) return;
+    if (mode === "move") removeFromCaches(new Set(result.moved));
+    invalidateLoc(dirLoc(destAbs));
+    showToast(mode === "move" ? "Item dipindahkan." : "Item disalin.");
+    reloadCurrent();
+  };
+
+  const handleDropDest = (loc: string | null, e: ReactDragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDropLoc(null);
+    if (!dragPaths) return;
+    const dest = loc ? pathOfLoc(loc) : null;
+    if (!dest) return;
+    const mode = e.ctrlKey ? "copy" : e.shiftKey ? "move" : undefined;
+    const paths = dragPaths;
+    setDragPaths(null);
+    void performDrop(paths, dest, mode);
+  };
+
+  /** Files dropped from outside the app (Explorer/desktop) onto the window. */
+  const handleExternalDrop = async (e: ReactDragEvent) => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    const api = window.winApi?.fs;
+    const getPath = window.winApi?.getPathForFile;
+    if (!api || !getPath) return;
+    const paths = [...e.dataTransfer.files].map((f) => getPath(f)).filter(Boolean);
+    if (!paths.length) return;
+    const dest =
+      pathOfLoc(active.loc) ?? (active.loc === "Gallery" ? sys?.folders.pictures ?? null : null);
+    if (!dest) {
+      showToast("Buka folder tujuan dulu untuk menempel file.");
+      return;
+    }
+    const filt = paths.filter((p) => !samePath(parentDir(p), dest));
+    if (!filt.length) {
+      showToast("Item sudah berada di folder ini.");
+      return;
+    }
+    const result = await executeCopy(filt, dest, "copy", "Gagal menyalin file.");
+    if (!result) return;
+    if (dirLoc(dest) === active.loc) reloadCurrent();
+    else invalidateLoc(dirLoc(dest));
+    showToast(result.created.length > 1 ? `${result.created.length} item disalin.` : "File disalin.");
+  };
+
+  /* ---------------- pin to quick access ---------------- */
+
+  const togglePin = (item: FsItem) => {
+    if (!item.absPath || item.kind !== "folder") return;
+    const existing = pinned.find((p) => samePath(p.path, item.absPath!));
+    if (existing) {
+      setPinned((ps) => ps.filter((p) => p !== existing));
+      showToast(`“${item.name}” dilepaskan dari Akses cepat.`);
+    } else {
+      setPinned((ps) => [...ps, { path: item.absPath!, name: item.name }]);
+      showToast(`“${item.name}” disematkan ke Akses cepat.`);
+    }
+  };
+
+  const updateFolderOpts = (patchOpts: Partial<FolderOpts>) => {
+    const next = { ...folderOpts, ...patchOpts };
+    setFolderOpts(next);
+    if (next.showHidden !== folderOpts.showHidden) {
+      loadedTickRef.current = {};
+      setDirCache({});
+      setRefreshTick((t) => t + 1);
+    }
+  };
+
+  /** Resolve typed address-bar text ("PC Ini > Gambar", "C:\\Users\\Humas", "Gambar"). */
+  const navigateFromText = async (raw: string): Promise<boolean> => {
+    if (!HAS_FS || !sys) return false;
+    const value = raw.trim();
+    if (!value) return false;
+
+    const f = sys.folders;
+    const named: { labels: string[]; path: string }[] = [
+      { labels: ["desktop"], path: f.desktop },
+      { labels: ["dokumen", "documents"], path: f.documents },
+      { labels: ["unduhan", "downloads"], path: f.downloads },
+      { labels: ["gambar", "pictures"], path: f.pictures },
+      { labels: ["musik", "music"], path: f.music },
+      { labels: ["video", "videos"], path: f.videos },
+      { labels: ["onedrive"], path: f.onedrive },
+      ...sys.drives.map((d) => ({
+        labels: [
+          `${d.letter.toLowerCase()}:`,
+          `${(d.label || "Local Disk").toLowerCase()} (${d.letter.toLowerCase()}:)`,
+          d.label.toLowerCase(),
+        ].filter(Boolean),
+        path: d.path,
+      })),
+    ];
+
+    const finish = async (candidate: string): Promise<boolean> => {
+      if (isComputerRootPath(candidate)) {
+        navigate(dirLoc(candidate));
+        return true;
+      }
+      const st = await statRealPath(candidate).catch(() => null);
+      if (!st) return false;
+      navigate(dirLoc(st.isDirectory ? candidate : parentDir(candidate)));
+      return true;
+    };
+
+    // Absolute path typed directly, e.g. C:\Users\Humas or \\server\share
+    if (/^[a-zA-Z]:([\\/]|$)/.test(value) || value.startsWith("\\\\")) {
+      return finish(value.replace(/\//g, "\\"));
+    }
+
+    const segments = value
+      .split(/\s*>\s*/)
+      .flatMap((part) => part.split(/[\\/]/))
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!segments.length) return false;
+
+    const first = segments[0].toLowerCase();
+    if (segments.length === 1 && (first === "beranda" || first === "home")) {
+      navigate("Home");
+      return true;
+    }
+    if (segments.length === 1 && (first === "galeri" || first === "gallery")) {
+      navigate("Gallery");
+      return true;
+    }
+
+    let i = 0;
+    if (first === "pc ini" || first === "this pc") i = 1;
+    const head = (segments[i] ?? "").toLowerCase();
+    const hit = named.find((n) => n.labels.includes(head));
+    const rest = segments.slice(i + 1);
+    if (hit) {
+      const full = rest.length ? `${hit.path.replace(/\\+$/, "")}\\${rest.join("\\")}` : hit.path;
+      return finish(full);
+    }
+    if (i === 0 && /^[a-z]:?$/.test(head)) {
+      const root = `${head[0].toUpperCase()}:\\`;
+      const full = rest.length ? `${root}${rest.join("\\")}` : root;
+      return finish(full);
+    }
+    return false;
+  };
+
+  const action = (label: string) => {
+    showToast(`“${label}” belum tersedia di versi UI shell ini.`);
+  };
+
+  const toggleTagForSelection = (tagId: string) => {
+    if (selectedKeys.length) store.toggleTag(selectedKeys, tagId);
+  };
+
+  const toggleLabelForSelection = (labelId: string) => {
+    if (selectedKeys.length) store.toggleLabel(selectedKeys, labelId);
+  };
+
+  const commentForSelection = (text: string) => {
+    if (selectedKeys.length === 1) store.setComment(selectedKeys[0], text);
+  };
+
+  const openNewTag = () => {
+    setTagManager(false);
+    setTagDialog({});
+  };
+
+  const openManageTags = () => {
+    setTagManager(true);
+  };
+
+  const openEditTag = (tag: TagDef) => {
+    setTagManager(false);
+    setTagDialog({ tag });
+  };
+
+  const saveTag = (tag: TagDef) => {
+    const exists = store.tags.some((t) => t.id === tag.id);
+    if (exists) {
+      store.updateTag(tag);
+    } else {
+      store.addTag(tag);
+      if (selectedKeys.length) store.toggleTag(selectedKeys, tag.id);
+    }
+    setTagDialog(null);
+    showToast(`Tag “${tag.name}” ${exists ? "diperbarui" : "dibuat"}.`);
+  };
+
+  const removeTag = (id: string) => {
+    const tag = store.tags.find((t) => t.id === id);
+    store.deleteTag(id);
+    setTagDialog(null);
+    setTagManager(false);
+    if (tag) showToast(`Tag “${tag.name}” dihapus.`);
+  };
+
+  const tagCounts = store.tags.reduce<Record<string, number>>((acc, tag) => {
+    acc[tag.id] = Object.values(store.meta).filter((m) => m.tags.includes(tag.id)).length;
+    return acc;
+  }, {});
+
+  const selectItem = (item: FsItem, e: ReactMouseEvent) => {
+    const ids = sortedItems.map((i) => i.id);
+    if (e.shiftKey && anchorRef.current) {
+      const a = ids.indexOf(anchorRef.current);
+      const b = ids.indexOf(item.id);
+      if (a >= 0 && b >= 0) {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        patch({ sel: ids.slice(lo, hi + 1), focusId: item.id });
+        return;
+      }
+    }
+    if (e.ctrlKey || e.metaKey) {
+      patch({
+        sel: active.sel.includes(item.id) ? active.sel.filter((id) => id !== item.id) : [...active.sel, item.id],
+        focusId: item.id,
+      });
+      anchorRef.current = item.id;
+      return;
+    }
+    patch({ sel: [item.id], focusId: item.id });
+    anchorRef.current = item.id;
+  };
+
+  const sortBy = (key: SortKey, dir?: 1 | -1) => {
+    patch({
+      sortKey: key,
+      sortDir: dir ?? (active.sortKey === key ? ((active.sortDir === 1 ? -1 : 1) as 1 | -1) : 1),
+    });
+  };
+
+  const openNewWindow = (
+    loc: string,
+    inherit?: { view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy },
+  ) => {
+    const api = window.winApi;
+    if (!api?.newWindow) {
+      demoToast("Jendela baru");
+      return;
+    }
+    void api.newWindow({ loc, ...inherit });
+  };
+
+  const createTab = () => {
+    const tab = makeTab(active.loc, active);
+    setTabs((ts) => [...ts, tab]);
+    setActiveId(tab.id);
+  };
+
+  const closeTab = (id: string) => {
+    if (tabs.length === 1) {
+      showToast("Tab terakhir tidak dapat ditutup.");
+      return;
+    }
+    const index = tabs.findIndex((t) => t.id === id);
+    const closing = tabs[index];
+    if (closing?.pinned) {
+      showToast("Lepaskan pin tab terlebih dahulu untuk menutupnya.");
+      return;
+    }
+    if (closing) {
+      closedTabsRef.current.push({
+        loc: closing.loc,
+        view: closing.view,
+        sortKey: closing.sortKey,
+        sortDir: closing.sortDir,
+        groupBy: closing.groupBy,
+      });
+    }
+    const next = tabs.filter((t) => t.id !== id);
+    if (id === activeId) setActiveId(next[Math.max(0, index - 1)].id);
+    setTabs(next);
+  };
+
+  const pinTab = (id: string) => {
+    setTabs((ts) => {
+      const target = ts.find((t) => t.id === id);
+      if (!target) return ts;
+      const rest = ts.filter((t) => t.id !== id);
+      const firstUnpinned = rest.findIndex((t) => !t.pinned);
+      const pinnedTarget = { ...target, pinned: true };
+      if (firstUnpinned < 0) return [...rest, pinnedTarget];
+      return [...rest.slice(0, firstUnpinned), pinnedTarget, ...rest.slice(firstUnpinned)];
+    });
+  };
+
+  const unpinTab = (id: string) => {
+    setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, pinned: false } : t)));
+  };
+
+  const reopenClosedTab = () => {
+    const prev = closedTabsRef.current.pop();
+    if (!prev) {
+      showToast("Tidak ada tab yang baru ditutup.");
+      return;
+    }
+    const tab = makeTab(prev.loc, prev as unknown as Tab);
+    setTabs((ts) => [...ts, tab]);
+    setActiveId(tab.id);
+  };
+
+  const cycleTab = (dir: 1 | -1) => {
+    const idx = tabs.findIndex((t) => t.id === activeId);
+    if (idx < 0 || tabs.length < 2) return;
+    setActiveId(tabs[(idx + dir + tabs.length) % tabs.length].id);
+  };
+
+  const makeTabEntries = (id: string): CtxEntry[] => {
+    const idx = tabs.findIndex((t) => t.id === id);
+    const t = tabs[idx];
+    if (!t) return [];
+    const pushClosed = (tab: Tab) =>
+      closedTabsRef.current.push({
+        loc: tab.loc,
+        view: tab.view,
+        sortKey: tab.sortKey,
+        sortDir: tab.sortDir,
+        groupBy: tab.groupBy,
+      });
+    return [
+      {
+        type: "item",
+        label: "Segarkan",
+        icon: G.refresh,
+        onClick: () => {
+          if (id === activeId) refresh();
+          else invalidateLoc(t.loc);
+        },
+      },
+      {
+        type: "item",
+        label: "Duplikat tab",
+        onClick: () => {
+          const nt = makeTab(t.loc, t);
+          setTabs((ts) => [...ts, nt]);
+          setActiveId(nt.id);
+        },
+      },
+      {
+        type: "item",
+        label: "Buka di jendela baru",
+        icon: G.folderOpen,
+        onClick: () =>
+          openNewWindow(t.loc, {
+            view: t.view,
+            sortKey: t.sortKey,
+            sortDir: t.sortDir,
+            groupBy: t.groupBy,
+          }),
+      },
+      {
+        type: "item",
+        label: t.pinned ? "Lepaskan pin tab" : "Sematkan tab",
+        icon: t.pinned ? G.unpin : G.pin,
+        onClick: () => (t.pinned ? unpinTab(id) : pinTab(id)),
+      },
+      { type: "sep" },
+      {
+        type: "item",
+        label: "Tutup tab",
+        icon: G.close,
+        disabled: t.pinned,
+        onClick: () => closeTab(id),
+      },
+      {
+        type: "item",
+        label: "Tutup tab lain",
+        disabled: tabs.length < 2,
+        onClick: () => {
+          tabs.forEach((tb) => {
+            if (tb.id !== id && !tb.pinned) pushClosed(tb);
+          });
+          setTabs(tabs.filter((tb) => tb.id === id || tb.pinned));
+          setActiveId(id);
+        },
+      },
+      {
+        type: "item",
+        label: "Tutup tab di kanan",
+        disabled: idx === tabs.length - 1,
+        onClick: () => {
+          const right = tabs.slice(idx + 1);
+          right.filter((tb) => !tb.pinned).forEach(pushClosed);
+          const removedActive = right.some((tb) => tb.id === activeId && !tb.pinned);
+          setTabs((ts) => [...ts.slice(0, idx + 1), ...ts.slice(idx + 1).filter((tb) => tb.pinned)]);
+          if (removedActive) setActiveId(id);
+        },
+      },
+    ];
+  };
+
+  const makeEntries = (item?: FsItem): CtxEntry[] => {
+    if (item) {
+      if (item.originalPath) {
+        return [
+          { type: "item", label: "Pulihkan", bold: true, onClick: () => void doRestore([item]) },
+          {
+            type: "item",
+            label: "Hapus permanen",
+            danger: true,
+            onClick: () => void doDeleteForever([item]),
+          },
+          { type: "sep" },
+          {
+            type: "item",
+            label: "Properti",
+            icon: G.properties,
+            shortcut: "Alt+Enter",
+            onClick: () => openProperties(item),
+          },
+        ];
+      }
+      if (item.zipPath && item.zipEntry) {
+        const zipEntriesMenu: CtxEntry[] = [];
+        if (item.kind === "folder") {
+          zipEntriesMenu.push({
+            type: "item",
+            label: "Buka",
+            bold: true,
+            icon: G.folderOpen,
+            onClick: () => navigate(zipLoc(item.zipPath!, item.zipEntry!)),
+          });
+        } else {
+          zipEntriesMenu.push({
+            type: "item",
+            label: "Buka",
+            bold: true,
+            onClick: () => void openZipEntryFile(item),
+          });
+        }
+        zipEntriesMenu.push(
+          {
+            type: "item",
+            label: "Ekstrak ke…",
+            icon: G.folderOpen,
+            onClick: () => {
+              const targets =
+                selectedItems.length > 1 && selectedItems.some((s) => s.id === item.id)
+                  ? selectedItems.filter((s) => s.zipPath === item.zipPath)
+                  : [item];
+              void extractZipItemsToPicked(targets);
+            },
+          },
+          { type: "sep" },
+          {
+            type: "item",
+            label: "Properti",
+            icon: G.properties,
+            shortcut: "Alt+Enter",
+            onClick: () => openProperties(item),
+          },
+        );
+        return zipEntriesMenu;
+      }
+      return [
+        { type: "item", label: "Buka", bold: true, onClick: () => openItem(item) },
+        {
+          type: "item",
+          label: "Buka di jendela baru",
+          onClick: () => {
+            if ((item.kind === "folder" || item.kind === "drive") && item.absPath) {
+              openNewWindow(dirLoc(item.absPath));
+            } else {
+              openInNewTab(item);
+            }
+          },
+        },
+        { type: "sep" },
+        { type: "item", label: "Potong", icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
+        { type: "item", label: "Salin", icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
+        {
+          type: "item",
+          label: "Tempel",
+          icon: G.paste,
+          shortcut: "Ctrl+V",
+          disabled: !canPaste,
+          onClick: () => void doPaste(),
+        },
+        { type: "sep" },
+        { type: "item", label: "Buat pintasan", onClick: () => void doCreateShortcut(item) },
+        ...(item.absPath && item.kind === "folder"
+          ? [
+              {
+                type: "item" as const,
+                label: pinned.some((p) => samePath(p.path, item.absPath!))
+                  ? "Lepaskan dari Akses cepat"
+                  : "Sematkan ke Akses cepat",
+                icon: G.pin,
+                onClick: () => togglePin(item),
+              },
+            ]
+          : []),
+        ...(item.absPath
+          ? [
+              item.ext === "ZIP"
+                ? {
+                    type: "item" as const,
+                    label: "Ekstrak Semua...",
+                    icon: G.folderOpen,
+                    onClick: () => void doUnzip(item),
+                  }
+                : {
+                    type: "item" as const,
+                    label: "Kompres ke ZIP",
+                    icon: "m:archive",
+                    onClick: () => void doZip(item),
+                  },
+            ]
+          : []),
+        { type: "item", label: "Ganti nama", icon: G.rename, shortcut: "F2", onClick: () => doRename(item) },
+        { type: "item", label: "Bagikan", icon: G.share, onClick: () => openShare(item) },
+        { type: "item", label: "Hapus", icon: G.delete, shortcut: "Del", onClick: () => void doDelete(item) },
+        { type: "sep" },
+        {
+          type: "item",
+          label: "Tag & label",
+          icon: "m:sell",
+          onClick: () => setPanelOpen(true),
+        },
+        {
+          type: "item",
+          label: "Komentar",
+          icon: "m:comment",
+          onClick: () => setPanelOpen(true),
+        },
+        { type: "sep" },
+        { type: "item", label: "Properti", icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties(item) },
+      ];
+    }
+    return [
+      ...(isZipLoc(active.loc) && zipLocParts(active.loc)
+        ? [
+            {
+              type: "item" as const,
+              label: "Ekstrak Semua…",
+              icon: G.folderOpen,
+              onClick: () => {
+                const parts = zipLocParts(active.loc);
+                if (parts) void extractZipToPicked(parts.zipPath, [""]);
+              },
+            },
+            { type: "sep" as const },
+          ]
+        : []),
+      ...(active.loc === "RecycleBin"
+        ? [
+            {
+              type: "item" as const,
+              label: "Kosongkan Recycle Bin",
+              icon: G.delete,
+              danger: true,
+              onClick: () => void doEmptyRecycle(),
+            },
+            { type: "sep" as const },
+          ]
+        : []),
+      { type: "item", label: "Ikon besar", icon: G.grid, onClick: () => patch({ view: "large" }) },
+      { type: "item", label: "Daftar", icon: G.list, onClick: () => patch({ view: "list" }) },
+      { type: "sep" },
+      { type: "item", label: "Segarkan", icon: G.refresh, shortcut: "F5", onClick: refresh },
+      {
+        type: "item",
+        label: "Tempel",
+        icon: G.paste,
+        disabled: !canPaste,
+        onClick: () => void doPaste(),
+      },
+      { type: "sep" },
+      {
+        type: "item",
+        label: "Folder baru",
+        icon: G.add,
+        shortcut: "Ctrl+Shift+N",
+        onClick: () => void doNew("folder"),
+      },
+      {
+        type: "item",
+        label: "Dokumen teks baru",
+        icon: G.document,
+        onClick: () => void doNew("text"),
+      },
+      { type: "item", label: "Properti", icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties() },
+    ];
+  };
+
+  /* ---------------- keyboard navigation ---------------- */
+
+  const spatialNext = (key: string, currentId: string, els: HTMLElement[]): string | undefined => {
+    const byId = new Map(els.map((el) => [el.dataset.itemId as string, el]));
+    const cur = byId.get(currentId);
+    if (!cur) return undefined;
+    const c = cur.getBoundingClientRect();
+    const ccx = c.left + c.width / 2;
+    const ccy = c.top + c.height / 2;
+    let best: { id: string; score: number } | undefined;
+    for (const el of els) {
+      const id = el.dataset.itemId;
+      if (!id || id === currentId) continue;
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      let primary: number;
+      let cross: number;
+      if (key === "ArrowRight") {
+        if (cx <= ccx + 4) continue;
+        primary = r.left - c.right;
+        cross = Math.abs(cy - ccy);
+      } else if (key === "ArrowLeft") {
+        if (cx >= ccx - 4) continue;
+        primary = c.left - r.right;
+        cross = Math.abs(cy - ccy);
+      } else if (key === "ArrowDown") {
+        if (cy <= ccy + 4) continue;
+        primary = r.top - c.bottom;
+        cross = Math.abs(cx - ccx);
+      } else {
+        if (cy >= ccy - 4) continue;
+        primary = c.top - r.bottom;
+        cross = Math.abs(cx - ccx);
+      }
+      const score = Math.max(primary, -4) + cross * 3;
+      if (!best || score < best.score) best = { id, score };
+    }
+    return best?.id;
+  };
+
+  const pageJump = (dir: 1 | -1, currentId: string, els: HTMLElement[]): string | undefined => {
+    const byId = new Map(els.map((el) => [el.dataset.itemId as string, el]));
+    const cur = byId.get(currentId);
+    if (!cur) return undefined;
+    const c = cur.getBoundingClientRect();
+    const ccx = c.left + c.width / 2;
+    const ccy = c.top + c.height / 2;
+    const scroller = cur.closest<HTMLElement>(".content-scroll, .details-body");
+    const vh = (scroller?.clientHeight ?? window.innerHeight) * 0.9;
+    const targetY = ccy + dir * vh;
+    let best: { id: string; score: number } | undefined;
+    for (const el of els) {
+      const id = el.dataset.itemId;
+      if (!id || id === currentId) continue;
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      if (dir > 0 ? cy <= ccy + 4 : cy >= ccy - 4) continue;
+      const score = Math.abs(cy - targetY) + Math.abs(cx - ccx) * 2;
+      if (!best || score < best.score) best = { id, score };
+    }
+    return best?.id;
+  };
+
+  const focusAndScroll = (id: string) => {
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    });
+  };
+
+  const applyFocusMove = (targetId: string, extend: boolean, moveOnly: boolean) => {
+    const ids = sortedItems.map((i) => i.id);
+    let sel = active.sel;
+    if (extend) {
+      const anchor =
+        anchorRef.current && ids.includes(anchorRef.current)
+          ? anchorRef.current
+          : active.focusId ?? targetId;
+      const a = ids.indexOf(anchor);
+      const b = ids.indexOf(targetId);
+      sel = a >= 0 && b >= 0 ? ids.slice(Math.min(a, b), Math.max(a, b) + 1) : [targetId];
+      if (!anchorRef.current) anchorRef.current = anchor;
+    } else if (!moveOnly) {
+      sel = [targetId];
+      anchorRef.current = targetId;
+    }
+    patch({ focusId: targetId, sel });
+    focusAndScroll(targetId);
+  };
+
+  const moveFocus = (key: string, extend: boolean, moveOnly: boolean) => {
+    const els = [...document.querySelectorAll<HTMLElement>("[data-item-id]")];
+    if (!els.length || !sortedItems.length) return;
+    const currentId =
+      active.focusId && els.some((el) => el.dataset.itemId === active.focusId)
+        ? active.focusId
+        : sortedItems[0].id;
+    let targetId: string | undefined;
+    if (key === "Home") targetId = sortedItems[0].id;
+    else if (key === "End") targetId = sortedItems[sortedItems.length - 1].id;
+    else if (key === "PageDown") targetId = pageJump(1, currentId, els);
+    else if (key === "PageUp") targetId = pageJump(-1, currentId, els);
+    else targetId = spatialNext(key, currentId, els);
+    if (!targetId) return;
+    applyFocusMove(targetId, extend, moveOnly);
+  };
+
+  const toggleFocusSelection = () => {
+    const id = active.focusId;
+    if (!id) return;
+    patch({
+      sel: active.sel.includes(id) ? active.sel.filter((x) => x !== id) : [...active.sel, id],
+    });
+  };
+
+  const typeAhead = (ch: string) => {
+    const now = Date.now();
+    const buf = typeBufRef.current;
+    const text = now - buf.at < 900 ? buf.text + ch.toLowerCase() : ch.toLowerCase();
+    typeBufRef.current = { text, at: now };
+    const allSame = text.split("").every((c) => c === text[0]);
+    const prefix = allSame ? text[0] : text;
+    if (!sortedItems.length) return;
+    const startIdx = active.focusId ? sortedItems.findIndex((i) => i.id === active.focusId) : -1;
+    for (let k = 1; k <= sortedItems.length; k++) {
+      const idx = (startIdx + k + sortedItems.length) % sortedItems.length;
+      if (sortedItems[idx].name.toLowerCase().startsWith(prefix)) {
+        const id = sortedItems[idx].id;
+        anchorRef.current = id;
+        patch({ focusId: id, sel: [id] });
+        focusAndScroll(id);
+        return;
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      const typing = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
+      const inModal = !!(
+        tagDialog ||
+        tagManager ||
+        propsItems ||
+        showFolderOpts ||
+        shareItems ||
+        conflictItems ||
+        showShortcutWizard ||
+        showExport ||
+        showImport ||
+        batchItems ||
+        showDuplicates ||
+        updateState ||
+        confirmState
+      );
+      if (e.key === "Escape" && (tagDialog || tagManager || propsItems)) {
+        e.preventDefault();
+        setTagDialog(null);
+        setTagManager(false);
+        setPropsItems(null);
+        return;
+      }
+      if (e.key === "Escape" && (batchItems || showDuplicates || showExport || showImport)) {
+        e.preventDefault();
+        setBatchItems(null);
+        setShowDuplicates(false);
+        setShowExport(false);
+        setShowImport(false);
+        return;
+      }
+      if (e.key === "F5") {
+        e.preventDefault();
+        refresh();
+      } else if (e.ctrlKey && e.key.toLowerCase() === "f" && !typing) {
+        e.preventDefault();
+        setSearchFocusSignal((n) => n + 1);
+      } else if (e.ctrlKey && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        setFocusSignal((n) => n + 1);
+      } else if (e.ctrlKey && e.key.toLowerCase() === "a" && !typing) {
+        e.preventDefault();
+        if (viewData.kind !== "home") patch({ sel: sortedItems.map((i) => i.id) });
+      } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        reopenClosedTab();
+      } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        void doNew("folder");
+      } else if (e.ctrlKey && e.key.toLowerCase() === "n" && !typing) {
+        e.preventDefault();
+        openNewWindow(active.loc, {
+          view: active.view,
+          sortKey: active.sortKey,
+          sortDir: active.sortDir,
+          groupBy: active.groupBy,
+        });
+      } else if (e.ctrlKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        createTab();
+      } else if (e.ctrlKey && e.key.toLowerCase() === "w") {
+        e.preventDefault();
+        closeTab(activeId);
+      } else if (e.altKey && e.key === "ArrowUp") {
+        e.preventDefault();
+        if (parent?.key) navigate(parent.key);
+      } else if (e.altKey && e.key === "Enter" && !typing) {
+        e.preventDefault();
+        openProperties();
+      } else if (
+        !typing &&
+        !inModal &&
+        (e.key.startsWith("Arrow") ||
+          e.key === "Home" ||
+          e.key === "End" ||
+          e.key === "PageDown" ||
+          e.key === "PageUp")
+      ) {
+        e.preventDefault();
+        moveFocus(e.key, e.shiftKey, e.ctrlKey || e.metaKey);
+      } else if (!typing && !inModal && e.key === " " && active.focusId) {
+        e.preventDefault();
+        toggleFocusSelection();
+      } else if (!typing && !inModal && e.key === "Enter" && active.focusId) {
+        const ae = document.activeElement as HTMLElement | null;
+        if (!ae?.dataset?.itemId) {
+          const it = sortedItems.find((i) => i.id === active.focusId);
+          if (it) {
+            e.preventDefault();
+            openItem(it);
+          }
+        }
+      } else if (
+        !typing &&
+        !inModal &&
+        e.key.length === 1 &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        typeAhead(e.key);
+      } else if (e.key === "Escape") {
+        if (el.tagName === "TEXTAREA") {
+          el.blur();
+        } else {
+          patch({ sel: [] });
+          setCtx(null);
+        }
+      } else if (e.ctrlKey && e.key === "Tab") {
+        e.preventDefault();
+        cycleTab(e.shiftKey ? -1 : 1);
+      } else if (e.key === "Delete" && !typing) {
+        e.preventDefault();
+        void doDelete();
+      } else if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === "x") {
+        e.preventDefault();
+        doCut();
+      } else if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        doCopy();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && !typing && e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        void doPasteShortcut();
+      } else if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        void doPaste();
+      } else if (e.key === "Backspace" && !typing) {
+        e.preventDefault();
+        goBack();
+      } else if (e.altKey && e.key === "ArrowLeft") {
+        goBack();
+      } else if (e.altKey && e.key === "ArrowRight") {
+        goForward();
+      } else if (e.key === "F2" && active.sel.length > 0) {
+        e.preventDefault();
+        doRename();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  return (
+    <div
+      className="app"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => void handleExternalDrop(e)}
+    >
+      <TitleBar
+        tabs={tabs.map((t) => ({ id: t.id, title: titleOfLoc(t.loc, sys), pinned: t.pinned }))}
+        activeId={activeId}
+        onSelect={setActiveId}
+        onClose={closeTab}
+        onNew={createTab}
+        onTabContextMenu={(id, e) => {
+          e.preventDefault();
+          setTabCtx({ x: e.clientX, y: e.clientY, id });
+        }}
+        onTabMiddleClick={(id) => closeTab(id)}
+      />
+
+      <CommandBar
+        hasSelection={active.sel.length > 0}
+        viewMode={active.view}
+        sortKey={active.sortKey}
+        sortDir={active.sortDir}
+        tags={store.tags}
+        selectedTagIds={selectedTagIds}
+        selectedLabelIds={selectedLabelIds}
+        panelOpen={panelOpen}
+        onSort={sortBy}
+        groupBy={active.groupBy}
+        onGroupBy={(g) => patch({ groupBy: g })}
+        onView={(mode) => patch({ view: mode, sel: [] })}
+        onAction={action}
+        canPaste={canPaste}
+        onCut={() => doCut()}
+        onCopy={() => doCopy()}
+        onPaste={() => void doPaste()}
+        onRename={() => doRename()}
+        onDelete={() => void doDelete()}
+        onNewFolder={() => void doNew("folder")}
+        onNewText={() => void doNew("text")}
+        onFolderOptions={() => setShowFolderOpts(true)}
+        onNewShortcut={() => setShowShortcutWizard(true)}
+        onShare={() => openShare()}
+        onCheckUpdate={() => void checkForUpdatesManual()}
+        onExportMeta={() => setShowExport(true)}
+        onImportMeta={() => setShowImport(true)}
+        onDuplicates={() => setShowDuplicates(true)}
+        duplicatesDisabled={!window.winApi?.fs}
+        onSelectAll={() => {
+          if (viewData.kind !== "home") patch({ sel: sortedItems.map((i) => i.id) });
+        }}
+        onInvert={() => {
+          if (viewData.kind !== "home") {
+            patch({ sel: sortedItems.filter((i) => !selected.has(i.id)).map((i) => i.id) });
+          }
+        }}
+        onRefresh={refresh}
+        onToggleTag={toggleTagForSelection}
+        onToggleLabel={toggleLabelForSelection}
+        onNewTag={openNewTag}
+        onManageTags={openManageTags}
+        onTogglePanel={() => setPanelOpen((open) => !open)}
+        theme={theme}
+        onTheme={(t) => setTheme(t)}
+      />
+
+      <AddressBar
+        crumbs={viewData.crumbs}
+        canBack={active.hi > 0}
+        canForward={active.hi < active.hist.length - 1}
+        canUp={canUp}
+        onBack={goBack}
+        onForward={goForward}
+        onUp={() => parent?.key && navigate(parent.key)}
+        onRefresh={refresh}
+        refreshing={refreshing}
+        onNavigate={navigate}
+        onNavigateText={navigateFromText}
+        dropLoc={dropLoc}
+        onDragOverDest={handleDragOverDest}
+        onDropDest={handleDropDest}
+        history={historyItems}
+        onJumpHistory={(index) => {
+          setTabs((ts) =>
+            ts.map((t) =>
+              t.id === activeId ? { ...t, hi: index, loc: t.hist[index], sel: [], search: "", searchKind: "all", focusId: null } : t,
+            ),
+          );
+        }}
+        searchFocusSignal={searchFocusSignal}
+        search={active.search}
+        onSearch={(q) => patch({ search: q, sel: [], searchKind: "all" })}
+        focusSignal={focusSignal}
+        onInvalidPath={(value) => showToast(`“${value}” tidak dapat ditemukan di versi demo ini.`)}
+      />
+
+      <div className="workspace">
+        <NavPane
+          current={active.loc}
+          onNavigate={navigate}
+          resolveLoc={(k) => locFor(k, sys)}
+          drives={HAS_FS ? (sys?.drives ?? []) : null}
+          dropLoc={dropLoc}
+          onDragOverDest={handleDragOverDest}
+          onDropDest={handleDropDest}
+        />
+        <main className="content-host">
+          <div className="content-main">
+            <Content
+              view={viewData}
+              items={sortedItems}
+              mode={active.view}
+              selected={selected}
+              query={active.search}
+              sortKey={active.sortKey}
+              sortDir={active.sortDir}
+              tags={store.tags}
+              metaOf={getMetaFor}
+              onSelect={selectItem}
+              onOpen={openItem}
+              onContext={(e, item) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (item && !active.sel.includes(item.id)) patch({ sel: [item.id] });
+                setCtx({ x: e.clientX, y: e.clientY, item });
+              }}
+              onSort={(key) => sortBy(key)}
+              onClearSelection={() => patch({ sel: [] })}
+              loading={loadingLoc === active.loc || loadingLoc === "search:" + active.loc}
+              error={errorLoc[active.loc] ?? null}
+              onRetry={refresh}
+              searchKind={active.searchKind}
+              onSearchKind={(k) => patch({ searchKind: k })}
+              onRestoreSelected={() => void doRestore(selectedItems)}
+              onDeleteForeverSelected={() => void doDeleteForever(selectedItems)}
+              onEmptyRecycle={() => void doEmptyRecycle()}
+              renamingId={renamingId}
+              onCommitRename={commitRename}
+              onCancelRename={() => setRenamingId(null)}
+              groupBy={active.groupBy}
+              hideExtensions={folderOpts.hideExtensions}
+              focusId={active.focusId}
+              onMarqueeSelect={(ids) => patch({ sel: ids, focusId: ids[0] ?? null })}
+              onItemDragStart={handleItemDragStart}
+              onItemDragEnd={handleItemDragEnd}
+              onDragOverDest={handleDragOverDest}
+              onDropDest={handleDropDest}
+              dropLoc={dropLoc}
+            />
+          </div>
+          {panelOpen && (
+            <DetailsPane
+              items={selectedItems}
+              tags={store.tags}
+              metaOf={getMetaFor}
+              location={viewData.crumbs.map((c) => c.label).join(" / ")}
+              onToggleTag={toggleTagForSelection}
+              onToggleLabel={toggleLabelForSelection}
+              onComment={commentForSelection}
+              onNewTag={openNewTag}
+              onManageTags={openManageTags}
+              onClose={() => setPanelOpen(false)}
+            />
+          )}
+        </main>
+      </div>
+
+      <StatusBar
+        count={sortedItems.length}
+        selectedCount={active.sel.length}
+        selectedSize={selectedSize}
+        mode={active.view}
+        onMode={(mode) => patch({ view: mode })}
+      />
+
+      {ctx && <ContextMenu x={ctx.x} y={ctx.y} entries={makeEntries(ctx.item)} onClose={() => setCtx(null)} />}
+
+      {tabCtx && (
+        <ContextMenu x={tabCtx.x} y={tabCtx.y} entries={makeTabEntries(tabCtx.id)} onClose={() => setTabCtx(null)} />
+      )}
+
+      {propsItems && (
+        <PropertiesDialog
+          items={propsItems}
+          tags={store.tags}
+          metaOf={getMetaFor}
+          onClose={() => setPropsItems(null)}
+        />
+      )}
+
+      {tagDialog && (
+        <TagDialog
+          key={tagDialog.tag?.id ?? "new"}
+          initial={tagDialog.tag}
+          onSave={saveTag}
+          onDelete={removeTag}
+          onClose={() => setTagDialog(null)}
+        />
+      )}
+
+      {tagManager && (
+        <TagManager
+          tags={store.tags}
+          counts={tagCounts}
+          onCreate={openNewTag}
+          onEdit={openEditTag}
+          onDelete={(tag) => removeTag(tag.id)}
+          onClose={() => setTagManager(false)}
+        />
+      )}
+
+      {previewId &&
+        (() => {
+          const mediaItems = sortedItems.filter((i) => isImageItem(i) || isVideoItem(i));
+          if (!mediaItems.some((i) => i.id === previewId)) return null;
+          return (
+            <Preview
+              items={mediaItems}
+              currentId={previewId}
+              onClose={() => setPreviewId(null)}
+              onSelect={setPreviewId}
+              onOpenExternal={(it) => {
+                setPreviewId(null);
+                openRealFile(it);
+              }}
+            />
+          );
+        })()}
+
+      {updateState && (
+        <UpdateDialog
+          state={updateState}
+          onDownload={() => void window.winApi?.downloadUpdate?.()}
+          onCancelDownload={() => void window.winApi?.cancelUpdate?.()}
+          onInstall={() => void window.winApi?.installUpdate?.()}
+          onClose={() => setUpdateState(null)}
+        />
+      )}
+
+      {confirmState && (
+        <ConfirmDialog
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          danger={confirmState.danger}
+          onResolve={resolveConfirm}
+        />
+      )}
+
+      {showFolderOpts && (
+        <FolderOptionsDialog
+          opts={folderOpts}
+          onChange={updateFolderOpts}
+          onClose={() => setShowFolderOpts(false)}
+        />
+      )}
+
+      {batchItems && (
+        <BatchRenameDialog
+          items={batchItems}
+          onApply={applyBatchRename}
+          onClose={() => setBatchItems(null)}
+        />
+      )}
+
+      {showDuplicates && (
+        <DuplicateDialog
+          rootLabel={dupRootNow() ?? "—"}
+          onScan={scanDuplicates}
+          onTrash={trashDuplicates}
+          onClose={() => setShowDuplicates(false)}
+        />
+      )}
+
+      {showExport && (
+        <ExportDialog
+          destLabel={destDirNow() ?? sys?.folders.home ?? "—"}
+          hasSelection={selectedItems.length > 0}
+          onExport={(opts) => void handleExport(opts)}
+          onClose={() => setShowExport(false)}
+        />
+      )}
+
+      {showImport && (
+        <ImportDialog
+          onLoad={planImport}
+          onConfirm={confirmImport}
+          onClose={() => setShowImport(false)}
+        />
+      )}
+
+      {showShortcutWizard && (
+        <ShortcutWizard
+          onClose={() => setShowShortcutWizard(false)}
+          onCreate={(target, name) => void createShortcutFromWizard(target, name)}
+        />
+      )}
+
+      {shareItems && (
+        <ShareDialog
+          items={shareItems}
+          tags={store.tags}
+          metaOf={getMetaFor}
+          onClose={() => setShareItems(null)}
+          onOpenDefault={(it) => {
+            setShareItems(null);
+            openRealFile(it);
+          }}
+        />
+      )}
+
+      {conflictItems && <ConflictDialog items={conflictItems} onResolve={resolveConflicts} />}
+
+      {showProgress &&
+        copyProgress &&
+        (() => {
+          const pct =
+            copyProgress.total > 0
+              ? Math.min(100, Math.round((copyProgress.done / copyProgress.total) * 100))
+              : 0;
+          return (
+            <div className="copy-progress" role="status">
+              <div className="copy-progress-head">
+                <span>{copyProgress.mode === "move" ? "Memindahkan item" : "Menyalin item"}</span>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => void window.winApi?.fs?.cancelCopy(copyProgress.opId)}
+                >
+                  Batal
+                </button>
+              </div>
+              <div className="copy-progress-file" title={copyProgress.current}>
+                {lastSegment(copyProgress.current)}
+              </div>
+              <div className="copy-bar">
+                <span style={{ width: `${pct}%` }} />
+              </div>
+              <div className="copy-progress-meta">
+                {copyProgress.total > 0
+                  ? `${fmtSize(copyProgress.done)} dari ${fmtSize(copyProgress.total)} · ${pct}%`
+                  : "Memproses…"}
+              </div>
+            </div>
+          );
+        })()}
+
+      {toast && (
+        <div className="toast" role="status">
+          <Icon g={G.info} size={16} />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

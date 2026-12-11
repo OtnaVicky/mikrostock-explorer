@@ -1,0 +1,227 @@
+# Mikrostock Explorer
+
+Tiruan antarmuka **File Explorer Windows 11** yang dibangun dengan **Electron + React + TypeScript + Vite**,
+terhubung ke file system asli (mode Electron) dengan lapisan metadata khusus Mikrostocker: tag status,
+label marketplace, dan komentar per file.
+
+## Menjalankan
+
+```powershell
+npm install
+npm run dev        # Vite + Electron (hot reload)
+```
+
+Build produksi lalu jalankan:
+
+```powershell
+npm run build
+npx electron .     # atau: npm start
+```
+
+Buat installer Windows (folder `release/`):
+
+```powershell
+npm run dist       # Mikrostock Explorer Setup 0.1.0.exe (NSIS) + versi Portable
+npm run pack       # versi unpacked saja, untuk tes cepat
+```
+
+### Pembaruan otomatis & code signing (opsional)
+
+Mesin auto-update sudah terpasang (`electron-updater`): aplikasi terpasang memeriksa GitHub Releases
+5 detik setelah dibuka, menawarkan unduhan dengan progres, lalu memasang saat restart.
+
+1. `build.publish.owner` di `package.json` sudah diisi username GitHub pemilik repo (OtnaVicky); CI juga mengisinya otomatis dari pemilik repo bila masih placeholder.
+   (workflow CI juga mengisinya otomatis dari pemilik repo bila masih placeholder).
+2. Buat repo GitHub `mikrostock-explorer` dan push kode ke sana — repo harus berisi `package.json`,
+   `package-lock.json`, dan folder `.github/workflows/`.
+3. **Rilis via CI**: naikkan `"version"` di `package.json`, commit, lalu push tag yang sama persis,
+   misalnya `git tag v0.2.0` lalu `git push origin v0.2.0`. GitHub Actions (Windows) memvalidasi
+   tag = versi, memasang dependensi (`npm ci`), membangun renderer + installer, lalu membuat **Release**
+   berisi Setup, Portable, `.blockmap`, dan `latest.yml`. Workflow juga bisa dipicu manual dari tab
+   Actions (hanya mengunggah artefak run, tidak membuat Release).
+4. Rilis manual (tanpa CI) tetap bisa: `npm run dist`, buat Release ber-tag `vX.Y.Z` di GitHub secara
+   manual, lalu unggah aset dari `release/`.
+5. Code signing: electron-builder menandatangani otomatis bila environment `CSC_LINK`
+   (path/base64 `.pfx`) dan `CSC_KEY_PASSWORD` tersedia — di CI simpan keduanya sebagai **Repository
+   Secrets** dengan nama yang sama; tanpa itu installer tidak bertanda tangan dan SmartScreen memperingatkan.
+
+Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
+
+## Fitur
+
+### Khas Mikrostocker
+
+- **Tag** untuk file & folder, dengan ikon Material Symbols dan warna:
+  - bawaan: **Selesai** (hijau), **Sedang Berjalan** (biru), **Belum Selesai** (oranye);
+  - **tag kustom**: nama, ikon (85 pilihan dari Material Symbols/Google), dan warna sendiri;
+  - satu item bisa punya beberapa tag, bisa diterapkan sekaligus ke banyak item.
+- **Label marketplace** multi-pilih: Adobe Stock, Shutterstock, Magnific, Getty Images/iStock, Vecteezy,
+  Alamy, Depositphotos, PIXTA, 123RF, dan Pond5. Masing-masing punya badge monogram + warna sendiri
+  (dibuat sendiri, bukan logo resmi).
+- **Komentar** per file/folder, tersimpan otomatis.
+- **Panel detail** di kanan untuk mengatur ketiganya; bisa dibuka lewat tombol **Tag** / **Label** di
+  command bar, menu klik kanan → **Tag & label**, atau menu **Tampilkan → Panel detail**.
+- **Kelola tag** untuk mengubah/menghapus tag buatan sendiri.
+- Pencarian ikut mencocokkan komentar, `#tag`, dan `@label` (contoh: `#selesai`, `@adobe`), kini **rekursif
+  menelusuri subfolder** (dibatasi 30.000 entri) dengan chip filter jenis: Semua/Folder/Dokumen/Gambar/Video/Musik/Lainnya.
+- **EXIF di panel detail & dialog Properti**: kamera, lensa, ISO, apertur, shutter, fokal, resolusi, dan GPS
+  (tautan Google Maps) dibaca langsung dari file foto (JPEG/PNG/WebP); video kini punya poster frame dari
+  isinya sendiri.
+- **Ekspor/impor metadata**: menu **… → Ekspor metadata…** menghasilkan CSV (Excel-ready, BOM) atau JSON berisi
+  nama, path, jenis, ukuran, tanggal, tag, label marketplace, dan komentar — untuk folder saat ini (rekursif)
+  atau item terpilih. **Impor** membaca file hasil ekspor (atau suntingan manual): tag yang belum ada dibuat
+  otomatis, label tak dikenal dilaporkan, pencocokan lewat path absolut atau nama unik.
+- **Ganti nama banyak item (batch rename)**: pilih beberapa item lalu **F2** membuka dialog dengan mode
+  cari-ganti teks (biasa atau regex dengan $1/$2, opsional beda huruf besar/kecil; ekstensi file dipertahankan)
+  atau penomoran berurutan dari templat (`{n}`, `{original}`), lengkap dengan pratinjau langsung dan penanda
+  bentrok. Penerapan memakai rename dua fase yang aman untuk tukar-nama (a↔b).
+- **Deteksi file duplikat**: menu **… → Cari file duplikat…** memindai folder aktif (rekursif): file dikelompokkan
+  menurut ukuran lalu hash SHA-256 isinya. Hasilnya menampilkan grup duplikat, perkiraan ruang terbuang, dan
+  pilihan per file (default: semua salinan kecuali yang pertama tercentang) untuk dipindahkan ke Recycle Bin.
+- **Tampilan Ubin (Tiles)**: menu **Tampilkan → Ubin** — baris lebar berisi ikon besar, nama, jenis, ukuran, dan
+  tanggal diubah (didukung navigasi keyboard penuh, sama seperti Daftar).
+- **Pemilih kolom tampilan Daftar**: klik kanan header kolom untuk menampilkan/menyembunyikan kolom — Nama,
+  Tag & label, Tanggal diubah/dibuat, Terakhir diakses, Jenis, Ukuran, Komentar. Pilihan kolom dan lebar kolom
+  (seret pemisah header) tersimpan otomatis.
+- **Tema sistem**: menu **… → Tema terang / Tema gelap / Tema sistem** — mode sistem mengikuti mode gelap/terang
+  Windows dan berubah langsung saat pengaturan Windows diganti.
+- **Ingat jendela**: posisi, ukuran, dan keadaan maksud jendela dipulihkan saat aplikasi dibuka berikutnya;
+  aplikasi berjalan **satu-instance** (membuka aplikasi lagi hanya memfokuskan jendela yang sudah ada).
+- **Filter kolom tampilan Daftar**: ikon corong di header kolom membuka daftar nilai unik kolom itu (dengan
+  pencarian dan jumlah item) — centang nilai yang diinginkan, sisanya disaring keluar. Berlaku untuk semua
+  kolom dan pilihan filter tersimpan.
+- **Overflow breadcrumb**: path yang terlalu panjang diringkas — segmen tengah disembunyikan di balik tombol
+  » dan bisa dibuka dari daftar segmen induk.
+- **Pin tab + strip tab bergulir**: klik kanan tab → **Sematkan tab** — tab terpin selalu di paling kiri,
+  berikon pin, dan tidak dapat ditutup sebelum pin dilepas. Saat tab menumpuk, strip tab bergulir horizontal
+  dengan tombol + yang tetap terlihat.
+  urutan tab itu); klik kanan tab atau folder → **Buka di jendela baru** membuka lokasi tersebut di jendela
+  tersendiri yang berjenjang dari jendela asal. Menjalankan aplikasi lagi tetap satu-instance (memfokuskan
+  jendela terakhir yang aktif).
+- **Folder virtual ZIP**: klik dua kali file .zip untuk menelusuri isinya langsung di aplikasi — buka
+  subfolder di dalam arsip, cari file di dalam arsip, dan buka file dari arsip (diekstrak sementara ke
+  zip-temp lalu dibuka dengan aplikasi bawaan). Menu konteks entri punya **Ekstrak ke…**, dan menu latar
+  arsip punya **Ekstrak Semua…**; ekstraksi diimplementasikan murni di proses main (parser central
+  directory + inflate zlib, mendukung ZIP64).
+- **Jaringan (SMB) sungguhan**: folder **Jaringan** mendaftar komputer di jaringan lokal via `net view`;
+  membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
+  UNC biasa (`\\HOST\share\…`) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada
+  komputer terdeteksi atau host tidak terjangkau, tampil pesan keadaan kosong/error yang jelas.
+et view;
+  membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
+  UNC biasa (\\HOST\share\…) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada
+  komputer terdeteksi atau host tidak terjangkau, tampil pesan keadaan kosong/error yang jelas.
+- Semua metadata disimpan di file JSON `mse-store.json` di folder data aplikasi (`userData`) — atau `localStorage`
+  saat berjalan di browser — terikat pada **path absolut** setiap file/folder (jadi tag tetap melekat walau file
+  dibuka dari folder/lokasi mana pun, dan bisa dibackup dengan menyalin satu file itu).
+
+### Seperti Explorer Windows 11
+
+- **File system asli** (saat dijalankan di Electron): isi folder, drive beserta kapasitasnya, ukuran/tanggal file,
+  dan **thumbnail foto asli** dibaca langsung dari disk lewat IPC. Thumbnail di-downscale (maks. 480px) dan di-cache
+  di `userData/thumbs` supaya Galeri ratusan gambar tetap ringan; preview selalu memakai file asli penuh.
+  Folder cepat (Desktop, Dokumen, Gambar, dst.)
+  mengikuti lokasi shell Windows — termasuk yang diredirect ke OneDrive. Di browser murni, aplikasi memakai data dummy.
+- **Ikon gaya Windows 11**: folder kuning berpita biru, ikon file per jenis (gambar, video film-strip, musik,
+  ZIP folder-resleting, aplikasi berjendela, kode `</>`), dan drive perak — digambar ulang mengikuti bahasa
+  visual Fluent Explorer (bukan aset Microsoft).
+- **Tab** seperti Explorer 22H2: buka (`+` / `Ctrl+T`), tutup (`Ctrl+W`), tiap tab punya riwayat sendiri.
+- **Title bar frameless** dengan tombol minimize / maximize / close kustom (IPC ke proses main Electron).
+- **Command bar**: Baru (dropdown), Potong, Salin, Tempel, Ganti nama, Bagikan, Hapus, Tag, Label, Urutkan, Tampilkan, menu `…`.
+- **Address bar**: tombol mundur/maju/naik/segarkan, breadcrumb yang bisa diklik, mode edit (klik area kosong atau `Ctrl+L`), kotak pencarian.
+- **Navigation pane**: Beranda, Galeri, OneDrive, folder cepat, PC Ini (dengan drive), Jaringan.
+- **Tampilan isi**: ikon kecil/sedang/besar/ekstra besar (grid), daftar (detail) dengan kolom yang bisa
+  dipilih lewat klik kanan header (**Nama / Tag & label / Tanggal diubah / Tanggal dibuat / Terakhir diakses /
+  Jenis / Ukuran / Komentar**) dan digeser lebarnya (tersimpan), ubin (Tiles), galeri; semua bisa diurutkan,
+  dikelompokkan menurut (Nama/Tanggal/Jenis/Ukuran, menu **Urutkan**).
+- **Seleksi**: klik, `Ctrl+klik` (multi), `Shift+klik` (rentang), `Ctrl+A`, `Esc` untuk melepas — plus
+  **navigasi keyboard penuh**: panah di grid/daftar/Galeri, `Home/End/PageUp/PageDown`,
+  `Ctrl+panah` memindah fokus tanpa mengubah seleksi, `Shift+panah` memperluas rentang, `Space` toggle item
+  terfokus, type-ahead (ketik huruf untuk melompat), `Enter` membuka item terfokus.
+- **Operasi file nyata**: ganti nama inline (`F2`), hapus ke **Recycle Bin** (`Del`), potong/salin/tempel
+  (`Ctrl+X/C/V`, dengan **dialog konflik** Gantikan/Lewati/Biarkan keduanya dan **kartu progres** untuk copy
+  besar), buka file dengan aplikasi default, dan **preview foto/video**
+  dalam aplikasi (klik dua kali gambar → lightbox dengan navigasi ←/→), **Bagikan** ala dialog share Win11
+  (salin jalur, salin ringkasan berisi tag/label/komentar, buka dengan Notepad/Paint/aplikasi lain), dan
+  **Buat pintasan** `.lnk` asli (menu konteks; `Ctrl+Shift+V` = tempel sebagai pintasan), plus wizard
+  **Buat pintasan** dari menu Baru (ketik lokasi atau Telusuri → nama → Selesai).
+- **Baru, Properti, ZIP**: buat Folder/Dokumen teks baru sungguhan (`Ctrl+Shift+N`), dialog **Properti** asli
+  (`Alt+Enter` — tab Umum dengan ukuran folder terhitung & atribut Tersembunyi/Hanya-baca, tab Detail berisi
+  metadata Mikrostocker), serta **Kompres ke ZIP** dan **Ekstrak Semua** dari menu konteks.
+- **Opsi folder** (menu `…` → **Opsi**): sembunyikan ekstensi file yang dikenal (default Explorer), tampilkan
+  file tersembunyi, pencarian rekursif on/off, dan folder awal saat aplikasi dibuka.
+- **Tab lengkap**: menu konteks tab (Segarkan, Duplikat, Tutup lainnya/kanan), buka lagi tab tertutup
+  (`Ctrl+Shift+T`), siklus tab (`Ctrl+Tab`), klik tengah untuk menutup; tombol Back punya **riwayat** (klik kanan).
+- **Drag & drop**: seret item ke tile folder, kartu drive, baris navigasi, atau breadcrumb untuk memindahkan
+  (drive sama) / menyalin (beda drive); tahan `Ctrl` untuk menyalin, `Shift` untuk memindahkan. File dari
+  Explorer/desktop juga bisa di-drop langsung ke jendela aplikasi.
+- **Recycle Bin asli**: folder khusus Recycle Bin di panel navigasi — daftar isi tong sampah Windows (nama asli,
+  lokasi asal, tanggal dihapus), **Pulihkan**, **Hapus permanen**, dan **Kosongkan Recycle Bin** (dengan konfirmasi).
+- **Marquee selection**: seret kotak di area kosong untuk menyeleksi banyak item sekaligus (`Ctrl` = tambah).
+- **Pin folder**: klik kanan folder → *Sematkan ke Akses cepat* agar muncul di Beranda.
+- **Galeri per bulan**: foto di Galeri dikelompokkan dengan heading bulan (mis. *Desember 2026*) dan
+  **timeline rail** di sisi kanan untuk melompat antar-bulan.
+- **Menu klik kanan** untuk item dan area kosong (Buka, Potong, Salin, Ganti nama, Tag & label, Komentar, Properti, dll).
+- **Home** dengan Akses cepat dan Terbaru, **Galeri** dengan thumbnail + penanda tag/label.
+- **Light/dark theme** lewat menu `…` (disimpan di `localStorage`).
+- **Ikon Fluent asli Windows** memakai font `Segoe Fluent Icons` yang tersedia di Windows 11, plus ikon folder/file/drive SVG buatan sendiri.
+- Shortcut: `F5` segarkan, `Alt+←/→` mundur/maju, `Alt+↑` naik, `Backspace` mundur, `F2` ganti nama,
+  `Del` hapus, `Ctrl+X/C/V` potong/salin/tempel.
+
+Isi folder, drive, ukuran, tanggal, thumbnail, dan **operasi file** (ganti nama, hapus, salin/tempel, buka file)
+adalah **data nyata** (mode Electron).  Tag, label, dan komentar juga sudah nyata, tersimpan di `mse-store.json` (folder
+`userData` aplikasi) dengan kunci path absolut.
+
+## Struktur
+
+```
+electron/
+  main.cjs          # BrowserWindow frameless + IPC + protokol media:// + cache thumbnail
+  fs.cjs            # filesystem Node murni: listDir, drives, info sistem, JSON store atomik
+  preload.cjs       # contextBridge: window.winApi (+ winApi.fs)
+src/
+  App.tsx           # state tab, navigasi, seleksi, shortcut, toast
+  data.ts           # data dummy + registry lokasi/breadcrumb
+  fs.ts             # jembatan filesystem nyata: lokasi dir:, breadcrumb, thumbnail
+  meta.ts           # definisi tag bawaan, label marketplace, palet ikon/warna
+  store.ts          # penyimpanan tag/label/komentar (localStorage) + seed demo
+  icons.tsx         # glyph Fluent + Material Symbols + ikon SVG folder/file/drive
+  styles.css        # token & komponen Fluent Windows 11
+  assets/
+    material-symbols-rounded.woff2
+  components/
+    TitleBar.tsx    # tab strip + caption buttons
+    CommandBar.tsx  # toolbar + dropdown (termasuk Tag & Label)
+    AddressBar.tsx  # breadcrumb, edit path, search
+    NavPane.tsx     # sidebar
+    Content.tsx     # home, grid, details, galeri, drive card, penanda tag/label
+    DetailsPane.tsx # panel detail: tag, label, komentar, info
+    TagDialog.tsx   # buat/ubah tag (nama, ikon, warna)
+    TagManager.tsx  # kelola semua tag
+    Chip.tsx        # chip tag + badge label
+    StatusBar.tsx
+    Menu.tsx        # flyout/menu generik
+    ContextMenu.tsx
+    Preview.tsx     # lightbox pratinjau foto/video
+```
+
+## Catatan hukum & aset
+
+- Kode dan aset SVG di repo ini dibuat sendiri; tidak ada binary, ikon, atau gambar milik Microsoft.
+- Font **Segoe UI Variable** dan **Segoe Fluent Icons** tidak dibundel — dipakai dari instalasi Windows 11 pengguna
+  (`C:\Windows\Fonts`), sama seperti aplikasi lain memakai font sistem.
+- Nama "Windows" dan "Microsoft" adalah merek dagang Microsoft. Proyek ini adalah tiruan UI untuk pembelajaran,
+  bukan produk Microsoft dan bukan pengganti fungsional File Explorer.
+- Ikon tag kustom memakai **Material Symbols Rounded** dari Google (lisensi Apache-2.0), dibundel sebagai
+  `src/assets/material-symbols-rounded.woff2` (disubset hanya untuk 85 ikon yang dipakai aplikasi: 101 KB, dari
+  font penuh 5,3 MB).
+- Badge label marketplace (Adobe Stock, Shutterstock, dll.) adalah **monogram buatan sendiri** — bukan logo
+  resmi — dan nama-namanya adalah merek dagang pemilik masing-masing.
+
+## Rencana berikutnya
+
+Ide yang masih terbuka, diurutkan kira-kira dari dampaknya:
+
+1. **Code signing** (opsional, butuh Anda): sertifikat OV/EV atau Azure Trusted Signing (di CI
+   sebagai Repository Secrets `CSC_LINK`/`CSC_KEY_PASSWORD`; lokal via environment) agar SmartScreen
+   tidak memperingatkan. Mesinnya sudah terpasang di electron-builder.

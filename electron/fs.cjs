@@ -1,0 +1,1452 @@
+"use strict";
+
+/**
+ * Pure-Node filesystem helpers for the main process.
+ * Kept free of Electron imports so it can be unit-tested with plain `node`.
+ */
+
+const fs = require("node:fs");
+const fsp = fs.promises;
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const zlib = require("node:zlib");
+const { once } = require("node:events");
+const { execFile } = require("node:child_process");
+
+const IMAGE_EXTS = new Set([
+  "jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "svg", "ico", "tif", "tiff",
+]);
+
+const SKIP_NAMES = new Set(["desktop.ini", "thumbs.db"]);
+
+function isImagePath(p) {
+  return IMAGE_EXTS.has(path.extname(String(p)).slice(1).toLowerCase());
+}
+
+const VIDEO_EXTS = new Set(["mp4", "webm", "mov", "m4v", "mkv"]);
+
+function isVideoPath(p) {
+  return VIDEO_EXTS.has(path.extname(String(p)).slice(1).toLowerCase());
+}
+
+function isMediaPath(p) {
+  return isImagePath(p) || isVideoPath(p);
+}
+
+/** stat() that resolves to null instead of throwing (with optional hard timeout). */
+function statSafe(p, timeoutMs = 900) {
+  const attempt = (async () => {
+    try {
+      return await fsp.stat(p);
+    } catch {
+      return null;
+    }
+  })();
+  if (!timeoutMs) return attempt;
+  return Promise.race([
+    attempt,
+    new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+  ]);
+}
+
+function toRawItem(absPath, name, stat) {
+  const isDirectory = stat ? stat.isDirectory() : false;
+  const ext = isDirectory ? "" : path.extname(name).slice(1).toUpperCase();
+  return {
+    name,
+    path: absPath,
+    isDirectory,
+    size: !isDirectory && stat ? stat.size : 0,
+    mtime: stat ? Math.round(stat.mtimeMs) : 0,
+    birthtime: stat ? Math.round(stat.birthtimeMs) : 0,
+    atime: stat ? Math.round(stat.atimeMs) : 0,
+    ext: ext || "",
+  };
+}
+
+/**
+ * List a directory. Returns RawItem[]:
+ * { name, path (absolute), isDirectory, size, mtime (ms), ext (uppercase, "" for folders) }
+ * Dot-prefixed names and shell artefacts (desktop.ini, Thumbs.db) are skipped,
+ * matching Explorer's default "hide hidden/system" behaviour.
+ */
+async function listDir(dir, includeHidden = false) {
+  const abs = path.resolve(String(dir));
+  const entries = await fsp.readdir(abs, { withFileTypes: true });
+  const items = await Promise.all(
+    entries.map(async (entry) => {
+      const full = path.join(abs, entry.name);
+      let stat = null;
+      try {
+        stat = await fsp.stat(full);
+      } catch {
+        stat = null;
+      }
+      if (stat) {
+        return toRawItem(full, entry.name, stat);
+      }
+      // Broken symlink etc. — fall back to the dirent type.
+      return {
+        name: entry.name,
+        path: full,
+        isDirectory: entry.isDirectory(),
+        size: 0,
+        mtime: 0,
+        birthtime: 0,
+        atime: 0,
+        ext: entry.isDirectory() ? "" : path.extname(entry.name).slice(1).toUpperCase(),
+      };
+    }),
+  );
+  return items.filter(
+    (item) =>
+      (includeHidden || !item.name.startsWith(".")) && !SKIP_NAMES.has(item.name.toLowerCase()),
+  );
+}
+
+/** Stat a single path. RawItem shape, or null when it does not exist. */
+async function statItem(p) {
+  const abs = path.resolve(String(p));
+  const stat = await statSafe(abs, 0);
+  if (!stat) return null;
+  return toRawItem(abs, path.basename(abs) || abs, stat);
+}
+
+/**
+ * Collect image files under `root` (breadth-first), for the Gallery view.
+ * Stops at `maxDepth` directory levels or `maxItems` images.
+ */
+async function listImagesRecursive(root, maxDepth = 2, maxItems = 600) {
+  const abs = path.resolve(String(root));
+  const results = [];
+  const queue = [{ dir: abs, depth: 0 }];
+  while (queue.length && results.length < maxItems) {
+    const { dir, depth } = queue.shift();
+    let items;
+    try {
+      items = await listDir(dir);
+    } catch {
+      continue;
+    }
+    for (const item of items) {
+      if (item.isDirectory) {
+        if (depth < maxDepth) queue.push({ dir: item.path, depth: depth + 1 });
+      } else if (isImagePath(item.path)) {
+        results.push(item);
+        if (results.length >= maxItems) break;
+      }
+    }
+  }
+  return results;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Recursive search (folder subtree walk with a safety cap)           */
+/* ------------------------------------------------------------------ */
+
+const SEARCH_SKIP_DIRS = new Set(["appdata", "node_modules", "$recycle.bin", "system volume information"]);
+
+async function searchRecursive(root, cap = 30000, includeHidden = false) {
+  const absRoot = path.resolve(String(root));
+  const items = [];
+  let truncated = false;
+  const stack = [absRoot];
+  while (stack.length && !truncated) {
+    const dir = stack.pop();
+    let list;
+    try {
+      list = await listDir(dir, includeHidden);
+    } catch {
+      continue;
+    }
+    for (const item of list) {
+      items.push(item);
+      if (items.length >= cap) {
+        truncated = true;
+        break;
+      }
+      if (item.isDirectory && !SEARCH_SKIP_DIRS.has(item.name.toLowerCase())) {
+        stack.push(item.path);
+      }
+    }
+  }
+  return { items, truncated };
+}
+
+/* ------------------------------------------------------------------ */
+/*  System info: shell folders (registry) + drives (fs + fsutil)      */
+/* ------------------------------------------------------------------ */
+
+const DOWNLOADS_GUID = "{374DE290-123F-4565-9164-39C4925E467B}";
+
+function expandEnv(s) {
+  return s.replace(/%([^%]+)%/g, (_, name) => process.env[name] ?? `%${name}%`);
+}
+
+/** Read "User Shell Folders" from HKCU — respects redirection, ~50ms. */
+function queryShellFolders() {
+  return new Promise((resolve) => {
+    execFile(
+      "reg.exe",
+      ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders"],
+      { timeout: 3000, windowsHide: true, maxBuffer: 1024 * 64 },
+      (err, stdout) => {
+        if (err || !stdout) return resolve(null);
+        const values = {};
+        for (const line of stdout.split(/\r?\n/)) {
+          const m = line.match(/^\s+(.+?)\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/);
+          if (m) values[m[1].trim().toLowerCase()] = expandEnv(m[2].trim());
+        }
+        resolve(values);
+      },
+    );
+  });
+}
+
+function fallbackFolders() {
+  const home = os.homedir();
+  const join = (...parts) => path.join(home, ...parts);
+  return {
+    home,
+    desktop: join("Desktop"),
+    documents: join("Documents"),
+    downloads: join("Downloads"),
+    pictures: join("Pictures"),
+    music: join("Music"),
+    videos: join("Videos"),
+    onedrive: process.env.OneDrive || join("OneDrive"),
+  };
+}
+
+function foldersFromRegistry(values) {
+  const fb = fallbackFolders();
+  if (!values) return fb;
+  const pick = (...keys) => {
+    for (const key of keys) {
+      const v = values[key.toLowerCase()];
+      if (v) return v;
+    }
+    return null;
+  };
+  return {
+    home: process.env.USERPROFILE || fb.home,
+    desktop: pick("Desktop") || fb.desktop,
+    documents: pick("Personal") || fb.documents,
+    downloads: pick(DOWNLOADS_GUID) || fb.downloads,
+    pictures: pick("My Pictures") || fb.pictures,
+    music: pick("My Music") || fb.music,
+    videos: pick("My Video") || fb.videos,
+    onedrive: process.env.OneDrive || fb.onedrive,
+  };
+}
+
+/** Volume label via fsutil (fast, ~40ms). localized output tolerated. */
+function driveLabel(letter) {
+  return new Promise((resolve) => {
+    execFile(
+      "fsutil.exe",
+      ["fsinfo", "volumeinfo", `${letter}:`],
+      { timeout: 2000, windowsHide: true },
+      (err, stdout) => {
+        if (err || !stdout) return resolve("");
+        const line = stdout
+          .split(/\r?\n/)
+          .find((l) => /volume name|nama volume/i.test(l));
+        if (!line) return resolve("");
+        const idx = line.indexOf(":");
+        resolve(idx >= 0 ? line.slice(idx + 1).trim() : "");
+      },
+    );
+  });
+}
+
+/** Enumerate drives A–Z by probing roots (parallel, per-drive timeouts). */
+async function listDrives() {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const found = await Promise.all(
+    letters.map(async (letter) => {
+      const root = `${letter}:\\`;
+      const stat = await statSafe(root, 900);
+      if (!stat || !stat.isDirectory()) return null;
+      const [sf, label] = await Promise.all([
+        typeof fsp.statfs === "function"
+          ? Promise.race([
+              fsp.statfs(root).catch(() => null),
+              new Promise((resolve) => setTimeout(() => resolve(null), 900)),
+            ])
+          : Promise.resolve(null),
+        driveLabel(letter),
+      ]);
+      return {
+        letter,
+        path: root,
+        label,
+        total: sf ? sf.blocks * sf.bsize : 0,
+        free: sf ? sf.bfree * sf.bsize : 0,
+        type: 3,
+      };
+    }),
+  );
+  return found.filter(Boolean);
+}
+
+let infoPromise = null;
+
+/**
+ * { folders: {home, desktop, documents, downloads, pictures, music, videos, onedrive},
+ *   drives: [{ letter, path, label, total, free, type }] }
+ * Cached for the session.
+ */
+function getSystemInfo() {
+  if (!infoPromise) {
+    infoPromise = (async () => {
+      const [values, drives] = await Promise.all([queryShellFolders(), listDrives()]);
+      return { folders: foldersFromRegistry(values), drives };
+    })();
+  }
+  return infoPromise;
+}
+
+/* ------------------------------------------------------------------ */
+/*  JSON file storage (atomic writes)                                  */
+/* ------------------------------------------------------------------ */
+
+async function readJsonFile(file) {
+  try {
+    return JSON.parse(await fsp.readFile(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+async function writeJsonAtomic(file, value) {
+  const dir = path.dirname(file);
+  await fsp.mkdir(dir, { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}`;
+  await fsp.writeFile(tmp, JSON.stringify(value), "utf8");
+  await fsp.rename(tmp, file);
+}
+
+/* ------------------------------------------------------------------ */
+/*  File operations: rename, copy/move                                 */
+/* ------------------------------------------------------------------ */
+
+function uniqueDest(dir, base) {
+  const ext = path.extname(base);
+  const stem = ext ? base.slice(0, -ext.length) : base;
+  let candidate = path.join(dir, base);
+  let n = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, `${stem} (${n})${ext}`);
+    n += 1;
+  }
+  return candidate;
+}
+
+async function copyRecursive(src, dest) {
+  const stat = await fsp.stat(src);
+  if (stat.isDirectory()) {
+    await fsp.mkdir(dest, { recursive: false });
+    for (const name of await fsp.readdir(src)) {
+      await copyRecursive(path.join(src, name), path.join(dest, name));
+    }
+  } else {
+    await fsp.copyFile(src, dest);
+  }
+}
+
+/**
+ * Copy or move items into destDir, auto-renaming on collision ("nama (2).ext").
+ * Returns the resulting destination paths. Throws (with .code) on failure —
+ * EINSIDE when a folder would end up inside itself.
+ */
+async function copyItems(sources, destDir, mode) {
+  const destAbs = path.resolve(String(destDir));
+  const out = [];
+  for (const srcRaw of sources) {
+    const src = path.resolve(String(srcRaw));
+    const stat = await fsp.stat(src);
+    const rel = path.relative(src, destAbs);
+    const insideItself =
+      stat.isDirectory() && rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+    if (insideItself) {
+      const e = new Error("A folder cannot be copied or moved into itself.");
+      e.code = "EINSIDE";
+      throw e;
+    }
+    const dest = uniqueDest(destAbs, path.basename(src));
+    if (mode === "move") {
+      try {
+        await fsp.rename(src, dest);
+      } catch (e) {
+        if (e && e.code === "EXDEV") {
+          await copyRecursive(src, dest);
+          await fsp.rm(src, { recursive: true, force: true });
+        } else {
+          throw e;
+        }
+      }
+    } else {
+      await copyRecursive(src, dest);
+    }
+    out.push(dest);
+  }
+  return out;
+}
+
+/** Rename within the same directory. Returns the new absolute path. */
+async function renameItem(oldPath, newName) {
+  const name = String(newName).trim();
+  if (!name || /[\\\/:*?"<>|]/.test(name) || name === "." || name === "..") {
+    const e = new Error("Invalid file name.");
+    e.code = "EINVAL";
+    throw e;
+  }
+  const src = path.resolve(String(oldPath));
+  const dest = path.join(path.dirname(src), name);
+  const ci = (p) => p.replace(/\//g, "\\").toLowerCase();
+  if (ci(dest) !== ci(src) && fs.existsSync(dest)) {
+    const e = new Error(`"${name}" already exists in this folder.`);
+    e.code = "EEXIST";
+    throw e;
+  }
+  await fsp.rename(src, dest);
+  return dest;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Creation, folder size, attributes, ZIP                             */
+/* ------------------------------------------------------------------ */
+
+function execFileP(file, args, opts = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { windowsHide: true, ...opts }, (err, stdout, stderr) => {
+      if (err) {
+        err.stderr = stderr;
+        reject(err);
+      } else {
+        resolve(stdout);
+      }
+    });
+  });
+}
+
+async function createEmptyItem(dir, kind) {
+  const destDir = path.resolve(String(dir));
+  const base = kind === "folder" ? "Folder baru" : "Dokumen teks.txt";
+  const dest = uniqueDest(destDir, base);
+  if (kind === "folder") {
+    await fsp.mkdir(dest, { recursive: false });
+  } else {
+    await fsp.writeFile(dest, "", "utf8");
+  }
+  return dest;
+}
+
+async function dirSize(root, cap = 20000) {
+  let bytes = 0;
+  let files = 0;
+  let truncated = false;
+  const stack = [path.resolve(String(root))];
+  while (stack.length && !truncated) {
+    const dir = stack.pop();
+    let entries;
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (e.name.startsWith(".")) continue;
+      if (files >= cap) {
+        truncated = true;
+        break;
+      }
+      const full = path.join(dir, e.name);
+      try {
+        const st = await fsp.stat(full);
+        if (st.isDirectory()) stack.push(full);
+        else {
+          bytes += st.size;
+          files += 1;
+        }
+      } catch {}
+    }
+  }
+  return { bytes, files, truncated };
+}
+
+async function getAttribs(p) {
+  try {
+    const stdout = await execFileP("attrib.exe", [String(p)], { timeout: 8000 });
+    const target = String(p);
+    const line = stdout.split(/\r?\n/).find((l) => l.includes(target)) ?? "";
+    const flags = line.slice(0, Math.max(0, line.indexOf(target))).toUpperCase();
+    return { hidden: flags.includes("H"), readonly: flags.includes("R") };
+  } catch {
+    return null;
+  }
+}
+
+async function setAttribs(p, hidden, readonly) {
+  const args = [`${hidden ? "+" : "-"}H`, `${readonly ? "+" : "-"}R`, String(p)];
+  await execFileP("attrib.exe", args, { timeout: 8000 });
+  return getAttribs(p);
+}
+
+function psQuote(s) {
+  return "'" + String(s).replace(/'/g, "''") + "'";
+}
+
+function runPowerShellScript(script) {
+  return execFileP(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+    { timeout: 180000, maxBuffer: 1024 * 1024 },
+  );
+}
+
+async function zipItems(sources, destDir) {
+  const list = (Array.isArray(sources) ? sources : []).map(String);
+  if (!list.length) throw new Error("zipItems: no sources");
+  const destAbs = path.resolve(String(destDir));
+  const base = path.basename(list[0]) || "Arsip";
+  const zipPath = uniqueDest(destAbs, `${base}.zip`);
+  const paths = list.map(psQuote).join(",");
+  const script = `Compress-Archive -Path ${paths} -DestinationPath ${psQuote(zipPath)} -Force`;
+  await runPowerShellScript(script);
+  return zipPath;
+}
+
+function uniqueDestFolder(dir, stem) {
+  let candidate = path.join(dir, stem);
+  let n = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, `${stem} (${n})`);
+    n += 1;
+  }
+  return candidate;
+}
+
+async function unzipItem(zipPath, destDir) {
+  const src = path.resolve(String(zipPath));
+  const destAbs = path.resolve(String(destDir));
+  const stem = path.basename(src).replace(/\.zip$/i, "") || "HasilEkstrak";
+  const dest = uniqueDestFolder(destAbs, stem);
+  await fsp.mkdir(dest, { recursive: true });
+  const script = `Expand-Archive -LiteralPath ${psQuote(src)} -DestinationPath ${psQuote(dest)} -Force`;
+  await runPowerShellScript(script);
+  return dest;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Planned copy/move with conflict decisions + progress + cancel      */
+/* ------------------------------------------------------------------ */
+
+const cancelledOps = new Set();
+
+function cancelCopy(opId) {
+  if (opId) cancelledOps.add(String(opId));
+}
+
+function cancelledError(created, moved) {
+  const err = new Error("cancelled");
+  err.code = "ECANCELLED";
+  err.created = created;
+  err.moved = moved;
+  return err;
+}
+
+async function streamCopyFile(src, dest, hooks) {
+  const rs = fs.createReadStream(src);
+  const ws = fs.createWriteStream(dest);
+  try {
+    for await (const chunk of rs) {
+      if (hooks?.shouldCancel?.()) {
+        rs.destroy();
+        ws.destroy();
+        throw cancelledError([], []);
+      }
+      if (!ws.write(chunk)) await once(ws, "drain");
+      hooks?.onFile?.(src, chunk.length);
+    }
+    ws.end();
+    await once(ws, "finish");
+  } catch (e) {
+    rs.destroy();
+    ws.destroy();
+    throw e;
+  }
+}
+
+async function copyRecursiveP(src, dest, hooks) {
+  const st = await fsp.stat(src);
+  if (st.isDirectory()) {
+    await fsp.mkdir(dest, { recursive: true });
+    for (const name of await fsp.readdir(src)) {
+      if (hooks?.shouldCancel?.()) throw cancelledError([], []);
+      await copyRecursiveP(path.join(src, name), path.join(dest, name), hooks);
+    }
+  } else if (st.size > 16 * 1024 * 1024) {
+    await streamCopyFile(src, dest, hooks);
+  } else {
+    await fsp.copyFile(src, dest);
+    hooks?.onFile?.(src, st.size);
+  }
+}
+
+async function planCopy(sources, destDir) {
+  const destAbs = path.resolve(String(destDir));
+  const plan = [];
+  const invalid = [];
+  for (const srcRaw of Array.isArray(sources) ? sources : []) {
+    const src = path.resolve(String(srcRaw));
+    let st = null;
+    try {
+      st = await fsp.stat(src);
+    } catch {
+      continue;
+    }
+    const dest = path.join(destAbs, path.basename(src));
+    if (st.isDirectory()) {
+      const rel = path.relative(src, destAbs);
+      if (rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+        invalid.push(src);
+        continue;
+      }
+    }
+    plan.push({ src, dest, conflict: fs.existsSync(dest), isDirectory: st.isDirectory() });
+  }
+  return { plan, invalid };
+}
+
+async function copyWithPlan(plan, mode, decisions = {}, opId = "", onProgress = null) {
+  const created = [];
+  const moved = [];
+  const claimed = new Set();
+  const ci = (p) => path.resolve(p).toLowerCase();
+  const isCancelled = () => !!opId && cancelledOps.has(String(opId));
+  const sizes = new Map();
+  let total = 0;
+  for (const e of plan) {
+    try {
+      const st = await fsp.stat(e.src);
+      const sz = st.isDirectory() ? (await dirSize(e.src, 50000)).bytes : st.size;
+      sizes.set(e.src, sz);
+      total += sz;
+    } catch {}
+  }
+  let done = 0;
+  const hooks = {
+    shouldCancel: isCancelled,
+    onFile: (file, size) => {
+      done += size;
+      onProgress?.(file, done, total);
+    },
+  };
+  try {
+    for (const entry of plan) {
+      if (isCancelled()) throw cancelledError(created, moved);
+      const decision =
+        entry.conflict || claimed.has(ci(entry.dest)) ? decisions[entry.src] ?? "both" : "both";
+      if (decision === "skip") continue;
+      let dest = entry.dest;
+      if (decision === "both" && (fs.existsSync(dest) || claimed.has(ci(dest)))) {
+        dest = uniqueDest(path.dirname(dest), path.basename(dest));
+      }
+      claimed.add(ci(dest));
+      if (mode === "move") {
+        let renamed = false;
+        try {
+          await fsp.rename(entry.src, dest);
+          renamed = true;
+        } catch {
+          await copyRecursiveP(entry.src, dest, hooks);
+          await fsp.rm(entry.src, { recursive: true, force: true });
+        }
+        if (renamed) {
+          done += sizes.get(entry.src) ?? 0;
+          onProgress?.(entry.src, done, total);
+        }
+        moved.push(entry.src);
+      } else {
+        await copyRecursiveP(entry.src, dest, hooks);
+      }
+      created.push(dest);
+    }
+  } catch (e) {
+    if (e && e.code === "ECANCELLED") {
+      e.created = created;
+      e.moved = moved;
+    }
+    throw e;
+  } finally {
+    if (opId) cancelledOps.delete(String(opId));
+  }
+  return { created, moved };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Shortcuts (.lnk via WScript.Shell) and open-with                   */
+/* ------------------------------------------------------------------ */
+
+async function makeLnk(target, linkPath) {
+  const script =
+    `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${psQuote(linkPath)});` +
+    `$s.TargetPath=${psQuote(target)};` +
+    `$s.WorkingDirectory=${psQuote(path.dirname(target))};` +
+    `$s.Save()`;
+  await runPowerShellScript(script);
+  return linkPath;
+}
+
+async function createShortcut(targetPath, destDir) {
+  const target = path.resolve(String(targetPath));
+  const destAbs = path.resolve(String(destDir));
+  const linkPath = uniqueDest(destAbs, `${path.basename(target)} - Shortcut.lnk`);
+  return makeLnk(target, linkPath);
+}
+
+async function createShortcutNamed(targetPath, destDir, linkName) {
+  const target = path.resolve(String(targetPath));
+  const destAbs = path.resolve(String(destDir));
+  let base = String(linkName || "").trim() || `${path.basename(target)} - Shortcut`;
+  if (!/\.lnk$/i.test(base)) base += ".lnk";
+  const linkPath = uniqueDest(destAbs, base);
+  return makeLnk(target, linkPath);
+}
+
+function openWithApp(appPath, filePath) {
+  const child = execFile(String(appPath), [String(filePath)], { windowsHide: false }, () => {});
+  child.unref();
+  return true;
+}
+
+/* ------------------------------------------------------------------ */
+/*  EXIF extraction (JPEG APP1 / PNG eXIf / WebP EXIF, minimal TIFF)  */
+/* ------------------------------------------------------------------ */
+
+function findJpegExif(buf) {
+  let off = 2;
+  while (off + 4 <= buf.length) {
+    if (buf[off] !== 0xff) break;
+    const marker = buf[off + 1];
+    if (marker === 0xda) break; // SOS
+    const len = buf.readUInt16BE(off + 2);
+    if (len < 2) break;
+    if (marker === 0xe1 && buf.toString("ascii", off + 4, off + 10) === "Exif\0\0") {
+      return buf.subarray(off + 10, off + 2 + len);
+    }
+    off += 2 + len;
+  }
+  return null;
+}
+
+function findPngExif(buf) {
+  let off = 8;
+  while (off + 8 <= buf.length) {
+    const len = buf.readUInt32BE(off);
+    const type = buf.toString("ascii", off + 4, off + 8);
+    if (type === "eXIf") return buf.subarray(off + 8, off + 8 + len);
+    if (type === "IEND") break;
+    off += 12 + len;
+  }
+  return null;
+}
+
+function findWebpExif(buf) {
+  let off = 12;
+  while (off + 8 <= buf.length) {
+    const type = buf.toString("ascii", off, off + 4);
+    const len = buf.readUInt32LE(off + 4);
+    if (type === "EXIF") return buf.subarray(off + 8, off + 8 + len);
+    off += 8 + len + (len % 2);
+  }
+  return null;
+}
+
+function parseTiff(buf) {
+  if (!buf || buf.length < 8) return null;
+  const le = buf.toString("ascii", 0, 2) === "II";
+  if (!le && buf.toString("ascii", 0, 2) !== "MM") return null;
+  const u16 = (o) => (le ? buf.readUInt16LE(o) : buf.readUInt16BE(o));
+  const u32 = (o) => (le ? buf.readUInt32LE(o) : buf.readUInt32BE(o));
+  const i32 = (o) => (le ? buf.readInt32LE(o) : buf.readInt32BE(o));
+  if (u16(2) !== 42) return null;
+  const TYPE_SIZES = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
+  const readValues = (type, count, valueFieldOff) => {
+    const elemSize = TYPE_SIZES[type] || 1;
+    const size = elemSize * count;
+    const off = size <= 4 ? valueFieldOff : u32(valueFieldOff);
+    if (off + size > buf.length) return null;
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const o = off + i * elemSize;
+      switch (type) {
+        case 3:
+          out.push(u16(o));
+          break;
+        case 4:
+          out.push(u32(o));
+          break;
+        case 9:
+          out.push(i32(o));
+          break;
+        case 1:
+        case 6:
+        case 7:
+          out.push(buf[o]);
+          break;
+        case 8:
+          out.push(le ? buf.readInt16LE(o) : buf.readInt16BE(o));
+          break;
+        case 5: {
+          const n = u32(o);
+          const d = u32(o + 4);
+          out.push(d ? n / d : 0);
+          break;
+        }
+        case 10: {
+          const n = i32(o);
+          const d = i32(o + 4);
+          out.push(d ? n / d : 0);
+          break;
+        }
+        case 11:
+          out.push(le ? buf.readFloatLE(o) : buf.readFloatBE(o));
+          break;
+        case 12:
+          out.push(le ? buf.readDoubleLE(o) : buf.readDoubleBE(o));
+          break;
+        default:
+          out.push(0);
+      }
+    }
+    return out;
+  };
+  const readIfd = (offset) => {
+    const map = new Map();
+    if (!offset || offset + 2 > buf.length) return map;
+    const count = u16(offset);
+    for (let i = 0; i < count; i++) {
+      const e = offset + 2 + i * 12;
+      if (e + 12 > buf.length) break;
+      map.set(u16(e), { type: u16(e + 2), count: u32(e + 4), vOff: e + 8 });
+    }
+    return map;
+  };
+  const ascii = (entry) => {
+    if (!entry || entry.type !== 2) return "";
+    const size = entry.count;
+    const off = size <= 4 ? entry.vOff : u32(entry.vOff);
+    if (off + size > buf.length) return "";
+    return buf
+      .toString("ascii", off, off + size)
+      .replace(/\0.*$/, "")
+      .trim();
+  };
+  const num = (entry) => {
+    if (!entry) return undefined;
+    const v = readValues(entry.type, entry.count, entry.vOff);
+    return v && v.length ? v[0] : undefined;
+  };
+  const rationals = (entry) => {
+    if (!entry) return [];
+    return readValues(entry.type === 10 ? 10 : 5, entry.count, entry.vOff) ?? [];
+  };
+
+  const ifd0 = readIfd(u32(4));
+  const exifOff = num(ifd0.get(0x8769));
+  const gpsOff = num(ifd0.get(0x8825));
+  const exif = exifOff ? readIfd(exifOff) : new Map();
+  const gps = gpsOff ? readIfd(gpsOff) : new Map();
+
+  const make = ascii(ifd0.get(0x010f));
+  const model = ascii(ifd0.get(0x0110));
+  const lensMake = ascii(exif.get(0xa433));
+  const lensModel = ascii(exif.get(0xa434)) || ascii(ifd0.get(0xa434));
+  const dateTakenRaw = ascii(exif.get(0x9003)) || ascii(ifd0.get(0x0132));
+  const exposure = num(exif.get(0x829a));
+  const fnumber = num(exif.get(0x829d));
+  const iso = num(exif.get(0x8827));
+  const focal = num(exif.get(0x920a));
+  const focal35 = num(exif.get(0xa405));
+  const width = num(exif.get(0xa002)) ?? num(ifd0.get(0x0100));
+  const height = num(exif.get(0xa003)) ?? num(ifd0.get(0x0101));
+
+  let gpsPoint = null;
+  const latRef = ascii(gps.get(0x0001));
+  const latParts = rationals(gps.get(0x0002));
+  const lonRef = ascii(gps.get(0x0003));
+  const lonParts = rationals(gps.get(0x0004));
+  if (latParts.length >= 3 && lonParts.length >= 3) {
+    const dec = (p, ref) => {
+      const v = p[0] + p[1] / 60 + p[2] / 3600;
+      return ref === "S" || ref === "W" ? -v : v;
+    };
+    gpsPoint = { lat: dec(latParts, latRef), lon: dec(lonParts, lonRef) };
+  }
+
+  const result = {};
+  if (make) result.make = make;
+  if (model) result.model = model;
+  const lens = [lensMake, lensModel].filter(Boolean).join(" ");
+  if (lens) result.lens = lens;
+  if (dateTakenRaw) {
+    result.dateTaken = dateTakenRaw;
+    const m = /^(\d{4}):(\d{2}):(\d{2})[ ](\d{2}):(\d{2}):(\d{2})/.exec(dateTakenRaw);
+    if (m) {
+      result.dateTakenTs = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+    }
+  }
+  if (exposure !== undefined) result.exposure = exposure;
+  if (fnumber !== undefined) result.fNumber = fnumber;
+  if (iso !== undefined) result.iso = iso;
+  if (focal !== undefined) result.focalMm = focal;
+  if (focal35 !== undefined) result.focal35Mm = focal35;
+  if (width && height) {
+    result.width = width;
+    result.height = height;
+  }
+  if (gpsPoint) result.gps = gpsPoint;
+  return Object.keys(result).length ? result : null;
+}
+
+async function getExif(filePath) {
+  try {
+    const p = path.resolve(String(filePath));
+    const fh = await fsp.open(p, "r");
+    let buf;
+    try {
+      const st = await fh.stat();
+      const toRead = Math.min(st.size, 1024 * 1024);
+      buf = Buffer.alloc(toRead);
+      await fh.read(buf, 0, toRead, 0);
+    } finally {
+      await fh.close();
+    }
+    let tiff = null;
+    if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xd8) {
+      tiff = findJpegExif(buf);
+    } else if (buf.length >= 8 && buf.toString("ascii", 1, 4) === "PNG") {
+      tiff = findPngExif(buf);
+    } else if (
+      buf.length >= 12 &&
+      buf.toString("ascii", 0, 4) === "RIFF" &&
+      buf.toString("ascii", 8, 12) === "WEBP"
+    ) {
+      tiff = findWebpExif(buf);
+    }
+    return tiff ? parseTiff(tiff) : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Recycle Bin: parse $I info files, restore / delete forever / empty */
+/* ------------------------------------------------------------------ */
+
+async function recycleBinRoots() {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const checks = await Promise.all(
+    letters.map(async (L) => {
+      const root = `${L}:\\$Recycle.Bin`;
+      const st = await statSafe(root, 600);
+      return st && st.isDirectory() ? root : null;
+    }),
+  );
+  return checks.filter(Boolean);
+}
+
+function parseInfoFile(buf) {
+  if (!buf || buf.length < 28) return null;
+  const size = Number(buf.readBigInt64LE(8));
+  const ft = buf.readBigInt64LE(16);
+  const deletedAt = ft > 0n ? Math.round(Number(ft - 116444736000000000n) / 10000) : 0;
+  const pathLen = buf.readInt32LE(24);
+  let original = "";
+  if (pathLen > 0 && pathLen < 4096 && buf.length >= 28 + pathLen * 2) {
+    original = buf.toString("utf16le", 28, 28 + pathLen * 2).replace(/\0.*$/, "");
+  }
+  if (!original) {
+    original = buf.toString("utf16le", 24, Math.min(buf.length, 24 + 520)).replace(/\0.*$/, "");
+  }
+  return original ? { size, deletedAt, originalPath: original } : null;
+}
+
+async function listRecycleBin() {
+  const out = [];
+  for (const root of await recycleBinRoots()) {
+    let sids = [];
+    try {
+      sids = await fsp.readdir(root, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const sid of sids) {
+      if (!sid.isDirectory()) continue;
+      const sidDir = path.join(root, sid.name);
+      let files = [];
+      try {
+        files = await fsp.readdir(sidDir);
+      } catch {
+        continue;
+      }
+      for (const f of files) {
+        if (!f.startsWith("$I")) continue;
+        const infoPath = path.join(sidDir, f);
+        const dataPath = path.join(sidDir, "$R" + f.slice(2));
+        let parsed = null;
+        try {
+          parsed = parseInfoFile(await fsp.readFile(infoPath));
+        } catch {
+          continue;
+        }
+        if (!parsed) continue;
+        const dst = await statSafe(dataPath, 0);
+        if (!dst) continue;
+        out.push({
+          name: path.basename(parsed.originalPath),
+          path: dataPath,
+          infoPath,
+          originalPath: parsed.originalPath,
+          isDirectory: dst.isDirectory(),
+          size: dst.isDirectory() ? 0 : dst.size,
+          mtime: parsed.deletedAt,
+          deletedAt: parsed.deletedAt,
+          ext: dst.isDirectory() ? "" : path.extname(parsed.originalPath).slice(1).toUpperCase(),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+async function restoreRecycle(infoPaths) {
+  const restored = [];
+  for (const infoPathRaw of Array.isArray(infoPaths) ? infoPaths : []) {
+    const infoPath = path.resolve(String(infoPathRaw));
+    let parsed = null;
+    try {
+      parsed = parseInfoFile(await fsp.readFile(infoPath));
+    } catch {
+      continue;
+    }
+    if (!parsed) continue;
+    const dataPath = path.join(path.dirname(infoPath), "$R" + path.basename(infoPath).slice(2));
+    const dest0 = path.resolve(parsed.originalPath);
+    const parent = path.dirname(dest0);
+    await fsp.mkdir(parent, { recursive: true });
+    const dest = fs.existsSync(dest0) ? uniqueDest(parent, path.basename(dest0)) : dest0;
+    let renamed = false;
+    for (let attempt = 0; attempt < 6 && !renamed; attempt++) {
+      try {
+        await fsp.rename(dataPath, dest);
+        renamed = true;
+      } catch (e) {
+        if (e && e.code === "EXDEV") {
+          await copyRecursive(dataPath, dest);
+          await fsp.rm(dataPath, { recursive: true, force: true });
+          renamed = true;
+        } else if (
+          e &&
+          (e.code === "EBUSY" || e.code === "EPERM" || e.code === "EACCES") &&
+          attempt < 5
+        ) {
+          await delay(400); // transient AV/indexer lock on the $R file — retry
+        } else {
+          throw e;
+        }
+      }
+    }
+    await fsp.rm(infoPath, { force: true });
+    restored.push(dest);
+  }
+  return restored;
+}
+
+async function deleteRecycleForever(infoPaths) {
+  let count = 0;
+  for (const infoPathRaw of Array.isArray(infoPaths) ? infoPaths : []) {
+    const infoPath = path.resolve(String(infoPathRaw));
+    const dataPath = path.join(path.dirname(infoPath), "$R" + path.basename(infoPath).slice(2));
+    await fsp.rm(dataPath, { recursive: true, force: true });
+    await fsp.rm(infoPath, { force: true });
+    count += 1;
+  }
+  return count;
+}
+
+async function emptyRecycleBin() {
+  let count = 0;
+  for (const root of await recycleBinRoots()) {
+    let sids = [];
+    try {
+      sids = await fsp.readdir(root, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const sid of sids) {
+      if (!sid.isDirectory()) continue;
+      const sidDir = path.join(root, sid.name);
+      let files = [];
+      try {
+        files = await fsp.readdir(sidDir);
+      } catch {
+        continue;
+      }
+      for (const f of files) {
+        if (/^\$[RI]/.test(f)) {
+          await fsp.rm(path.join(sidDir, f), { recursive: true, force: true });
+          count += 1;
+        }
+      }
+    }
+  }
+  return count;
+}
+
+async function writeTextFile(file, content) {
+  const dest = path.resolve(String(file));
+  await fsp.mkdir(path.dirname(dest), { recursive: true });
+  await fsp.writeFile(dest, String(content ?? ""), "utf8");
+  return dest;
+}
+
+async function readTextFile(file, maxBytes = 10 * 1024 * 1024) {
+  const p = path.resolve(String(file));
+  const st = await fsp.stat(p);
+  if (st.size > maxBytes) throw new Error("file too large");
+  return fsp.readFile(p, "utf8");
+}
+
+/* ------------------------------------------------------------------ */
+/*  Batch rename (two-phase, collision-safe) + duplicate finder        */
+/* ------------------------------------------------------------------ */
+
+async function renameMany(pairs) {
+  const list = Array.isArray(pairs) ? pairs : [];
+  const prepared = [];
+  for (const p of list) {
+    const src = path.resolve(String(p.src));
+    const name = String(p.name || "").trim();
+    if (!name || /[\\\/:*?"<>|]/.test(name)) {
+      const e = new Error("invalid name");
+      e.code = "EINVAL";
+      throw e;
+    }
+    prepared.push({ src, name, dir: path.dirname(src), tmp: null });
+  }
+  const finals = new Map();
+  for (const p of prepared) {
+    const key = path.join(p.dir, p.name).toLowerCase();
+    if (finals.has(key)) {
+      const e = new Error("duplicate target");
+      e.code = "EDUP";
+      throw e;
+    }
+    finals.set(key, p);
+  }
+  const srcSet = new Set(prepared.map((p) => p.src.toLowerCase()));
+  for (const p of prepared) {
+    const dest = path.join(p.dir, p.name);
+    if (!srcSet.has(dest.toLowerCase()) && fs.existsSync(dest)) {
+      const e = new Error("target exists");
+      e.code = "EEXIST";
+      throw e;
+    }
+  }
+  for (let i = 0; i < prepared.length; i++) {
+    const p = prepared[i];
+    p.tmp = path.join(p.dir, `.mse-rename-${process.pid}-${i}.tmp`);
+    await fsp.rename(p.src, p.tmp);
+  }
+  const out = [];
+  for (const p of prepared) {
+    const dest = path.join(p.dir, p.name);
+    await fsp.rename(p.tmp, dest);
+    out.push(dest);
+  }
+  return out;
+}
+
+async function hashFile(p) {
+  const hash = crypto.createHash("sha256");
+  const stream = fs.createReadStream(p);
+  for await (const chunk of stream) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+async function findDuplicates(root, cap = 30000) {
+  const { items } = await searchRecursive(root, cap, false);
+  const files = items.filter((i) => !i.isDirectory);
+  const bySize = new Map();
+  for (const f of files) {
+    const arr = bySize.get(f.size) ?? [];
+    arr.push(f);
+    bySize.set(f.size, arr);
+  }
+  const groups = [];
+  for (const [size, arr] of bySize) {
+    if (arr.length < 2) continue;
+    const byHash = new Map();
+    for (const f of arr) {
+      let h;
+      try {
+        h = await hashFile(f.path);
+      } catch {
+        continue;
+      }
+      const l = byHash.get(h) ?? [];
+      l.push(f.path);
+      byHash.set(h, l);
+    }
+    for (const [hash, paths] of byHash) {
+      if (paths.length > 1) groups.push({ hash, size, files: paths.sort() });
+    }
+  }
+  groups.sort((a, b) => b.size * (b.files.length - 1) - a.size * (a.files.length - 1));
+  return { groups, scanned: files.length };
+}
+
+/* ------------------------------------------------------------------ */
+/*  ZIP archives: central-directory listing + entry extraction         */
+/* ------------------------------------------------------------------ */
+
+function dosDateTimeToTs(date, time) {
+  const year = ((date >> 9) & 0x7f) + 1980;
+  const month = ((date >> 5) & 0x0f) || 1;
+  const day = (date & 0x1f) || 1;
+  const hour = (time >> 11) & 0x1f;
+  const minute = (time >> 5) & 0x3f;
+  const second = (time & 0x1f) * 2;
+  return new Date(year, month - 1, day, hour, minute, second).getTime();
+}
+
+function findZipEocd(buf) {
+  const start = Math.max(0, buf.length - 65557);
+  for (let i = buf.length - 22; i >= start; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      const commentLen = buf.readUInt16LE(i + 20);
+      if (i + 22 + commentLen === buf.length) return i;
+    }
+  }
+  return -1;
+}
+
+async function readZipCentral(zipPath) {
+  const buf = await fsp.readFile(zipPath);
+  const eocd = findZipEocd(buf);
+  if (eocd < 0) {
+    const e = new Error("not a zip archive");
+    e.code = "EINVAL";
+    throw e;
+  }
+  let count = buf.readUInt16LE(eocd + 10);
+  let cdSize = buf.readUInt32LE(eocd + 12);
+  let cdOffset = buf.readUInt32LE(eocd + 16);
+  if (count === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    const loc = eocd - 20;
+    if (loc < 0 || buf.readUInt32LE(loc) !== 0x07064b50) {
+      const e = new Error("zip64 locator missing");
+      e.code = "EINVAL";
+      throw e;
+    }
+    const eocd64 = Number(buf.readBigUInt64LE(loc + 8));
+    count = Number(buf.readBigUInt64LE(eocd64 + 32));
+    cdSize = Number(buf.readBigUInt64LE(eocd64 + 40));
+    cdOffset = Number(buf.readBigUInt64LE(eocd64 + 48));
+  }
+  const entries = [];
+  let p = cdOffset;
+  for (let n = 0; n < count; n++) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) break;
+    const flags = buf.readUInt16LE(p + 8);
+    const method = buf.readUInt16LE(p + 10);
+    const time = buf.readUInt16LE(p + 12);
+    const date = buf.readUInt16LE(p + 14);
+    let compressed = buf.readUInt32LE(p + 20);
+    let size = buf.readUInt32LE(p + 24);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    let localOffset = buf.readUInt32LE(p + 42);
+    const name = buf.toString("utf8", p + 46, p + 46 + nameLen).replace(/\\/g, "/");
+    let ep = p + 46 + nameLen;
+    const extraEnd = ep + extraLen;
+    while (ep + 4 <= extraEnd) {
+      const id = buf.readUInt16LE(ep);
+      const len = buf.readUInt16LE(ep + 2);
+      if (id === 0x0001) {
+        let q = ep + 4;
+        if (size === 0xffffffff) {
+          size = Number(buf.readBigUInt64LE(q));
+          q += 8;
+        }
+        if (compressed === 0xffffffff) {
+          compressed = Number(buf.readBigUInt64LE(q));
+          q += 8;
+        }
+        if (localOffset === 0xffffffff) localOffset = Number(buf.readBigUInt64LE(q));
+      }
+      ep += 4 + len;
+    }
+    entries.push({
+      name,
+      isDir: name.endsWith("/"),
+      method,
+      flags,
+      size,
+      compressedSize: compressed,
+      mtime: dosDateTimeToTs(date, time),
+      localOffset,
+    });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return { buf, entries };
+}
+
+async function listZipEntries(zipPath) {
+  const { entries } = await readZipCentral(path.resolve(String(zipPath)));
+  return entries.map(({ name, isDir, size, compressedSize, mtime, method }) => ({
+    name,
+    isDir,
+    size,
+    compressedSize,
+    mtime,
+    method,
+  }));
+}
+
+function zipEntryData(buf, entry) {
+  const p = entry.localOffset;
+  if (p + 30 > buf.length || buf.readUInt32LE(p) !== 0x04034b50) {
+    const e = new Error("local header rusak");
+    e.code = "EINVAL";
+    throw e;
+  }
+  if (entry.flags & 0x1) {
+    const e = new Error("entri terenkripsi");
+    e.code = "EENCRYPTED";
+    throw e;
+  }
+  const nameLen = buf.readUInt16LE(p + 26);
+  const extraLen = buf.readUInt16LE(p + 28);
+  const dataStart = p + 30 + nameLen + extraLen;
+  const raw = buf.subarray(dataStart, dataStart + entry.compressedSize);
+  if (entry.method === 0) return Buffer.from(raw);
+  if (entry.method === 8) return zlib.inflateRawSync(raw);
+  const e = new Error(`metode kompresi tidak didukung (${entry.method})`);
+  e.code = "EUNSUPPORTED";
+  throw e;
+}
+
+async function extractZipEntries(zipPath, targets, destDir) {
+  const absZip = path.resolve(String(zipPath));
+  const dest = path.resolve(String(destDir));
+  const { buf, entries } = await readZipCentral(absZip);
+  const wanted = (Array.isArray(targets) ? targets : []).map((t) => String(t).replace(/\/+$/, ""));
+  const match = (name) =>
+    wanted.some((t) => t === "" || name === t || name.startsWith(t + "/"));
+  await fsp.mkdir(dest, { recursive: true });
+  const created = [];
+  for (const entry of entries) {
+    if (!match(entry.name)) continue;
+    const rel = entry.name
+      .replace(/\\/g, "/")
+      .replace(/^\/+/, "")
+      .split("/")
+      .filter((s) => s && s !== "." && s !== "..")
+      .join(path.sep);
+    if (!rel) continue;
+    const outPath = path.join(dest, rel);
+    if (entry.isDir) {
+      await fsp.mkdir(outPath, { recursive: true });
+      continue;
+    }
+    await fsp.mkdir(path.dirname(outPath), { recursive: true });
+    await fsp.writeFile(outPath, zipEntryData(buf, entry));
+    created.push(outPath);
+  }
+  return created;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Network (SMB): enumerate computers and their shares via `net view` */
+/* ------------------------------------------------------------------ */
+
+async function listNetworkComputers() {
+  let out = "";
+  try {
+    out = await execFileP("net.exe", ["view"], { timeout: 30000 });
+  } catch {
+    return [];
+  }
+  const names = [];
+  for (const line of out.split(/\r?\n/)) {
+    const m = line.match(/^\\\\([^\s\\]+)/);
+    if (m) names.push(m[1]);
+  }
+  return [...new Set(names)];
+}
+
+async function listNetworkShares(host) {
+  const h = String(host).replace(/\\/g, "").trim();
+  if (!h) return [];
+  const out = await execFileP("net.exe", ["view", `\\\\${h}`], { timeout: 20000 });
+  const lines = out.split(/\r?\n/);
+  const sepIdx = lines.findIndex((l) => /^-{10,}\s*$/.test(l.trim()));
+  if (sepIdx < 0) return [];
+  const shares = [];
+  for (let i = sepIdx + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || line.startsWith("The command")) break;
+    const parts = line.trim().split(/\s+/);
+    if (parts.length >= 2) shares.push({ name: parts[0], type: parts[1] });
+    else if (parts.length === 1) shares.push({ name: parts[0], type: "Disk" });
+  }
+  return shares;
+}
+
+module.exports = {
+  listDir,
+  statItem,
+  listImagesRecursive,
+  getSystemInfo,
+  copyItems,
+  renameItem,
+  createEmptyItem,
+  dirSize,
+  getAttribs,
+  setAttribs,
+  zipItems,
+  unzipItem,
+  searchRecursive,
+  planCopy,
+  copyWithPlan,
+  cancelCopy,
+  createShortcut,
+  createShortcutNamed,
+  openWithApp,
+  listRecycleBin,
+  restoreRecycle,
+  deleteRecycleForever,
+  emptyRecycleBin,
+  getExif,
+  writeTextFile,
+  readTextFile,
+  renameMany,
+  findDuplicates,
+  listZipEntries,
+  extractZipEntries,
+  listNetworkComputers,
+  listNetworkShares,
+  readJsonFile,
+  writeJsonAtomic,
+  isImagePath,
+  isVideoPath,
+  isMediaPath,
+  IMAGE_EXTS,
+};

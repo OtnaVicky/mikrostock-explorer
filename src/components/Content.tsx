@@ -1,0 +1,1616 @@
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent, type UIEvent } from "react";
+import type { FsItem, FolderView } from "../data";
+import { fmtCapacity, fmtDate, fmtSize } from "../format";
+import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor } from "../fs";
+import { groupOf } from "../grouping";
+import { DriveIcon, FileIcon, G, Icon } from "../icons";
+import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
+import type { GroupBy, SearchKind, SortKey, ViewMode } from "../types";
+import { LabelBadge, TagChip, TagDot } from "./Chip";
+
+interface ContentProps {
+  view: FolderView;
+  items: FsItem[];
+  mode: ViewMode;
+  selected: Set<string>;
+  query: string;
+  sortKey: SortKey;
+  sortDir: 1 | -1;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+  onSort: (key: SortKey) => void;
+  onClearSelection: () => void;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  renamingId?: string | null;
+  onCommitRename?: (item: FsItem, name: string) => void;
+  onCancelRename?: () => void;
+  onMarqueeSelect?: (ids: string[]) => void;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  dropLoc?: string | null;
+  groupBy?: GroupBy;
+  hideExtensions?: boolean;
+  searchKind?: SearchKind;
+  onSearchKind?: (kind: SearchKind) => void;
+  onRestoreSelected?: () => void;
+  onDeleteForeverSelected?: () => void;
+  onEmptyRecycle?: () => void;
+  focusId?: string | null;
+}
+
+function displayName(item: FsItem, hideExt: boolean): string {
+  if (!hideExt) return item.name;
+  if (item.kind !== "file" && item.kind !== "shortcut") return item.name;
+  const ext = item.ext;
+  if (!ext || !isKnownExt(ext)) return item.name;
+  const suffix = "." + ext.toLowerCase();
+  return item.name.toLowerCase().endsWith(suffix) ? item.name.slice(0, -suffix.length) : item.name;
+}
+
+function sortIndicator(key: SortKey, sortKey: SortKey, sortDir: 1 | -1) {
+  if (key !== sortKey) return null;
+  return <Icon g={sortDir === 1 ? G.chevronUp : G.chevronDown} size={9} className="sort-arrow" />;
+}
+
+/* ------------------------------------------------------------------ */
+
+function ItemMarks({
+  item,
+  tags,
+  metaOf,
+}: {
+  item: FsItem;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+}) {
+  const meta = metaOf(item);
+  const tagDefs = meta.tags.map((id) => tags.find((t) => t.id === id)).filter((t): t is TagDef => !!t);
+  const labelDefs = meta.labels
+    .map((id) => LABELS.find((l) => l.id === id))
+    .filter((l): l is LabelDef => !!l);
+  const total = tagDefs.length + labelDefs.length;
+  if (!total) return <span className="marks marks-empty" />;
+
+  const budget = 4;
+  const shownTags = tagDefs.slice(0, budget);
+  const shownLabels = labelDefs.slice(0, Math.max(0, budget - shownTags.length));
+  return (
+    <span className="marks">
+      {shownTags.map((t) => (
+        <TagDot key={t.id} tag={t} />
+      ))}
+      {shownLabels.map((l) => (
+        <LabelBadge key={l.id} label={l} size={13} />
+      ))}
+      {total > budget && <span className="marks-more">+{total - budget}</span>}
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+
+const videoPosterCache = new Map<string, string>();
+
+function VideoPoster({
+  item,
+  className,
+  iconSize,
+}: {
+  item: FsItem;
+  className?: string;
+  iconSize: number;
+}) {
+  const src = mediaSrcFor(item, false);
+  const [url, setUrl] = useState<string | null>(() =>
+    item.absPath ? videoPosterCache.get(item.absPath) ?? null : null,
+  );
+  useEffect(() => {
+    if (!src || !item.absPath || videoPosterCache.has(item.absPath)) return;
+    let cancelled = false;
+    const v = document.createElement("video");
+    v.muted = true;
+    v.preload = "metadata";
+    v.playsInline = true;
+    const onMeta = () => {
+      try {
+        v.currentTime = Math.min(1, (v.duration || 2) / 2);
+      } catch {}
+    };
+    const onSeeked = () => {
+      try {
+        const c = document.createElement("canvas");
+        const w = 320;
+        const h = Math.max(1, Math.round(((v.videoHeight || 180) / (v.videoWidth || 320)) * w));
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(v, 0, 0, w, h);
+        const du = c.toDataURL("image/jpeg", 0.72);
+        videoPosterCache.set(item.absPath!, du);
+        if (!cancelled) setUrl(du);
+      } catch {}
+    };
+    v.addEventListener("loadedmetadata", onMeta);
+    v.addEventListener("seeked", onSeeked);
+    v.src = src;
+    return () => {
+      cancelled = true;
+      v.removeEventListener("loadedmetadata", onMeta);
+      v.removeEventListener("seeked", onSeeked);
+      v.removeAttribute("src");
+      v.load();
+    };
+  }, [src, item.absPath]);
+  if (url) return <img className={className} src={url} alt="" draggable={false} loading="lazy" />;
+  return <FileIcon item={item} size={iconSize} />;
+}
+
+function RenameInput({
+  item,
+  initialName,
+  onCommit,
+  onCancel,
+}: {
+  item: FsItem;
+  initialName?: string;
+  onCommit: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState(initialName ?? item.name);
+  const doneRef = useRef(false);
+  const commit = () => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onCommit(value);
+  };
+  const cancel = () => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onCancel();
+  };
+  return (
+    <input
+      className="rename-input"
+      value={value}
+      autoFocus
+      spellCheck={false}
+      aria-label="Nama baru"
+      onChange={(e) => setValue(e.target.value)}
+      onFocus={(e) => {
+        const v = e.currentTarget.value;
+        const dot = v.lastIndexOf(".");
+        e.currentTarget.setSelectionRange(0, item.kind === "folder" ? v.length : dot > 0 ? dot : v.length);
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          cancel();
+        }
+      }}
+      onBlur={commit}
+    />
+  );
+}
+
+function Tile({
+  item,
+  selected,
+  tags,
+  metaOf,
+  renamingId,
+  hideExtensions,
+  onCommitRename,
+  onCancelRename,
+  dropLoc,
+  focusId,
+  onItemDragStart,
+  onItemDragEnd,
+  onDragOverDest,
+  onDropDest,
+  onSelect,
+  onOpen,
+  onContext,
+}: {
+  item: FsItem;
+  selected: boolean;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+  renamingId?: string | null;
+  hideExtensions?: boolean;
+  onCommitRename?: (item: FsItem, name: string) => void;
+  onCancelRename?: () => void;
+  dropLoc?: string | null;
+  focusId?: string | null;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+}) {
+  const destLoc =
+    (item.kind === "folder" || item.kind === "drive") && item.absPath ? dirLoc(item.absPath) : null;
+  return (
+    <div
+      className={
+        "tile" +
+        (selected ? " selected" : "") +
+        (destLoc && dropLoc === destLoc ? " drop-target" : "") +
+        (focusId === item.id ? " focused" : "")
+      }
+      tabIndex={0}
+      title={item.name}
+      data-item-id={item.id}
+      draggable={!!item.absPath && !item.originalPath && renamingId !== item.id}
+      onClick={(e) => onSelect(item, e)}
+      onDoubleClick={() => onOpen(item)}
+      onContextMenu={(e) => onContext(e, item)}
+      onDragStart={(e) => onItemDragStart?.(item, e)}
+      onDragEnd={() => onItemDragEnd?.()}
+      onDragOver={destLoc ? (e) => onDragOverDest?.(destLoc, e) : undefined}
+      onDragLeave={destLoc ? () => onDragOverDest?.(null) : undefined}
+      onDrop={destLoc ? (e) => onDropDest?.(destLoc, e) : undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onOpen(item);
+      }}
+    >
+      <div className="tile-art">
+        {mediaSrcFor(item) ? (
+          <img className="tile-thumb tile-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
+        ) : isVideoItem(item) && item.absPath ? (
+          <VideoPoster item={item} className="tile-thumb tile-thumb-img" iconSize={56} />
+        ) : item.thumb ? (
+          <div className="tile-thumb" style={{ background: item.thumb }} />
+        ) : (
+          <FileIcon item={item} size={56} />
+        )}
+      </div>
+      {renamingId === item.id && onCommitRename ? (
+        <RenameInput
+          item={item}
+          initialName={displayName(item, !!hideExtensions)}
+          onCommit={(n) => onCommitRename(item, n)}
+          onCancel={onCancelRename ?? (() => {})}
+        />
+      ) : (
+        <div className="tile-name">{displayName(item, !!hideExtensions)}</div>
+      )}
+      <ItemMarks item={item} tags={tags} metaOf={metaOf} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/*  Details-view columns (picker + persisted widths)                   */
+/* ------------------------------------------------------------------ */
+
+type ColId = "name" | "marks" | "modified" | "created" | "accessed" | "type" | "size" | "comment";
+
+interface ColDef {
+  id: ColId;
+  label: string;
+  width: number;
+  sort?: SortKey;
+  flex?: boolean;
+}
+
+const ALL_COLS: ColDef[] = [
+  { id: "name", label: "Nama", width: 0, sort: "name", flex: true },
+  { id: "marks", label: "Tag & label", width: 156 },
+  { id: "modified", label: "Tanggal diubah", width: 148, sort: "date" },
+  { id: "created", label: "Tanggal dibuat", width: 148 },
+  { id: "accessed", label: "Terakhir diakses", width: 148 },
+  { id: "type", label: "Jenis", width: 138, sort: "type" },
+  { id: "size", label: "Ukuran", width: 82, sort: "size" },
+  { id: "comment", label: "Komentar", width: 180 },
+];
+
+const DEFAULT_COLS: ColId[] = ["name", "marks", "modified", "type", "size"];
+
+interface ColState {
+  visible: ColId[];
+  widths: Partial<Record<ColId, number>>;
+}
+
+function loadColState(): ColState {
+  try {
+    const raw = JSON.parse(localStorage.getItem("mse-cols") || "null");
+    if (raw && Array.isArray(raw.visible)) {
+      const visible = ALL_COLS.map((c) => c.id).filter((id) => raw.visible.includes(id));
+      if (!visible.includes("name")) visible.unshift("name");
+      const widths: Partial<Record<ColId, number>> = {};
+      if (raw.widths && typeof raw.widths === "object") {
+        for (const c of ALL_COLS) {
+          const w = raw.widths[c.id];
+          if (typeof w === "number" && w >= 40) widths[c.id] = w;
+        }
+      }
+      return { visible: visible.length ? visible : DEFAULT_COLS, widths };
+    }
+  } catch {}
+  return { visible: DEFAULT_COLS, widths: {} };
+}
+
+/* ---------------- column filters (details view) ---------------- */
+
+const NO_VALUE = "(Tidak ada)";
+
+function colValuesOf(col: ColId, item: FsItem, meta: ItemMeta, tags: TagDef[]): string[] {
+  switch (col) {
+    case "name":
+      return [item.name];
+    case "marks": {
+      const vals = [
+        ...meta.tags.map((id) => tags.find((t) => t.id === id)?.name).filter((x): x is string => !!x),
+        ...meta.labels.map((id) => LABELS.find((l) => l.id === id)?.name).filter((x): x is string => !!x),
+      ];
+      return vals.length ? vals : [NO_VALUE];
+    }
+    case "modified":
+      return [item.ts ? fmtDate(item.ts) : NO_VALUE];
+    case "created":
+      return [item.created ? fmtDate(item.created) : NO_VALUE];
+    case "accessed":
+      return [item.accessed ? fmtDate(item.accessed) : NO_VALUE];
+    case "type":
+      return [item.type || NO_VALUE];
+    case "size":
+      return [item.kind === "folder" || item.kind === "drive" ? NO_VALUE : fmtSize(item.bytes)];
+    case "comment":
+      return [meta.comment || NO_VALUE];
+    default:
+      return [];
+  }
+}
+
+function loadColFilters(): Record<string, string[]> {
+  try {
+    const raw = JSON.parse(localStorage.getItem("mse-colfilters") || "null");
+    if (raw && typeof raw === "object") {
+      const out: Record<string, string[]> = {};
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (Array.isArray(v)) out[k] = v.filter((x) => typeof x === "string");
+      }
+      return out;
+    }
+  } catch {}
+  return {};
+}
+
+function DetailsList({
+  items,
+  selected,
+  sortKey,
+  sortDir,
+  tags,
+  metaOf,
+  renamingId,
+  hideExtensions,
+  onCommitRename,
+  onCancelRename,
+  dropLoc,
+  focusId,
+  onItemDragStart,
+  onItemDragEnd,
+  onDragOverDest,
+  onDropDest,
+  groupBy,
+  onMarqueeStart,
+  onSort,
+  onSelect,
+  onOpen,
+  onContext,
+  emptyText,
+  showPath,
+}: {
+  items: FsItem[];
+  selected: Set<string>;
+  sortKey: SortKey;
+  sortDir: 1 | -1;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+  renamingId?: string | null;
+  hideExtensions?: boolean;
+  onCommitRename?: (item: FsItem, name: string) => void;
+  onCancelRename?: () => void;
+  dropLoc?: string | null;
+  focusId?: string | null;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  onMarqueeStart?: (e: MouseEvent) => void;
+  groupBy?: GroupBy;
+  onSort: (key: SortKey) => void;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+  emptyText: string;
+  showPath?: boolean;
+}) {
+  const [colState, setColState] = useState<ColState>(loadColState);
+  const [colMenu, setColMenu] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem("mse-cols", JSON.stringify(colState));
+      } catch {}
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [colState]);
+
+  const visibleDefs = ALL_COLS.filter((c) => colState.visible.includes(c.id));
+  const colTemplate = visibleDefs
+    .map((c) => (c.flex ? "minmax(180px, 1fr)" : `${colState.widths[c.id] ?? c.width}px`))
+    .join(" ");
+
+  const startResize = (colId: ColId, e: MouseEvent<HTMLSpanElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const def = ALL_COLS.find((c) => c.id === colId);
+    const startX = e.clientX;
+    const startWidth = colState.widths[colId] ?? def?.width ?? 100;
+    const onMove = (ev: globalThis.MouseEvent) => {
+      const next = Math.max(52, startWidth + ev.clientX - startX);
+      setColState((s) => ({ ...s, widths: { ...s.widths, [colId]: next } }));
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const toggleCol = (id: ColId) => {
+    if (id === "name") return;
+    setColState((s) => {
+      const set = new Set(s.visible);
+      if (set.has(id)) set.delete(id);
+      else set.add(id);
+      return { ...s, visible: ALL_COLS.map((c) => c.id).filter((x) => set.has(x)) };
+    });
+  };
+
+  /* column filters: item passes a column while at least one of its values
+     is not excluded; unchecked values are stored as exclusions. */
+  const [colFilters, setColFilters] = useState<Record<string, string[]>>(loadColFilters);
+  const [filterMenu, setFilterMenu] = useState<{ col: ColId; x: number; y: number } | null>(null);
+  const [filterQuery, setFilterQuery] = useState("");
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem("mse-colfilters", JSON.stringify(colFilters));
+      } catch {}
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [colFilters]);
+
+  const filteredItems = useMemo(() => {
+    const active = visibleDefs.filter((c) => (colFilters[c.id]?.length ?? 0) > 0);
+    if (!active.length) return items;
+    return items.filter((item) => {
+      const meta = metaOf(item);
+      return active.every((c) => {
+        const ex = colFilters[c.id];
+        return colValuesOf(c.id, item, meta, tags).some((v) => !ex.includes(v));
+      });
+    });
+  }, [items, visibleDefs, colFilters, metaOf, tags]);
+
+  const filterValues = useMemo(() => {
+    if (!filterMenu) return [] as { value: string; count: number }[];
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      for (const v of colValuesOf(filterMenu.col, item, metaOf(item), tags)) {
+        counts.set(v, (counts.get(v) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => a.value.localeCompare(b.value, "id", { numeric: true }));
+  }, [filterMenu, items, metaOf, tags]);
+
+  const toggleFilterValue = (col: ColId, value: string) => {
+    setColFilters((prev) => {
+      const ex = new Set(prev[col] ?? []);
+      if (ex.has(value)) ex.delete(value);
+      else ex.add(value);
+      return { ...prev, [col]: [...ex] };
+    });
+  };
+
+  const openFilter = (col: ColId, e: MouseEvent<HTMLElement>) => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setFilterMenu({ col, x: rect.left, y: rect.bottom + 4 });
+    setFilterQuery("");
+  };
+
+  return (
+    <>
+    <div className="details">
+      <div
+        className="details-head"
+        style={{ gridTemplateColumns: colTemplate }}
+        title="Klik kanan untuk memilih kolom yang ditampilkan"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setColMenu({ x: e.clientX, y: e.clientY });
+        }}
+      >
+        {visibleDefs.map((c) => {
+          const resizer = !c.flex ? (
+            <span
+              className="col-resizer"
+              onMouseDown={(e) => startResize(c.id, e)}
+              onClick={(e) => e.stopPropagation()}
+            />
+          ) : null;
+          const inner = (
+            <>
+              <span>{c.label}</span>
+              {c.sort && sortIndicator(c.sort, sortKey, sortDir)}
+              {resizer}
+              <span
+                className={"col-filter-btn" + ((colFilters[c.id]?.length ?? 0) > 0 ? " active" : "")}
+                role="button"
+                title={`Filter ${c.label}`}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openFilter(c.id, e);
+                }}
+              >
+                <Icon g={G.filter} size={11} />
+              </span>
+            </>
+          );
+          const cls =
+            "dcol" +
+            (c.id === "name" ? " dcol-name" : "") +
+            (c.id === "size" ? " dcol-size" : "");
+          return c.sort ? (
+            <button key={c.id} type="button" className={cls} onClick={() => onSort(c.sort!)}>
+              {inner}
+            </button>
+          ) : (
+            <div key={c.id} className={cls}>
+              {inner}
+            </div>
+          );
+        })}
+      </div>
+      <div className="details-body" onMouseDown={onMarqueeStart} onContextMenu={(e) => onContext(e)}>
+        {items.length === 0 ? (
+          <div className="empty-state">
+            <Icon g={G.folderOpen} size={44} className="empty-icon" />
+            <p>{emptyText}</p>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="empty-state">
+            <Icon g={G.filter} size={44} className="empty-icon" />
+            <p>Tidak ada item yang cocok dengan filter kolom.</p>
+          </div>
+        ) : (
+          filteredItems.map((item, idx) => {
+            const meta = metaOf(item);
+            const tag = meta.tags
+              .map((id) => tags.find((t) => t.id === id))
+              .find((t): t is TagDef => !!t);
+            const labels = meta.labels
+              .map((id) => LABELS.find((l) => l.id === id))
+              .filter((l): l is LabelDef => !!l);
+            const extra = Math.max(0, meta.tags.length - 1) + Math.max(0, labels.length - 2);
+            const destLoc =
+              (item.kind === "folder" || item.kind === "drive") && item.absPath
+                ? dirLoc(item.absPath)
+                : null;
+            const g = groupBy && groupBy !== "none" ? groupOf(item, groupBy) : null;
+            const prevG = g && idx > 0 ? groupOf(filteredItems[idx - 1], groupBy!) : null;
+            const showHead = !!g && (!prevG || prevG.key !== g.key);
+
+            return (
+              <Fragment key={item.id}>
+                {showHead && <div className="group-row">{g?.label}</div>}
+              <div
+                key={item.id}
+                className={
+                  "drow" +
+                  (selected.has(item.id) ? " selected" : "") +
+                  (destLoc && dropLoc === destLoc ? " drop-target" : "") +
+                  (focusId === item.id ? " focused" : "")
+                }
+                style={{ gridTemplateColumns: colTemplate }}
+                tabIndex={0}
+                data-item-id={item.id}
+                draggable={!!item.absPath && !item.originalPath && renamingId !== item.id}
+                onMouseDown={(e) => {
+                  if (e.button === 0 || e.ctrlKey) onSelect(item, e);
+                }}
+                onDoubleClick={() => onOpen(item)}
+                onContextMenu={(e) => onContext(e, item)}
+                onDragStart={(e) => onItemDragStart?.(item, e)}
+                onDragEnd={() => onItemDragEnd?.()}
+                onDragOver={destLoc ? (e) => onDragOverDest?.(destLoc, e) : undefined}
+                onDragLeave={destLoc ? () => onDragOverDest?.(null) : undefined}
+                onDrop={destLoc ? (e) => onDropDest?.(destLoc, e) : undefined}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") onOpen(item);
+                }}
+              >
+                {visibleDefs.map((c) => {
+                  switch (c.id) {
+                    case "name":
+                      return (
+                        <div key={c.id} className="dcell dcol-name">
+                          {mediaSrcFor(item) ? (
+                            <img className="mini-thumb mini-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
+                          ) : isVideoItem(item) && item.absPath ? (
+                            <VideoPoster item={item} className="mini-thumb mini-thumb-img" iconSize={17} />
+                          ) : item.thumb ? (
+                            <span className="mini-thumb" style={{ background: item.thumb }} />
+                          ) : (
+                            <FileIcon item={item} size={17} />
+                          )}
+                          <span className="dname">
+                            {renamingId === item.id && onCommitRename ? (
+                              <RenameInput
+                                item={item}
+                                initialName={displayName(item, !!hideExtensions)}
+                                onCommit={(n) => onCommitRename(item, n)}
+                                onCancel={onCancelRename ?? (() => {})}
+                              />
+                            ) : (
+                              <>
+                                <span className="dname-text">{displayName(item, !!hideExtensions)}</span>
+                                {showPath && item.path && <span className="dname-path">{item.path}</span>}
+                              </>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    case "marks":
+                      return (
+                        <div key={c.id} className="dcell dmarks">
+                          {!tag && labels.length === 0 ? (
+                            <span className="dnone">—</span>
+                          ) : (
+                            <>
+                              {tag && <TagChip tag={tag} />}
+                              {labels.slice(0, 2).map((label) => (
+                                <LabelBadge key={label.id} label={label} size={15} />
+                              ))}
+                              {extra > 0 && <span className="dmore">+{extra}</span>}
+                            </>
+                          )}
+                        </div>
+                      );
+                    case "modified":
+                      return (
+                        <div key={c.id} className="dcell dsecondary">
+                          {fmtDate(item.ts)}
+                        </div>
+                      );
+                    case "created":
+                      return (
+                        <div key={c.id} className="dcell dsecondary">
+                          {item.created ? fmtDate(item.created) : "—"}
+                        </div>
+                      );
+                    case "accessed":
+                      return (
+                        <div key={c.id} className="dcell dsecondary">
+                          {item.accessed ? fmtDate(item.accessed) : "—"}
+                        </div>
+                      );
+                    case "type":
+                      return (
+                        <div key={c.id} className="dcell dsecondary">
+                          {item.type}
+                        </div>
+                      );
+                    case "size":
+                      return (
+                        <div key={c.id} className="dcell dsize">
+                          {item.kind === "folder" || item.kind === "drive" ? "" : fmtSize(item.bytes)}
+                        </div>
+                      );
+                    case "comment":
+                      return (
+                        <div key={c.id} className="dcell dsecondary dcomment" title={meta.comment || undefined}>
+                          {meta.comment || "—"}
+                        </div>
+                      );
+                    default:
+                      return null;
+                  }
+                })}
+              </div>
+              </Fragment>
+            );
+          })
+        )}
+      </div>
+    </div>
+    {colMenu && (
+      <>
+        <div
+          className="col-picker-backdrop"
+          onMouseDown={() => setColMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setColMenu(null);
+          }}
+        />
+        <div
+          className="flyout col-picker"
+          style={{
+            left: Math.min(colMenu.x, window.innerWidth - 240),
+            top: Math.min(colMenu.y, window.innerHeight - 340),
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="col-picker-title">Kolom yang ditampilkan</div>
+          {ALL_COLS.map((c) => (
+            <label key={c.id} className="menu-item col-picker-row">
+              <input
+                type="checkbox"
+                checked={colState.visible.includes(c.id)}
+                disabled={c.id === "name"}
+                onChange={() => toggleCol(c.id)}
+              />
+              <span>{c.label}</span>
+            </label>
+          ))}
+        </div>
+      </>
+    )}
+    {filterMenu && (
+      <>
+        <div
+          className="col-picker-backdrop"
+          onMouseDown={() => setFilterMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setFilterMenu(null);
+          }}
+        />
+        <div
+          className="flyout col-filter-menu"
+          style={{
+            left: Math.min(filterMenu.x, window.innerWidth - 290),
+            top: Math.min(filterMenu.y, window.innerHeight - 400),
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="col-picker-title">
+            Filter: {ALL_COLS.find((c) => c.id === filterMenu.col)?.label}
+          </div>
+          <input
+            className="col-filter-search"
+            value={filterQuery}
+            placeholder="Cari nilai…"
+            spellCheck={false}
+            onChange={(e) => setFilterQuery(e.target.value)}
+          />
+          <div className="col-filter-actions">
+            <button
+              type="button"
+              className="dup-mini-btn"
+              onClick={() => setColFilters((p) => ({ ...p, [filterMenu.col]: [] }))}
+            >
+              Pilih semua
+            </button>
+            <span className="col-filter-count">
+              {filteredItems.length} dari {items.length} item
+            </span>
+          </div>
+          <div className="col-filter-list">
+            {filterValues
+              .filter((v) => !filterQuery || v.value.toLowerCase().includes(filterQuery.toLowerCase()))
+              .slice(0, 300)
+              .map((v) => (
+                <label key={v.value} className="menu-item col-picker-row">
+                  <input
+                    type="checkbox"
+                    checked={!(colFilters[filterMenu.col]?.includes(v.value) ?? false)}
+                    onChange={() => toggleFilterValue(filterMenu.col, v.value)}
+                  />
+                  <span className="col-filter-val">{v.value}</span>
+                  <span className="col-filter-n">{v.count}</span>
+                </label>
+              ))}
+            {filterValues.length === 0 && <div className="col-filter-none">Tidak ada nilai</div>}
+          </div>
+        </div>
+      </>
+    )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Tiles view                                                          */
+/* ------------------------------------------------------------------ */
+
+function TilesList({
+  items,
+  selected,
+  tags,
+  metaOf,
+  renamingId,
+  hideExtensions,
+  onCommitRename,
+  onCancelRename,
+  dropLoc,
+  focusId,
+  onItemDragStart,
+  onItemDragEnd,
+  onDragOverDest,
+  onDropDest,
+  groupBy,
+  onMarqueeStart,
+  onSelect,
+  onOpen,
+  onContext,
+  emptyText,
+}: {
+  items: FsItem[];
+  selected: Set<string>;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+  renamingId?: string | null;
+  hideExtensions?: boolean;
+  onCommitRename?: (item: FsItem, name: string) => void;
+  onCancelRename?: () => void;
+  dropLoc?: string | null;
+  focusId?: string | null;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  onMarqueeStart?: (e: MouseEvent) => void;
+  groupBy?: GroupBy;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+  emptyText: string;
+}) {
+  return (
+    <div className="tiles" onMouseDown={onMarqueeStart} onContextMenu={(e) => onContext(e)}>
+      {items.length === 0 ? (
+        <div className="empty-state">
+          <Icon g={G.folderOpen} size={44} className="empty-icon" />
+          <p>{emptyText}</p>
+        </div>
+      ) : (
+        items.map((item, idx) => {
+          const destLoc =
+            (item.kind === "folder" || item.kind === "drive") && item.absPath
+              ? dirLoc(item.absPath)
+              : null;
+          const g = groupBy && groupBy !== "none" ? groupOf(item, groupBy) : null;
+          const prevG = g && idx > 0 ? groupOf(items[idx - 1], groupBy!) : null;
+          const showHead = !!g && (!prevG || prevG.key !== g.key);
+          const isDrive = item.kind === "drive";
+          return (
+            <Fragment key={item.id}>
+              {showHead && <div className="group-row">{g?.label}</div>}
+              <div
+                className={
+                  "tile-row" +
+                  (selected.has(item.id) ? " selected" : "") +
+                  (destLoc && dropLoc === destLoc ? " drop-target" : "") +
+                  (focusId === item.id ? " focused" : "")
+                }
+                tabIndex={0}
+                data-item-id={item.id}
+                draggable={!!item.absPath && !item.originalPath && renamingId !== item.id}
+                onMouseDown={(e) => {
+                  if (e.button === 0 || e.ctrlKey) onSelect(item, e);
+                }}
+                onDoubleClick={() => onOpen(item)}
+                onContextMenu={(e) => onContext(e, item)}
+                onDragStart={(e) => onItemDragStart?.(item, e)}
+                onDragEnd={() => onItemDragEnd?.()}
+                onDragOver={destLoc ? (e) => onDragOverDest?.(destLoc, e) : undefined}
+                onDragLeave={destLoc ? () => onDragOverDest?.(null) : undefined}
+                onDrop={destLoc ? (e) => onDropDest?.(destLoc, e) : undefined}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") onOpen(item);
+                }}
+              >
+                <div className="tile-row-icon">
+                  {mediaSrcFor(item) ? (
+                    <img className="tile-row-thumb" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
+                  ) : isVideoItem(item) && item.absPath ? (
+                    <VideoPoster item={item} className="tile-row-thumb" iconSize={40} />
+                  ) : isDrive ? (
+                    <DriveIcon size={40} />
+                  ) : (
+                    <FileIcon item={item} size={40} />
+                  )}
+                </div>
+                <div className="tile-row-text">
+                  <div className="tile-row-name">
+                    {renamingId === item.id && onCommitRename ? (
+                      <RenameInput
+                        item={item}
+                        initialName={displayName(item, !!hideExtensions)}
+                        onCommit={(n) => onCommitRename(item, n)}
+                        onCancel={onCancelRename ?? (() => {})}
+                      />
+                    ) : (
+                      <span className="tile-row-name-text">{displayName(item, !!hideExtensions)}</span>
+                    )}
+                    <ItemMarks item={item} tags={tags} metaOf={metaOf} />
+                  </div>
+                  <div className="tile-row-meta">Jenis: {item.type}</div>
+                  {isDrive ? (
+                    <div className="tile-row-meta">
+                      {fmtCapacity(item.freeBytes ?? 0)} tersedia dari {fmtCapacity(item.totalBytes ?? 0)}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="tile-row-meta">
+                        Ukuran: {item.kind === "folder" ? "—" : fmtSize(item.bytes)}
+                      </div>
+                      <div className="tile-row-meta">Tanggal diubah: {fmtDate(item.ts)}</div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </Fragment>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function DriveCard({
+  item,
+  dropLoc,
+  onDragOverDest,
+  onDropDest,
+  onOpen,
+  onContext,
+}: {
+  item: FsItem;
+  dropLoc?: string | null;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  onOpen: (i: FsItem) => void;
+  onContext: (e: MouseEvent, i?: FsItem) => void;
+}) {
+  const total = item.totalBytes ?? 0;
+  const free = item.freeBytes ?? 0;
+  const used = total > 0 ? Math.min(100, ((total - free) / total) * 100) : 0;
+  const destLoc = item.absPath ? dirLoc(item.absPath) : null;
+  return (
+    <div
+      className={"drive-card" + (destLoc && dropLoc === destLoc ? " drop-target" : "")}
+      data-item-id={item.id}
+      onDoubleClick={() => onOpen(item)}
+      onContextMenu={(e) => onContext(e, item)}
+      onDragOver={destLoc ? (e) => onDragOverDest?.(destLoc, e) : undefined}
+      onDragLeave={destLoc ? () => onDragOverDest?.(null) : undefined}
+      onDrop={destLoc ? (e) => onDropDest?.(destLoc, e) : undefined}
+    >
+      <DriveIcon size={40} />
+      <div className="drive-info">
+        <div className="drive-name">{item.name}</div>
+        <div className="drive-bar">
+          <span style={{ width: `${used}%` }} />
+        </div>
+        <div className="drive-free">
+          {fmtCapacity(free)} tersedia dari {fmtCapacity(total)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function HomeView({
+  quickAccess,
+  recent,
+  hideExtensions,
+  onOpen,
+  onContext,
+}: {
+  quickAccess: FsItem[];
+  recent: FsItem[];
+  hideExtensions?: boolean;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+}) {
+  return (
+    <div className="home">
+      <h1 className="page-title">Beranda</h1>
+
+      <div className="section-head">
+        <h2>Akses cepat</h2>
+        <button type="button" className="mini-btn" title="Sematkan folder">
+          <Icon g={G.pin} size={13} />
+        </button>
+      </div>
+      <div className="qa-grid">
+        {quickAccess.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            className="qa-card"
+            onDoubleClick={() => onOpen(item)}
+            onClick={() => onOpen(item)}
+            onContextMenu={(e) => onContext(e, item)}
+            title={item.path}
+          >
+            <FileIcon item={item} size={32} />
+            <span className="qa-text">
+              <span className="qa-name">{displayName(item, !!hideExtensions)}</span>
+              <span className="qa-path">{item.path}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="section-head">
+        <h2>Terbaru</h2>
+      </div>
+      <div className="recent">
+        <div className="recent-head">
+          <span>Nama</span>
+          <span>Tanggal diubah</span>
+          <span>Jenis</span>
+          <span className="dsize">Ukuran</span>
+        </div>
+        {recent.map((item) => (
+          <div className="recent-row" key={item.id} onDoubleClick={() => onOpen(item)}>
+            <div className="recent-name">
+              {mediaSrcFor(item) ? (
+                <img className="mini-thumb mini-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
+              ) : item.thumb ? (
+                <span className="mini-thumb" style={{ background: item.thumb }} />
+              ) : (
+                <FileIcon item={item} size={20} />
+              )}
+              <span className="recent-text">
+                <span className="recent-title">{displayName(item, !!hideExtensions)}</span>
+                <span className="recent-path">{item.path}</span>
+              </span>
+            </div>
+            <span>{fmtDate(item.ts)}</span>
+            <span>{item.type}</span>
+            <span className="dsize">{fmtSize(item.bytes)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+
+function groupByMonth(items: FsItem[]): { key: string; label: string; items: FsItem[] }[] {
+  const groups = new Map<string, { label: string; sort: number; items: FsItem[] }>();
+  for (const item of items) {
+    let key = "none";
+    let label = "Tidak bertanggal";
+    let sort = -1;
+    if (item.ts) {
+      const d = new Date(item.ts);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      key = `${y}-${m}`;
+      const raw = d.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+      label = raw.charAt(0).toUpperCase() + raw.slice(1);
+      sort = y * 12 + m;
+    }
+    const g = groups.get(key) ?? { label, sort, items: [] };
+    g.items.push(item);
+    groups.set(key, g);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => b[1].sort - a[1].sort)
+    .map(([key, g]) => ({ key, label: g.label, items: g.items }));
+}
+
+function railLabel(key: string): string {
+  const m = /^(\d+)-(\d+)$/.exec(key);
+  if (!m) return "—";
+  const d = new Date(Number(m[1]), Number(m[2]));
+  const mon = d.toLocaleDateString("id-ID", { month: "short" }).replace(/\.$/, "");
+  return `${mon} ${String(m[1]).slice(2)}`;
+}
+
+function GalleryGrid({
+  items,
+  selected,
+  tags,
+  metaOf,
+  onMarqueeStart,
+  onItemDragStart,
+  onItemDragEnd,
+  activeGroup,
+  onSelectGroup,
+  hideExtensions,
+  focusId,
+  onSelect,
+  onOpen,
+  onContext,
+  emptyText,
+}: {
+  items: FsItem[];
+  selected: Set<string>;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+  onMarqueeStart?: (e: MouseEvent) => void;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  activeGroup?: string | null;
+  onSelectGroup?: (key: string) => void;
+  hideExtensions?: boolean;
+  focusId?: string | null;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+  emptyText: string;
+}) {
+  if (items.length === 0) {
+    return (
+      <div className="empty-state">
+        <Icon g={G.picture} size={44} className="empty-icon" />
+        <p>{emptyText}</p>
+      </div>
+    );
+  }
+  const groups = groupByMonth(items);
+  return (
+    <>
+    <div className="gallery-grid" onMouseDown={onMarqueeStart}>
+      {groups.map((g) => (
+        <Fragment key={g.key}>
+          <div className="gallery-group-head" data-group-head={g.key}>{g.label}</div>
+          {g.items.map((item) => (
+            <div
+              key={item.id}
+              className={
+                "gallery-card" +
+                (selected.has(item.id) ? " selected" : "") +
+                (focusId === item.id ? " focused" : "")
+              }
+              data-item-id={item.id}
+              draggable={!!item.absPath}
+              onClick={(e) => onSelect(item, e)}
+              onDoubleClick={() => onOpen(item)}
+              onContextMenu={(e) => onContext(e, item)}
+              onDragStart={(e) => onItemDragStart?.(item, e)}
+              onDragEnd={() => onItemDragEnd?.()}
+            >
+          <div className="gallery-thumb" style={{ background: item.thumb ?? "#d8d8d8" }}>
+            {mediaSrcFor(item) && (
+              <img className="gallery-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
+            )}
+            <span className="gallery-marks">
+              <ItemMarks item={item} tags={tags} metaOf={metaOf} />
+            </span>
+          </div>
+          <div className="gallery-name">{displayName(item, !!hideExtensions)}</div>
+            </div>
+          ))}
+        </Fragment>
+      ))}
+    </div>
+    {groups.length > 1 && (
+      <div className="gallery-timeline">
+        <div className="gallery-timeline-inner">
+          {groups.map((g) => (
+            <button
+              key={g.key}
+              type="button"
+              className={"gallery-tick" + (activeGroup === g.key ? " active" : "")}
+              title={g.label}
+              onClick={() => onSelectGroup?.(g.key)}
+            >
+              {railLabel(g.key)}
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function SearchChips({ kind, onKind }: { kind: SearchKind; onKind?: (k: SearchKind) => void }) {
+  const defs: { key: SearchKind; label: string }[] = [
+    { key: "all", label: "Semua" },
+    { key: "folder", label: "Folder" },
+    { key: "document", label: "Dokumen" },
+    { key: "image", label: "Gambar" },
+    { key: "video", label: "Video" },
+    { key: "music", label: "Musik" },
+    { key: "other", label: "Lainnya" },
+  ];
+  return (
+    <div className="search-chips" role="group" aria-label="Filter jenis pencarian">
+      {defs.map((d) => (
+        <button
+          key={d.key}
+          type="button"
+          className={"search-chip" + (kind === d.key ? " active" : "")}
+          onClick={() => onKind?.(d.key)}
+        >
+          {d.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Content({
+  view,
+  items,
+  mode,
+  selected,
+  query,
+  sortKey,
+  sortDir,
+  tags,
+  metaOf,
+  onSelect,
+  onOpen,
+  onContext,
+  onSort,
+  onClearSelection,
+  loading,
+  error,
+  onRetry,
+  renamingId,
+  onCommitRename,
+  onCancelRename,
+  onMarqueeSelect,
+  onItemDragStart,
+  onItemDragEnd,
+  onDragOverDest,
+  onDropDest,
+  dropLoc,
+  groupBy,
+  hideExtensions = false,
+  searchKind = "all",
+  onSearchKind,
+  onRestoreSelected,
+  onDeleteForeverSelected,
+  onEmptyRecycle,
+  focusId,
+}: ContentProps) {
+  const emptyText = query
+    ? "Tidak ada item yang cocok dengan penelusuran Anda."
+    : view.kind === "network"
+      ? "Tidak ada komputer jaringan yang ditemukan di jaringan Anda."
+      : "Folder ini kosong.";
+
+  /* ---- marquee (rubber-band) selection ---- */
+  const [marqueeRect, setMarqueeRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  const startMarquee = (e: MouseEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("[data-item-id]")) return;
+    const container = e.currentTarget as HTMLElement;
+    const els = [...container.querySelectorAll<HTMLElement>("[data-item-id]")].map((el) => ({
+      el,
+      id: el.dataset.itemId ?? "",
+    }));
+    const state = {
+      x1: e.clientX,
+      y1: e.clientY,
+      additive: e.ctrlKey || e.metaKey,
+      base: new Set(selected),
+      els,
+      moved: false,
+    };
+    const move = (ev: globalThis.MouseEvent) => {
+      if (Math.abs(ev.clientX - state.x1) < 4 && Math.abs(ev.clientY - state.y1) < 4) return;
+      state.moved = true;
+      const x = Math.min(state.x1, ev.clientX);
+      const y = Math.min(state.y1, ev.clientY);
+      const w = Math.abs(ev.clientX - state.x1);
+      const h = Math.abs(ev.clientY - state.y1);
+      setMarqueeRect({ x, y, w, h });
+      const hits: string[] = [];
+      for (const { el, id } of state.els) {
+        const r = el.getBoundingClientRect();
+        if (r.left < x + w && r.right > x && r.top < y + h && r.bottom > y) hits.push(id);
+      }
+      onMarqueeSelect?.(state.additive ? [...new Set([...state.base, ...hits])] : hits);
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      setMarqueeRect(null);
+      if (!state.moved) onClearSelection();
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
+  const marqueeOverlay = marqueeRect ? (
+    <div
+      className="marquee"
+      style={{ left: marqueeRect.x, top: marqueeRect.y, width: marqueeRect.w, height: marqueeRect.h }}
+    />
+  ) : null;
+
+  /* ---- gallery timeline rail ---- */
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+
+  const onGalleryScroll = (e: UIEvent<HTMLDivElement>) => {
+    const sc = e.currentTarget;
+    const heads = [...sc.querySelectorAll<HTMLElement>("[data-group-head]")];
+    let current: string | undefined;
+    for (const h of heads) {
+      if (h.offsetTop <= sc.scrollTop + 110) current = h.dataset.groupHead;
+      else break;
+    }
+    if (current && current !== activeGroup) setActiveGroup(current);
+  };
+
+  const scrollToGroup = (key: string) => {
+    document.querySelector(`[data-group-head="${key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setActiveGroup(key);
+  };
+
+  if (error && view.kind !== "home") {
+    return (
+      <div className="content-scroll" onContextMenu={(e) => onContext(e)}>
+        <div className="empty-state">
+          <Icon g={G.folderOpen} size={44} className="empty-icon" />
+          <p>{error}</p>
+          {onRetry && (
+            <button type="button" className="mini-btn" onClick={onRetry}>
+              Coba lagi
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (loading && view.kind !== "home" && items.length === 0) {
+    return (
+      <div className="content-loading">
+        <Icon g={G.refresh} size={22} className="load-spin" />
+        <p>Memuat…</p>
+      </div>
+    );
+  }
+
+  if (view.kind === "home") {
+    return (
+      <div className="content-scroll" onContextMenu={(e) => onContext(e)}>
+        <HomeView
+          quickAccess={items.filter((i) => i.kind === "folder")}
+          recent={items.filter((i) => i.kind !== "folder")}
+          hideExtensions={hideExtensions}
+          onOpen={onOpen}
+          onContext={onContext}
+        />
+      </div>
+    );
+  }
+
+  if (view.kind === "gallery") {
+    return (
+      <div className="content-scroll" onContextMenu={(e) => onContext(e)} onScroll={onGalleryScroll}>
+        {marqueeOverlay}
+        {query && <SearchChips kind={searchKind} onKind={onSearchKind} />}
+        <div className="gallery">
+          <h1 className="page-title">Galeri</h1>
+          <GalleryGrid
+            items={items}
+            selected={selected}
+            tags={tags}
+            metaOf={metaOf}
+            onMarqueeStart={startMarquee}
+            onItemDragStart={onItemDragStart}
+            onItemDragEnd={onItemDragEnd}
+            activeGroup={activeGroup}
+            onSelectGroup={scrollToGroup}
+            hideExtensions={hideExtensions}
+            onSelect={onSelect}
+            onOpen={onOpen}
+            onContext={onContext}
+            emptyText={emptyText}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="content">
+      {marqueeOverlay}
+      {query && <SearchChips kind={searchKind} onKind={onSearchKind} />}
+      {view.kind === "recycle" && (
+        <div className="recycle-bar">
+          <span className="recycle-bar-title">Recycle Bin</span>
+          <button
+            type="button"
+            className="mini-btn recycle-btn"
+            disabled={!selected.size}
+            onClick={onRestoreSelected}
+          >
+            Pulihkan
+          </button>
+          <button
+            type="button"
+            className="mini-btn recycle-btn"
+            disabled={!selected.size}
+            onClick={onDeleteForeverSelected}
+          >
+            Hapus permanen
+          </button>
+          <div className="dialog-gap" />
+          <button type="button" className="mini-btn recycle-btn danger" onClick={onEmptyRecycle}>
+            Kosongkan Recycle Bin
+          </button>
+        </div>
+      )}
+      {mode === "tiles" ? (
+        <TilesList
+          items={items}
+          selected={selected}
+          tags={tags}
+          metaOf={metaOf}
+          onSelect={onSelect}
+          onOpen={onOpen}
+          onContext={onContext}
+          emptyText={emptyText}
+          renamingId={renamingId}
+          onCommitRename={onCommitRename}
+          onCancelRename={onCancelRename}
+          dropLoc={dropLoc}
+          onItemDragStart={onItemDragStart}
+          onItemDragEnd={onItemDragEnd}
+          onDragOverDest={onDragOverDest}
+          onDropDest={onDropDest}
+          onMarqueeStart={startMarquee}
+          groupBy={groupBy}
+          hideExtensions={hideExtensions}
+          focusId={focusId}
+        />
+      ) : mode === "list" ? (
+        <DetailsList
+          items={items}
+          selected={selected}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          tags={tags}
+          metaOf={metaOf}
+          onSort={onSort}
+          onSelect={onSelect}
+          onOpen={onOpen}
+          onContext={onContext}
+          emptyText={emptyText}
+          renamingId={renamingId}
+          onCommitRename={onCommitRename}
+          onCancelRename={onCancelRename}
+          dropLoc={dropLoc}
+          onItemDragStart={onItemDragStart}
+          onItemDragEnd={onItemDragEnd}
+          onDragOverDest={onDragOverDest}
+          onDropDest={onDropDest}
+          onMarqueeStart={startMarquee}
+          groupBy={groupBy}
+          hideExtensions={hideExtensions}
+          focusId={focusId}
+        />
+      ) : (
+        <div className="content-scroll" onMouseDown={startMarquee} onContextMenu={(e) => onContext(e)}>
+          {view.kind === "pc" && (
+            <div className="group-head">
+              <h2>Folder</h2>
+            </div>
+          )}
+          <div className={"grid density-" + mode}>
+            {items
+              .filter((i) => view.kind !== "pc" || i.kind !== "drive")
+              .map((item, idx, arr) => {
+                const g = groupBy && groupBy !== "none" ? groupOf(item, groupBy) : null;
+                const prevG = g && idx > 0 ? groupOf(arr[idx - 1], groupBy!) : null;
+                const showHead = !!g && (!prevG || prevG.key !== g.key);
+                return (
+                  <Fragment key={item.id}>
+                    {showHead && <div className="group-head-row">{g!.label}</div>}
+                <Tile
+                  key={item.id}
+                  item={item}
+                  selected={selected.has(item.id)}
+                  tags={tags}
+                  metaOf={metaOf}
+                  renamingId={renamingId}
+                  hideExtensions={hideExtensions}
+                  focusId={focusId}
+                  onCommitRename={onCommitRename}
+                  onCancelRename={onCancelRename}
+                  dropLoc={dropLoc}
+                  onItemDragStart={onItemDragStart}
+                  onItemDragEnd={onItemDragEnd}
+                  onDragOverDest={onDragOverDest}
+                  onDropDest={onDropDest}
+                  onSelect={onSelect}
+                  onOpen={onOpen}
+                  onContext={onContext}
+                />
+                  </Fragment>
+                );
+              })}
+          </div>
+
+          {view.kind === "pc" && (
+            <>
+              <div className="group-head">
+                <h2>Perangkat dan drive</h2>
+              </div>
+              <div className="drive-grid">
+                {items
+                  .filter((i) => i.kind === "drive")
+                  .map((item) => (
+                    <DriveCard
+                      key={item.id}
+                      item={item}
+                      dropLoc={dropLoc}
+                      onDragOverDest={onDragOverDest}
+                      onDropDest={onDropDest}
+                      onOpen={onOpen}
+                      onContext={onContext}
+                    />
+                  ))}
+              </div>
+            </>
+          )}
+
+          {items.length === 0 && (
+            <div className="empty-state">
+              <Icon g={G.folderOpen} size={44} className="empty-icon" />
+              <p>{emptyText}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

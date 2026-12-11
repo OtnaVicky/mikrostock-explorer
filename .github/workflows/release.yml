@@ -1,0 +1,88 @@
+name: Release
+
+# Rilis otomatis: push tag vX.Y.Z (harus sama dengan "version" di package.json)
+# -> build installer di Windows runner -> buat GitHub Release berisi
+# Setup.exe, Portable.exe, latest.yml, dan .blockmap (untuk auto-update).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Verify tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME.TrimStart('v')
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne $pkg) {
+            Write-Error "Tag '$tag' tidak sama dengan versi package.json ($pkg). Samakan dulu, lalu tag ulang."
+            exit 1
+          }
+          Write-Host "Versi $pkg cocok dengan tag $env:GITHUB_REF_NAME."
+
+      - name: Set publish.owner from repository owner (when still placeholder)
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          if ($pkg.build.publish.owner -eq 'OWNER_GITHUB_ANDA') {
+            $repo = ($env:GITHUB_REPOSITORY -split '/')[1]
+            $pkg.build.publish.owner = $env:GITHUB_REPOSITORY_OWNER
+            $pkg.build.publish.repo = $repo
+            $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json -Encoding utf8
+            Write-Host "publish.owner disetel ke $env:GITHUB_REPOSITORY_OWNER/$repo untuk build ini."
+          } else {
+            Write-Host "publish.owner sudah '$($pkg.build.publish.owner)', tidak diubah."
+          }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build renderer
+        run: npm run build
+
+      - name: Build installers
+        run: npx electron-builder --win --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*.exe
+            release/*.yml
+            release/*.blockmap
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload workflow artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikrostock-explorer-${{ github.ref_name }}
+          path: |
+            release/*.exe
+            release/*.yml
+            release/*.blockmap
+          if-no-files-found: error

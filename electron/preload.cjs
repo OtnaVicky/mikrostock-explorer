@@ -1,0 +1,86 @@
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
+
+contextBridge.exposeInMainWorld("winApi", {
+  minimize: () => ipcRenderer.send("window:minimize"),
+  toggleMaximize: () => ipcRenderer.send("window:toggle-maximize"),
+  close: () => ipcRenderer.send("window:close"),
+  newWindow: (opts) => ipcRenderer.invoke("window:new", opts),
+  isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
+  onMaximizeChange: (cb) => {
+    const listener = (_event, state) => cb(state);
+    ipcRenderer.on("window:state", listener);
+    return () => ipcRenderer.removeListener("window:state", listener);
+  },
+  fs: {
+    listDir: (dir, includeHidden) => ipcRenderer.invoke("fs:list-dir", dir, includeHidden),
+    listImages: (dir) => ipcRenderer.invoke("fs:list-images", dir),
+    stat: (p) => ipcRenderer.invoke("fs:stat", p),
+    systemInfo: () => ipcRenderer.invoke("fs:system-info"),
+    rename: (oldPath, newName) => ipcRenderer.invoke("fs:rename", oldPath, newName),
+    copyItems: (sources, destDir, mode) => ipcRenderer.invoke("fs:copy-items", sources, destDir, mode),
+    trash: (paths) => ipcRenderer.invoke("fs:trash", paths),
+    openPath: (p) => ipcRenderer.invoke("fs:open-path", p),
+    createEmpty: (dir, kind) => ipcRenderer.invoke("fs:create-empty", dir, kind),
+    dirSize: (dir) => ipcRenderer.invoke("fs:dir-size", dir),
+    getAttribs: (p) => ipcRenderer.invoke("fs:get-attribs", p),
+    setAttribs: (p, hidden, readonly) => ipcRenderer.invoke("fs:set-attribs", p, hidden, readonly),
+    zip: (sources, destDir) => ipcRenderer.invoke("fs:zip", sources, destDir),
+    unzip: (zipPath, destDir) => ipcRenderer.invoke("fs:unzip", zipPath, destDir),
+    search: (root, includeHidden) => ipcRenderer.invoke("fs:search", root, includeHidden),
+    planCopy: (sources, destDir) => ipcRenderer.invoke("fs:plan-copy", sources, destDir),
+    copyWithPlan: (plan, mode, decisions, opId) =>
+      ipcRenderer.invoke("fs:copy-with-plan", plan, mode, decisions, opId),
+    cancelCopy: (opId) => ipcRenderer.invoke("fs:cancel-copy", opId),
+    createShortcut: (targetPath, destDir) => ipcRenderer.invoke("fs:create-shortcut", targetPath, destDir),
+    createShortcutNamed: (targetPath, destDir, linkName) =>
+      ipcRenderer.invoke("fs:create-shortcut-named", targetPath, destDir, linkName),
+    pickFile: () => ipcRenderer.invoke("fs:pick-file"),
+    openWith: (appPath, filePath) => ipcRenderer.invoke("fs:open-with", appPath, filePath),
+    pickApp: () => ipcRenderer.invoke("fs:pick-app"),
+    listRecycleBin: () => ipcRenderer.invoke("fs:list-recycle"),
+    restoreRecycle: (infoPaths) => ipcRenderer.invoke("fs:restore-recycle", infoPaths),
+    deleteForever: (infoPaths) => ipcRenderer.invoke("fs:delete-forever", infoPaths),
+    emptyRecycle: () => ipcRenderer.invoke("fs:empty-recycle"),
+    getExif: (p) => ipcRenderer.invoke("fs:get-exif", p),
+    writeText: (file, content) => ipcRenderer.invoke("fs:write-text", file, content),
+    readText: (file) => ipcRenderer.invoke("fs:read-text", file),
+    renameMany: (pairs) => ipcRenderer.invoke("fs:rename-many", pairs),
+    findDuplicates: (root) => ipcRenderer.invoke("fs:find-duplicates", root),
+    zipList: (zipPath) => ipcRenderer.invoke("fs:zip-list", zipPath),
+    zipExtract: (zipPath, targets, destDir) =>
+      ipcRenderer.invoke("fs:zip-extract", zipPath, targets, destDir),
+    zipOpen: (zipPath, entryName) => ipcRenderer.invoke("fs:zip-open", zipPath, entryName),
+    pickFolder: () => ipcRenderer.invoke("fs:pick-folder"),
+    listNetworkComputers: () => ipcRenderer.invoke("fs:list-network-computers"),
+    listNetworkShares: (host) => ipcRenderer.invoke("fs:list-network-shares", host),
+  },
+  store: {
+    get: () => ipcRenderer.invoke("store:get"),
+    set: (data) => ipcRenderer.invoke("store:set", data),
+  },
+  getPathForFile: (file) => webUtils.getPathForFile(file),
+  onCopyProgress: (cb) => {
+    const listener = (_event, payload) => cb(payload);
+    ipcRenderer.on("copy:progress", listener);
+    return () => ipcRenderer.removeListener("copy:progress", listener);
+  },
+  checkForUpdates: () => ipcRenderer.invoke("update:check"),
+  downloadUpdate: () => ipcRenderer.invoke("update:download"),
+  cancelUpdate: () => ipcRenderer.invoke("update:cancel"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
+  onUpdateEvent: (kind, cb) => {
+    const map = {
+      available: "update:available",
+      notAvailable: "update:not-available",
+      progress: "update:progress",
+      downloaded: "update:downloaded",
+      cancelled: "update:cancelled",
+      error: "update:error",
+    };
+    const channel = map[kind];
+    if (!channel) return () => {};
+    const listener = (_event, payload) => cb(payload);
+    ipcRenderer.on(channel, listener);
+    return () => ipcRenderer.removeListener(channel, listener);
+  },
+});
