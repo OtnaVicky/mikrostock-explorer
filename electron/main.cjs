@@ -434,6 +434,8 @@ async function shellIconFor(filePath) {
   return iconInFlight.get(hash);
 }
 ipcMain.handle("fs:get-file-icon", (_e, p) => shellIconFor(String(p)));
+ipcMain.handle("fs:get-default-app", (_e, ext) => fsApi.getDefaultApp(String(ext)));
+ipcMain.handle("fs:open-with-apps", (_e, p) => fsApi.openWithApps(String(p)));
 ipcMain.handle("update:check", async () => {
   if (!autoUpdater || !app.isPackaged) return false;
   try {

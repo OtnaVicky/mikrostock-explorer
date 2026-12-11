@@ -142,7 +142,7 @@ export function DetailsPane({
                 {singleMedia ? (
                   <div
                     className="pane-thumb clickable"
-                    title="Pratinjau ukuran penuh"
+                    title="Buka dengan aplikasi bawaan Windows"
                     onClick={() => onPreview?.(single)}
                   >
                     <img className="pane-thumb-img" src={singleMedia} alt="" draggable={false} />
@@ -150,7 +150,7 @@ export function DetailsPane({
                 ) : isVideoItem(single) && single.absPath ? (
                   <div
                     className="pane-thumb clickable"
-                    title="Pratinjau ukuran penuh"
+                    title="Buka dengan aplikasi bawaan Windows"
                     onClick={() => onPreview?.(single)}
                   >
                     <VideoPoster item={single} className="pane-thumb-img" iconSize={60} />

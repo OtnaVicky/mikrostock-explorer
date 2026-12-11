@@ -1420,6 +1420,57 @@ async function extractShellIcon(filePath, outPng) {
   return outPng;
 }
 
+/* ---------------- "Open with" (default app + candidates) ---------------- */
+
+const TEXT_EXTS_SET = new Set([
+  "txt", "md", "log", "json", "csv", "ts", "tsx", "js", "jsx", "py",
+  "html", "css", "xml", "yml", "yaml", "ini", "cpp", "h", "java", "go", "rs",
+]);
+const AUDIO_EXTS_SET = new Set(["mp3", "wav", "flac", "ogg", "m4a", "aac", "wma"]);
+
+async function getDefaultApp(ext) {
+  const e = String(ext || "").toLowerCase().replace(/^\./, "");
+  if (!e) return null;
+  try {
+    const out = await execFileP(
+      "reg.exe",
+      ["query", `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.${e}\\UserChoice`, "/v", "ProgId"],
+      { timeout: 8000 },
+    );
+    const m = out.match(/ProgId\s+REG_SZ\s+(.+)/);
+    if (!m) return null;
+    const progId = m[1].trim();
+    let name = progId;
+    try {
+      const out2 = await execFileP("reg.exe", ["query", `HKCR\\${progId}`, "/ve"], { timeout: 8000 });
+      const m2 = out2.match(/REG_SZ\s+(.+)/);
+      if (m2) name = m2[1].trim();
+    } catch {}
+    return { progId, name };
+  } catch {
+    return null;
+  }
+}
+
+async function openWithApps(filePath) {
+  const p = String(filePath);
+  const ext = path.extname(p).slice(1).toLowerCase();
+  let candidates = [];
+  if (isImagePath(p)) candidates = [["Paint", "mspaint.exe"]];
+  else if (isVideoPath(p) || AUDIO_EXTS_SET.has(ext)) candidates = [["Media Player", "wmplayer.exe"]];
+  else if (TEXT_EXTS_SET.has(ext)) candidates = [["Notepad", "notepad.exe"]];
+  else if (ext === "pdf") candidates = [["Microsoft Edge", "msedge.exe"]];
+  else if (ext === "zip") candidates = [["File Explorer", "explorer.exe"]];
+  const out = [];
+  for (const [label, exe] of candidates) {
+    try {
+      await execFileP("where.exe", [exe], { timeout: 5000 });
+      out.push({ label, exe });
+    } catch {}
+  }
+  return out;
+}
+
 module.exports = {
   listDir,
   statItem,
@@ -1454,6 +1505,8 @@ module.exports = {
   listNetworkComputers,
   listNetworkShares,
   extractShellIcon,
+  getDefaultApp,
+  openWithApps,
   readJsonFile,
   writeJsonAtomic,
   isImagePath,

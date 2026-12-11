@@ -372,6 +372,8 @@ export default function App() {
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [redoStack, setRedoStack] = useState<UndoEntry[]>([]);
+  const [defaultAppByExt, setDefaultAppByExt] = useState<Record<string, { name: string } | null>>({});
+  const [appsByPath, setAppsByPath] = useState<Record<string, { label: string; exe: string }[]>>({});
 
   const pushUndo = (entry: UndoEntry) => {
     setUndoStack((s) => [...s.slice(-49), entry]);
@@ -565,6 +567,29 @@ export default function App() {
     }, 400);
     return () => window.clearTimeout(t);
   }, [tabs, activeId, folderOpts.restoreSession]);
+
+  // Prefetch "Open with" data (default app name + candidate apps) for the
+  // file whose context menu is opening, so menu entries render synchronously.
+  useEffect(() => {
+    const it = ctx?.item;
+    const api = window.winApi?.fs;
+    if (!it?.absPath || it.kind !== "file" || !api) return;
+    const extKey = (it.ext ?? "").toUpperCase();
+    if (extKey && !(extKey in defaultAppByExt)) {
+      api
+        .getDefaultApp(extKey)
+        .then((r) => setDefaultAppByExt((m) => ({ ...m, [extKey]: r })))
+        .catch(() => {});
+    }
+    if (!(it.absPath in appsByPath)) {
+      const p = it.absPath;
+      api
+        .openWithApps(p)
+        .then((r) => setAppsByPath((m) => ({ ...m, [p]: r })))
+        .catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx?.item?.id]);
   const viewData: FolderView = useMemo(() => {
     const loc = active.loc;
     if (!HAS_FS || !sys) return getView(loc);
@@ -2146,6 +2171,20 @@ export default function App() {
     });
   };
 
+  const openWithAppPath = async (item: FsItem, exe: string) => {
+    const api = window.winApi?.fs;
+    if (!api?.openWith || !item.absPath) return;
+    const ok = await api.openWith(exe, item.absPath).catch(() => false);
+    if (!ok) showToast(`Aplikasi ${exe} tidak ditemukan.`);
+  };
+
+  const pickAndOpenWith = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api?.pickApp || !item.absPath) return;
+    const app = await api.pickApp().catch(() => null);
+    if (app) await openWithAppPath(item, app);
+  };
+
   const openNewWindow = (
     loc: string,
     inherit?: { view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy },
@@ -2396,6 +2435,14 @@ export default function App() {
         );
         return zipEntriesMenu;
       }
+      const extKey = (item.ext ?? "").toUpperCase();
+      const rawDefaultName = extKey ? defaultAppByExt[extKey]?.name : undefined;
+      const defaultAppName =
+        rawDefaultName &&
+        !/value not set/i.test(rawDefaultName) &&
+        !rawDefaultName.startsWith("AppX")
+          ? rawDefaultName.replace(new RegExp(`\\.${extKey}$`, "i"), "")
+          : "aplikasi bawaan";
       return [
         { type: "item", label: "Buka", bold: true, onClick: () => openItem(item) },
         {
@@ -2410,6 +2457,27 @@ export default function App() {
           },
         },
         { type: "sep" },
+        ...(item.kind === "file" && item.absPath
+          ? [
+              {
+                type: "item" as const,
+                label: `Buka dengan ${defaultAppName}`,
+                icon: G.folderOpen,
+                onClick: () => openRealFile(item),
+              },
+              ...(appsByPath[item.absPath] ?? []).map((a) => ({
+                type: "item" as const,
+                label: `Buka dengan ${a.label}`,
+                onClick: () => void openWithAppPath(item, a.exe),
+              })),
+              {
+                type: "item" as const,
+                label: "Pilih aplikasi lain…",
+                onClick: () => void pickAndOpenWith(item),
+              },
+              { type: "sep" as const },
+            ]
+          : []),
         { type: "item", label: "Potong", icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
         { type: "item", label: "Salin", icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
         {
@@ -2996,7 +3064,9 @@ export default function App() {
               onNewTag={openNewTag}
               onManageTags={openManageTags}
               onClose={() => setPanelOpen(false)}
-              onPreview={(item) => setPreviewId(item.id)}
+              onPreview={(item) => {
+                if (item.absPath) openRealFile(item);
+              }}
             />
           )}
         </main>
