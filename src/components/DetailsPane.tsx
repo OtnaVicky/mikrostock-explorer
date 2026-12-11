@@ -6,6 +6,7 @@ import {
   fmtFNumber,
   fmtFocal,
   isImageItem,
+  isVideoItem,
   mediaSrcFor,
   parentDir,
 } from "../fs";
@@ -13,6 +14,7 @@ import { FileIcon, G, Icon, MSym } from "../icons";
 import { LABELS, type ItemMeta, type TagDef } from "../meta";
 import { LabelBadge, TagChip } from "./Chip";
 import { MenuButton, MenuItem, MenuSeparator } from "./Menu";
+import { VideoPoster } from "./VideoPoster";
 
 interface Props {
   items: FsItem[];
@@ -25,7 +27,14 @@ interface Props {
   onNewTag: () => void;
   onManageTags: () => void;
   onClose: () => void;
+  /** Open the full-size preview (lightbox) for the single selected item. */
+  onPreview?: (item: FsItem) => void;
 }
+
+const TEXT_PREVIEW_EXTS = new Set([
+  "TXT", "MD", "LOG", "JSON", "CSV", "TS", "TSX", "JS", "JSX", "PY",
+  "HTML", "CSS", "XML", "YML", "YAML", "INI", "CPP", "H", "JAVA", "GO", "RS",
+]);
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
@@ -50,6 +59,7 @@ export function DetailsPane({
   onNewTag,
   onManageTags,
   onClose,
+  onPreview,
 }: Props) {
   const single = items.length === 1 ? items[0] : null;
   const singleMedia = single ? mediaSrcFor(single) : null;
@@ -69,6 +79,25 @@ export function DetailsPane({
       alive = false;
     };
   }, [single?.id, single?.absPath]);
+
+  const [textPreview, setTextPreview] = useState<string | null>(null);
+  useEffect(() => {
+    setTextPreview(null);
+    if (!single?.absPath || single.kind !== "file") return;
+    const ext = (single.ext ?? "").toUpperCase();
+    if (!TEXT_PREVIEW_EXTS.has(ext)) return;
+    if ((single.bytes ?? 0) > 1024 * 1024) return;
+    let alive = true;
+    window.winApi?.fs
+      ?.readText(single.absPath)
+      .then((txt) => {
+        if (alive) setTextPreview(txt.slice(0, 2500));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [single?.id]);
   const metas = items.map(metaOf);
   const tagState = (id: string): "none" | "some" | "all" => {
     if (!metas.length) return "none";
@@ -111,11 +140,25 @@ export function DetailsPane({
             {single ? (
               <div className="pane-preview">
                 {singleMedia ? (
-                  <div className="pane-thumb">
+                  <div
+                    className="pane-thumb clickable"
+                    title="Pratinjau ukuran penuh"
+                    onClick={() => onPreview?.(single)}
+                  >
                     <img className="pane-thumb-img" src={singleMedia} alt="" draggable={false} />
+                  </div>
+                ) : isVideoItem(single) && single.absPath ? (
+                  <div
+                    className="pane-thumb clickable"
+                    title="Pratinjau ukuran penuh"
+                    onClick={() => onPreview?.(single)}
+                  >
+                    <VideoPoster item={single} className="pane-thumb-img" iconSize={60} />
                   </div>
                 ) : single.thumb ? (
                   <div className="pane-thumb" style={{ background: single.thumb }} />
+                ) : textPreview != null ? (
+                  <pre className="pane-text-preview">{textPreview}</pre>
                 ) : (
                   <div className="pane-art">
                     <FileIcon item={single} size={60} />

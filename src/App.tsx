@@ -113,6 +113,7 @@ const DEFAULT_FOLDER_OPTS: FolderOpts = {
   showHidden: false,
   recursiveSearch: true,
   startup: "Home",
+  restoreSession: true,
 };
 
 function loadFolderOpts(): FolderOpts {
@@ -218,6 +219,88 @@ function saveFolderView(loc: string, settings: FolderViewSettings) {
 }
 
 /** Most recently modified files across the shell folders (Beranda → Terbaru). */
+/* ---------------- session restore (tabs) ---------------- */
+
+interface SavedTab {
+  loc: string;
+  view: ViewMode;
+  sortKey: SortKey;
+  sortDir: 1 | -1;
+  groupBy: GroupBy;
+  searchKind: SearchKind;
+  hist: string[];
+  hi: number;
+  pinned?: boolean;
+}
+
+function loadSavedSession(): { tabs: SavedTab[]; activeIndex: number } | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem("mse-session") || "null");
+    if (!raw || !Array.isArray(raw.tabs) || !raw.tabs.length) return null;
+    const tabs = (raw.tabs as SavedTab[]).filter((t) => t && typeof t.loc === "string" && t.loc);
+    if (!tabs.length) return null;
+    return {
+      tabs: tabs.slice(0, 20),
+      activeIndex: typeof raw.activeIndex === "number" ? raw.activeIndex : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function initialTabsState(): { tabs: Tab[]; activeId: string } {
+  if (!INITIAL_PARAMS.loc && INITIAL_FOLDER_OPTS.restoreSession) {
+    const saved = loadSavedSession();
+    if (saved) {
+      const tabs: Tab[] = saved.tabs.map((s) => {
+        const hist =
+          Array.isArray(s.hist) && s.hist.length
+            ? s.hist.filter((x) => typeof x === "string")
+            : [s.loc];
+        const hi = Math.min(Math.max(0, s.hi ?? hist.length - 1), hist.length - 1);
+        return {
+          id: crypto.randomUUID(),
+          loc: hist[hi],
+          hist,
+          hi,
+          view: VIEW_MODES.includes(s.view) ? s.view : "large",
+          sortKey: SORT_KEYS.includes(s.sortKey) ? s.sortKey : "name",
+          sortDir: s.sortDir === -1 ? -1 : 1,
+          groupBy: GROUP_BYS.includes(s.groupBy) ? s.groupBy : "none",
+          searchKind:
+            (["all", "folder", "document", "image", "video", "music", "other"] as SearchKind[]).includes(
+              s.searchKind,
+            )
+              ? s.searchKind
+              : "all",
+          focusId: null,
+          sel: [],
+          search: "",
+          pinned: !!s.pinned,
+        };
+      });
+      const ai = Math.min(Math.max(0, saved.activeIndex), tabs.length - 1);
+      return { tabs, activeId: tabs[ai].id };
+    }
+  }
+  const base = makeTab(INITIAL_PARAMS.loc ?? INITIAL_FOLDER_OPTS.startup, {
+    view: INITIAL_PARAMS.view,
+    sortKey: INITIAL_PARAMS.sortKey,
+    sortDir: INITIAL_PARAMS.sortDir,
+    groupBy: INITIAL_PARAMS.groupBy,
+  } as Tab);
+  const stored = folderViewOf(base.loc);
+  const params: Partial<FolderViewSettings> = {};
+  if (INITIAL_PARAMS.view) params.view = INITIAL_PARAMS.view;
+  if (INITIAL_PARAMS.sortKey) params.sortKey = INITIAL_PARAMS.sortKey;
+  if (INITIAL_PARAMS.sortDir) params.sortDir = INITIAL_PARAMS.sortDir;
+  if (INITIAL_PARAMS.groupBy) params.groupBy = INITIAL_PARAMS.groupBy;
+  const tab = stored ? { ...base, ...stored, ...params } : base;
+  return { tabs: [tab], activeId: tab.id };
+}
+
+const INITIAL_TABS_STATE = initialTabsState();
+
 async function loadRecent(sys: SysInfo, includeHidden = false): Promise<FsItem[]> {
   const dirs = [sys.folders.desktop, sys.folders.documents, sys.folders.downloads, sys.folders.pictures];
   const lists = await Promise.all(dirs.map((d) => fetchDir(d, includeHidden).catch(() => [] as FsItem[])));
@@ -258,23 +341,8 @@ export default function App() {
   }, []);
   const resolvedTheme: "light" | "dark" =
     theme === "system" ? (systemDark ? "dark" : "light") : theme;
-  const [tabs, setTabs] = useState<Tab[]>(() => {
-    const base = makeTab(INITIAL_PARAMS.loc ?? INITIAL_FOLDER_OPTS.startup, {
-      view: INITIAL_PARAMS.view,
-      sortKey: INITIAL_PARAMS.sortKey,
-      sortDir: INITIAL_PARAMS.sortDir,
-      groupBy: INITIAL_PARAMS.groupBy,
-    } as Tab);
-    const stored = folderViewOf(base.loc);
-    if (!stored) return [base];
-    const params: Partial<FolderViewSettings> = {};
-    if (INITIAL_PARAMS.view) params.view = INITIAL_PARAMS.view;
-    if (INITIAL_PARAMS.sortKey) params.sortKey = INITIAL_PARAMS.sortKey;
-    if (INITIAL_PARAMS.sortDir) params.sortDir = INITIAL_PARAMS.sortDir;
-    if (INITIAL_PARAMS.groupBy) params.groupBy = INITIAL_PARAMS.groupBy;
-    return [{ ...base, ...stored, ...params }];
-  });
-  const [activeId, setActiveId] = useState(() => tabs[0].id);
+  const [tabs, setTabs] = useState<Tab[]>(INITIAL_TABS_STATE.tabs);
+  const [activeId, setActiveId] = useState(INITIAL_TABS_STATE.activeId);
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -467,6 +535,36 @@ export default function App() {
       groupBy: active.groupBy,
     });
   }, [active.loc, active.view, active.sortKey, active.sortDir, active.groupBy]);
+
+  // Persist tabs for session restore (primary window only; secondary windows
+  // opened via "new window" carry an explicit loc param and must not clobber it).
+  useEffect(() => {
+    if (INITIAL_PARAMS.loc) return;
+    const t = window.setTimeout(() => {
+      try {
+        if (!folderOpts.restoreSession) {
+          localStorage.removeItem("mse-session");
+          return;
+        }
+        const payload = {
+          tabs: tabs.map((t) => ({
+            loc: t.loc,
+            view: t.view,
+            sortKey: t.sortKey,
+            sortDir: t.sortDir,
+            groupBy: t.groupBy,
+            searchKind: t.searchKind,
+            hist: t.hist,
+            hi: t.hi,
+            pinned: t.pinned,
+          })),
+          activeIndex: Math.max(0, tabs.findIndex((t) => t.id === activeId)),
+        };
+        localStorage.setItem("mse-session", JSON.stringify(payload));
+      } catch {}
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [tabs, activeId, folderOpts.restoreSession]);
   const viewData: FolderView = useMemo(() => {
     const loc = active.loc;
     if (!HAS_FS || !sys) return getView(loc);
@@ -2870,6 +2968,7 @@ export default function App() {
               onNewTag={openNewTag}
               onManageTags={openManageTags}
               onClose={() => setPanelOpen(false)}
+              onPreview={(item) => setPreviewId(item.id)}
             />
           )}
         </main>

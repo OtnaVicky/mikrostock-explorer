@@ -81,6 +81,14 @@ export function FolderOptionsDialog({ opts, onChange, onClose }: Props) {
               <option value="This PC">PC Ini</option>
             </select>
             <p className="fopt-note">Berlaku mulai aplikasi dibuka berikutnya.</p>
+            <label className="fopt-row">
+              <input
+                type="checkbox"
+                checked={opts.restoreSession}
+                onChange={(e) => onChange({ restoreSession: e.target.checked })}
+              />
+              Pulihkan tab dari sesi terakhir saat aplikasi dibuka
+            </label>
           </div>
         )}
 

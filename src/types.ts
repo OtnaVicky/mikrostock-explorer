@@ -12,5 +12,7 @@ export interface FolderOpts {
   recursiveSearch: boolean;
   /** Lokasi tab pertama saat aplikasi dibuka: "Home" | "Gallery" | "This PC". */
   startup: string;
+  /** Pulihkan tab dari sesi terakhir saat aplikasi dibuka. */
+  restoreSession: boolean;
 }
 export type Theme = "light" | "dark" | "system";

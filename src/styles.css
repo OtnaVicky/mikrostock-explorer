@@ -1959,11 +1959,40 @@ input {
 }
 
 .pane-thumb {
-  width: 112px;
-  height: 84px;
+  width: 100%;
+  max-width: 248px;
+  height: 148px;
   border-radius: 6px;
   border: 1px solid var(--stroke);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+}
+
+.pane-thumb.clickable {
+  cursor: pointer;
+}
+
+.pane-thumb.clickable:hover {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.pane-text-preview {
+  width: 100%;
+  max-width: 248px;
+  max-height: 148px;
+  overflow: auto;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--field);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
 }
 
 .pane-name {
