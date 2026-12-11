@@ -31,6 +31,15 @@ interface Props {
   onInvalidPath: (value: string) => void;
 }
 
+function loadSearchHistory(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem("mse-search-history") || "[]");
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string").slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function AddressBar({
   crumbs,
   canBack,
@@ -59,6 +68,41 @@ export function AddressBar({
   const [histOpen, setHistOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  /* Search history + suggestions dropdown */
+  const [searchHistory, setSearchHistory] = useState<string[]>(loadSearchHistory);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestIdx, setSuggestIdx] = useState(-1);
+
+  const recordSearch = (raw: string) => {
+    const q = raw.trim();
+    if (q.length < 2) return;
+    setSearchHistory((prev) => {
+      const next = [q, ...prev.filter((h) => h.toLowerCase() !== q.toLowerCase())].slice(0, 12);
+      try {
+        localStorage.setItem("mse-search-history", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 2) return;
+    const t = window.setTimeout(() => recordSearch(q), 2000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
+  useEffect(() => {
+    setSuggestIdx(-1);
+  }, [search]);
+
+  const suggestions = (
+    search.trim()
+      ? searchHistory.filter((h) => h.toLowerCase().includes(search.trim().toLowerCase()))
+      : searchHistory
+  ).slice(0, 8);
 
   /* Breadcrumb overflow: collapse middle segments behind a » button
      when the path does not fit the address bar width. */
@@ -337,8 +381,25 @@ export function AddressBar({
           spellCheck={false}
           title="Cari nama, komentar, #tag, atau @label"
           onChange={(e) => onSearch(e.target.value)}
+          onFocus={() => {
+            if (searchHistory.length) setSuggestOpen(true);
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
+            if (e.key === "ArrowDown" && suggestOpen && suggestions.length) {
+              e.preventDefault();
+              setSuggestIdx((i) => Math.min(i + 1, suggestions.length - 1));
+            } else if (e.key === "ArrowUp" && suggestOpen && suggestions.length) {
+              e.preventDefault();
+              setSuggestIdx((i) => Math.max(i - 1, -1));
+            } else if (e.key === "Enter") {
+              if (suggestOpen && suggestIdx >= 0 && suggestions[suggestIdx]) {
+                onSearch(suggestions[suggestIdx]);
+              } else {
+                recordSearch(search);
+              }
+              setSuggestOpen(false);
+            } else if (e.key === "Escape") {
+              setSuggestOpen(false);
               onSearch("");
               (e.target as HTMLInputElement).blur();
             }
@@ -349,6 +410,50 @@ export function AddressBar({
           <button type="button" className="search-clear" title="Hapus" onClick={() => onSearch("")}>
             <Icon g={G.close} size={10} />
           </button>
+        )}
+        {suggestOpen && suggestions.length > 0 && (
+          <>
+            <div className="history-scrim" onMouseDown={() => setSuggestOpen(false)} />
+            <div className="history-menu search-suggest-menu flyout" role="listbox" aria-label="Saran pencarian">
+              <div className="search-suggest-head">
+                <span>Riwayat pencarian</span>
+                <button
+                  type="button"
+                  className="search-suggest-clear"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={() => {
+                    setSearchHistory([]);
+                    try {
+                      localStorage.removeItem("mse-search-history");
+                    } catch {}
+                    setSuggestOpen(false);
+                  }}
+                >
+                  Hapus riwayat
+                </button>
+              </div>
+              {suggestions.map((s, i) => (
+                <button
+                  key={s}
+                  type="button"
+                  role="option"
+                  aria-selected={i === suggestIdx}
+                  className={"menu-item" + (i === suggestIdx ? " highlighted" : "")}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onSearch(s);
+                    setSuggestOpen(false);
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <span className="menu-item-icon">
+                    <Icon g={G.search} size={13} />
+                  </span>
+                  <span className="menu-item-label">{s}</span>
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </div>

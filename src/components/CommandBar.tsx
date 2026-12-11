@@ -588,7 +588,7 @@ export function CommandBar({
               icon={G.info}
               onClick={() => {
                 close();
-                onAction("Mikrostock Explorer 0.4.0 — tiruan UI, bukan bagian dari Microsoft.");
+                onAction("Mikrostock Explorer 0.5.0 — tiruan UI, bukan bagian dari Microsoft.");
               }}
             />
           </>

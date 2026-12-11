@@ -2205,6 +2205,33 @@ export default function App() {
     setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, pinned: false } : t)));
   };
 
+  const tearOffTab = (id: string) => {
+    const t = tabs.find((x) => x.id === id);
+    if (!t || t.pinned) return;
+    if (!window.winApi?.newWindow) {
+      showToast("Seret tab ke jendela baru hanya tersedia di aplikasi Electron.");
+      return;
+    }
+    openNewWindow(t.loc, {
+      view: t.view,
+      sortKey: t.sortKey,
+      sortDir: t.sortDir,
+      groupBy: t.groupBy,
+    });
+    window.setTimeout(() => {
+      const next = tabs.filter((x) => x.id !== id);
+      if (!next.length) {
+        window.winApi?.close();
+        return;
+      }
+      setTabs(next);
+      if (id === activeId) {
+        const idx = tabs.findIndex((x) => x.id === id);
+        setActiveId(next[Math.max(0, Math.min(idx - 1, next.length - 1))].id);
+      }
+    }, 150);
+  };
+
   const reopenClosedTab = () => {
     const prev = closedTabsRef.current.pop();
     if (!prev) {
@@ -2818,6 +2845,7 @@ export default function App() {
           setTabCtx({ x: e.clientX, y: e.clientY, id });
         }}
         onTabMiddleClick={(id) => closeTab(id)}
+        onTearOff={tearOffTab}
       />
 
       <CommandBar

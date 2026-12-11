@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FolderIcon, G, Icon } from "../icons";
 
 export interface TabInfo {
@@ -15,9 +15,11 @@ interface Props {
   onNew: () => void;
   onTabContextMenu?: (id: string, e: MouseEvent) => void;
   onTabMiddleClick?: (id: string) => void;
+  /** Drag a tab out of the strip to open it in a new window. */
+  onTearOff?: (id: string) => void;
 }
 
-export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContextMenu, onTabMiddleClick }: Props) {
+export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContextMenu, onTabMiddleClick, onTearOff }: Props) {
   const [maximized, setMaximized] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
   const api = window.winApi;
@@ -32,6 +34,50 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
     api.isMaximized().then(setMaximized).catch(() => {});
     return api.onMaximizeChange((s) => setMaximized(s.maximized));
   }, [api]);
+
+  /* Drag a tab out of the strip (downward or sideways) to tear it off into
+     a new window; releasing inside the strip cancels. Pinned tabs stay. */
+  const startTabDrag = (tab: TabInfo, e: ReactPointerEvent) => {
+    if (e.button !== 0 || tab.pinned || !onTearOff) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let dragging = false;
+    let ghost: HTMLDivElement | null = null;
+    const prevUserSelect = document.body.style.userSelect;
+    const onMove = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 7) {
+        dragging = true;
+        document.body.style.userSelect = "none";
+        ghost = document.createElement("div");
+        ghost.className = "tab-ghost";
+        ghost.textContent = tab.title;
+        document.body.appendChild(ghost);
+      }
+      if (ghost) {
+        ghost.style.left = `${ev.clientX + 10}px`;
+        ghost.style.top = `${ev.clientY + 12}px`;
+      }
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.userSelect = prevUserSelect;
+      if (ghost) {
+        ghost.remove();
+        ghost = null;
+      }
+      if (!dragging) return;
+      const rect = tabsRef.current?.getBoundingClientRect();
+      const outside =
+        !rect ||
+        ev.clientY > rect.bottom + 6 ||
+        ev.clientX < rect.left - 2 ||
+        ev.clientX > rect.right + 2;
+      if (outside) onTearOff(tab.id);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   return (
     <header className="titlebar" onDoubleClick={() => api?.toggleMaximize()}>
@@ -50,6 +96,7 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
                 if (e.button === 0) onSelect(tab.id);
                 else if (e.button === 1) onTabMiddleClick?.(tab.id);
               }}
+              onPointerDown={(e) => startTabDrag(tab, e)}
               onContextMenu={(e) => {
                 e.preventDefault();
                 onTabContextMenu?.(tab.id, e);
