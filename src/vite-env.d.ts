@@ -92,6 +92,7 @@ declare global {
     pickFolder: () => Promise<string | null>;
     listNetworkComputers: () => Promise<string[]>;
     listNetworkShares: (host: string) => Promise<NetShare[]>;
+    getFileIcon: (p: string) => Promise<string | null>;
   }
 
   interface DupGroup {

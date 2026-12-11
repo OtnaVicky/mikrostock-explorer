@@ -165,6 +165,58 @@ function loadInitialParams(): InitialParams {
 
 const INITIAL_PARAMS = loadInitialParams();
 
+/* ---------------- per-folder view memory (Explorer parity) ---------------- */
+
+interface FolderViewSettings {
+  view: ViewMode;
+  sortKey: SortKey;
+  sortDir: 1 | -1;
+  groupBy: GroupBy;
+}
+
+const FOLDER_VIEWS_KEY = "mse-folderviews";
+const VIEW_MODES: ViewMode[] = ["small", "medium", "large", "xlarge", "list", "tiles"];
+const SORT_KEYS: SortKey[] = ["name", "date", "type", "size"];
+const GROUP_BYS: GroupBy[] = ["none", "name", "date", "type", "size"];
+
+function isMemoryLoc(loc: string): boolean {
+  return loc.startsWith("dir:") || loc.startsWith("zip:");
+}
+
+function loadAllFolderViews(): Record<string, FolderViewSettings> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FOLDER_VIEWS_KEY) || "{}");
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function folderViewOf(loc: string): Partial<FolderViewSettings> | null {
+  if (!isMemoryLoc(loc)) return null;
+  const rec = loadAllFolderViews()[loc] as Partial<FolderViewSettings> | undefined;
+  if (!rec) return null;
+  const out: Partial<FolderViewSettings> = {};
+  if (rec.view && VIEW_MODES.includes(rec.view)) out.view = rec.view;
+  if (rec.sortKey && SORT_KEYS.includes(rec.sortKey)) out.sortKey = rec.sortKey;
+  if (rec.sortDir === 1 || rec.sortDir === -1) out.sortDir = rec.sortDir;
+  if (rec.groupBy && GROUP_BYS.includes(rec.groupBy)) out.groupBy = rec.groupBy;
+  return Object.keys(out).length ? out : null;
+}
+
+function saveFolderView(loc: string, settings: FolderViewSettings) {
+  if (!isMemoryLoc(loc)) return;
+  try {
+    const all = loadAllFolderViews();
+    all[loc] = settings;
+    const keys = Object.keys(all);
+    if (keys.length > 200) {
+      for (const k of keys.slice(0, keys.length - 200)) delete all[k];
+    }
+    localStorage.setItem(FOLDER_VIEWS_KEY, JSON.stringify(all));
+  } catch {}
+}
+
 /** Most recently modified files across the shell folders (Beranda → Terbaru). */
 async function loadRecent(sys: SysInfo, includeHidden = false): Promise<FsItem[]> {
   const dirs = [sys.folders.desktop, sys.folders.documents, sys.folders.downloads, sys.folders.pictures];
@@ -206,14 +258,22 @@ export default function App() {
   }, []);
   const resolvedTheme: "light" | "dark" =
     theme === "system" ? (systemDark ? "dark" : "light") : theme;
-  const [tabs, setTabs] = useState<Tab[]>(() => [
-    makeTab(INITIAL_PARAMS.loc ?? INITIAL_FOLDER_OPTS.startup, {
+  const [tabs, setTabs] = useState<Tab[]>(() => {
+    const base = makeTab(INITIAL_PARAMS.loc ?? INITIAL_FOLDER_OPTS.startup, {
       view: INITIAL_PARAMS.view,
       sortKey: INITIAL_PARAMS.sortKey,
       sortDir: INITIAL_PARAMS.sortDir,
       groupBy: INITIAL_PARAMS.groupBy,
-    } as Tab),
-  ]);
+    } as Tab);
+    const stored = folderViewOf(base.loc);
+    if (!stored) return [base];
+    const params: Partial<FolderViewSettings> = {};
+    if (INITIAL_PARAMS.view) params.view = INITIAL_PARAMS.view;
+    if (INITIAL_PARAMS.sortKey) params.sortKey = INITIAL_PARAMS.sortKey;
+    if (INITIAL_PARAMS.sortDir) params.sortDir = INITIAL_PARAMS.sortDir;
+    if (INITIAL_PARAMS.groupBy) params.groupBy = INITIAL_PARAMS.groupBy;
+    return [{ ...base, ...stored, ...params }];
+  });
   const [activeId, setActiveId] = useState(() => tabs[0].id);
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -281,6 +341,16 @@ export default function App() {
   const refreshTimer = useRef<number | undefined>(undefined);
 
   const active = tabs.find((t) => t.id === activeId) ?? tabs[0];
+
+  // Remember view settings per folder (restored on navigate/back/forward).
+  useEffect(() => {
+    saveFolderView(active.loc, {
+      view: active.view,
+      sortKey: active.sortKey,
+      sortDir: active.sortDir,
+      groupBy: active.groupBy,
+    });
+  }, [active.loc, active.view, active.sortKey, active.sortDir, active.groupBy]);
   const viewData: FolderView = useMemo(() => {
     const loc = active.loc;
     if (!HAS_FS || !sys) return getView(loc);
@@ -640,7 +710,17 @@ export default function App() {
       ts.map((t) => {
         if (t.id !== activeId || t.loc === key) return t;
         const hist = [...t.hist.slice(0, t.hi + 1), key];
-        return { ...t, loc: key, hist, hi: hist.length - 1, sel: [], search: "", searchKind: "all", focusId: null };
+        return {
+          ...t,
+          loc: key,
+          hist,
+          hi: hist.length - 1,
+          sel: [],
+          search: "",
+          searchKind: "all",
+          focusId: null,
+          ...(folderViewOf(key) ?? {}),
+        };
       }),
     );
     anchorRef.current = null;
@@ -648,17 +728,21 @@ export default function App() {
 
   const goBack = () => {
     setTabs((ts) =>
-      ts.map((t) => (t.id === activeId && t.hi > 0 ? { ...t, hi: t.hi - 1, loc: t.hist[t.hi - 1], sel: [], search: "", searchKind: "all", focusId: null } : t)),
+      ts.map((t) => {
+        if (!(t.id === activeId && t.hi > 0)) return t;
+        const loc = t.hist[t.hi - 1];
+        return { ...t, hi: t.hi - 1, loc, sel: [], search: "", searchKind: "all", focusId: null, ...(folderViewOf(loc) ?? {}) };
+      }),
     );
   };
 
   const goForward = () => {
     setTabs((ts) =>
-      ts.map((t) =>
-        t.id === activeId && t.hi < t.hist.length - 1
-          ? { ...t, hi: t.hi + 1, loc: t.hist[t.hi + 1], sel: [], search: "", searchKind: "all", focusId: null }
-          : t,
-      ),
+      ts.map((t) => {
+        if (!(t.id === activeId && t.hi < t.hist.length - 1)) return t;
+        const loc = t.hist[t.hi + 1];
+        return { ...t, hi: t.hi + 1, loc, sel: [], search: "", searchKind: "all", focusId: null, ...(folderViewOf(loc) ?? {}) };
+      }),
     );
   };
 

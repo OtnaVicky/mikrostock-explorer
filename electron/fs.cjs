@@ -1410,6 +1410,16 @@ async function listNetworkShares(host) {
   return shares;
 }
 
+async function extractShellIcon(filePath, outPng) {
+  const script = path.join(__dirname, "extract-icon.ps1");
+  await execFileP(
+    "powershell.exe",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", String(filePath), "-Out", String(outPng)],
+    { timeout: 15000 },
+  );
+  return outPng;
+}
+
 module.exports = {
   listDir,
   statItem,
@@ -1443,6 +1453,7 @@ module.exports = {
   extractZipEntries,
   listNetworkComputers,
   listNetworkShares,
+  extractShellIcon,
   readJsonFile,
   writeJsonAtomic,
   isImagePath,

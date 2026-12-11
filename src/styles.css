@@ -1359,6 +1359,11 @@ input {
   display: inline-block;
 }
 
+.shell-icon-img {
+  object-fit: contain;
+  flex: none;
+}
+
 .dcomment {
   overflow: hidden;
   text-overflow: ellipsis;

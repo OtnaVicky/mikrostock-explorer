@@ -107,6 +107,11 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (`\\HOST\share\…`) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada
   komputer terdeteksi atau host tidak terjangkau, tampil pesan keadaan kosong/error yang jelas.
+- **Memori tampilan per folder**: mode tampilan (ikon/daftar/ubin), urutan, dan pengelompokan setiap folder
+  (termasuk folder di dalam ZIP) diingat dan dipulihkan otomatis saat folder dibuka lagi — sama seperti
+  perilaku Explorer asli. Tersimpan di `localStorage` (`mse-folderviews`).
+- **Ikon shell asli**: file `.exe`/`.dll`/`.lnk` dan sejenisnya menampilkan ikon aslinya sendiri
+  (diekstrak melalui `ExtractAssociatedIcon` dan di-cache di `userData/icons`) di semua tampilan.
 et view;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (\\HOST\share\…) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada

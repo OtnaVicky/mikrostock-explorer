@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld("winApi", {
     pickFolder: () => ipcRenderer.invoke("fs:pick-folder"),
     listNetworkComputers: () => ipcRenderer.invoke("fs:list-network-computers"),
     listNetworkShares: (host) => ipcRenderer.invoke("fs:list-network-shares", host),
+    getFileIcon: (p) => ipcRenderer.invoke("fs:get-file-icon", p),
   },
   store: {
     get: () => ipcRenderer.invoke("store:get"),

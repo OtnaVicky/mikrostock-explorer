@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent, type UIEvent } from "react";
 import type { FsItem, FolderView } from "../data";
 import { fmtCapacity, fmtDate, fmtSize } from "../format";
-import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor } from "../fs";
+import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor, mediaUrlForPath } from "../fs";
 import { groupOf } from "../grouping";
 import { DriveIcon, FileIcon, G, Icon } from "../icons";
 import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
@@ -155,6 +155,71 @@ function VideoPoster({
   return <FileIcon item={item} size={iconSize} />;
 }
 
+/* ---------------- real shell icons (exe/lnk) ---------------- */
+
+const SHELL_ICON_EXTS = new Set(["EXE", "DLL", "MSI", "SCR", "COM", "CPL"]);
+
+function eligibleShellIcon(item: FsItem): boolean {
+  return (
+    !!item.absPath &&
+    (item.kind === "shortcut" || (item.ext ? SHELL_ICON_EXTS.has(item.ext.toUpperCase()) : false))
+  );
+}
+
+const shellIconCache = new Map<string, string | null>();
+
+function ShellIcon({
+  item,
+  size,
+  className,
+}: {
+  item: FsItem;
+  size: number;
+  className?: string;
+}) {
+  const [src, setSrc] = useState<string | null>(() =>
+    item.absPath ? shellIconCache.get(item.absPath) ?? null : null,
+  );
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const api = window.winApi?.fs;
+    if (!api?.getFileIcon || !item.absPath) return;
+    if (shellIconCache.has(item.absPath)) {
+      setSrc(shellIconCache.get(item.absPath)!);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getFileIcon(item.absPath)
+      .then((p) => {
+        const url = p ? mediaUrlForPath(p) : null;
+        shellIconCache.set(item.absPath!, url);
+        if (!cancelled) setSrc(url);
+      })
+      .catch(() => {
+        shellIconCache.set(item.absPath!, null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item.absPath]);
+  if (src && !failed) {
+    return (
+      <img
+        className={className}
+        src={src}
+        alt=""
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+        style={{ width: size, height: size }}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return <FileIcon item={item} size={size} />;
+}
+
 function RenameInput({
   item,
   initialName,
@@ -279,6 +344,8 @@ function Tile({
           <VideoPoster item={item} className="tile-thumb tile-thumb-img" iconSize={56} />
         ) : item.thumb ? (
           <div className="tile-thumb" style={{ background: item.thumb }} />
+        ) : eligibleShellIcon(item) ? (
+          <ShellIcon item={item} size={56} className="shell-icon-img" />
         ) : (
           <FileIcon item={item} size={56} />
         )}
@@ -671,6 +738,8 @@ function DetailsList({
                             <VideoPoster item={item} className="mini-thumb mini-thumb-img" iconSize={17} />
                           ) : item.thumb ? (
                             <span className="mini-thumb" style={{ background: item.thumb }} />
+                          ) : eligibleShellIcon(item) ? (
+                            <ShellIcon item={item} size={17} className="shell-icon-img" />
                           ) : (
                             <FileIcon item={item} size={17} />
                           )}
@@ -951,6 +1020,8 @@ function TilesList({
                     <VideoPoster item={item} className="tile-row-thumb" iconSize={40} />
                   ) : isDrive ? (
                     <DriveIcon size={40} />
+                  ) : eligibleShellIcon(item) ? (
+                    <ShellIcon item={item} size={40} className="shell-icon-img" />
                   ) : (
                     <FileIcon item={item} size={40} />
                   )}

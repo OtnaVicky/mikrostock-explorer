@@ -447,6 +447,10 @@ export function mediaSrcFor(item: FsItem, thumb = true): string | null {
   return null;
 }
 
+export function mediaUrlForPath(p: string): string {
+  return `media://view?path=${encodeURIComponent(p)}`;
+}
+
 /* ------------------------------------------------------------------ */
 /*  IPC wrappers                                                       */
 /* ------------------------------------------------------------------ */

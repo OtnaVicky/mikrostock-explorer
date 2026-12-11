@@ -405,6 +405,35 @@ ipcMain.handle("fs:pick-folder", async () => {
 });
 ipcMain.handle("fs:list-network-computers", () => fsApi.listNetworkComputers());
 ipcMain.handle("fs:list-network-shares", (_e, host) => fsApi.listNetworkShares(String(host)));
+
+/* Shell icon cache: extract associated icon of an exe/lnk to PNG (userData/icons). */
+const iconInFlight = new Map();
+async function shellIconFor(filePath) {
+  const st = await fsApi.statItem(filePath).catch(() => null);
+  if (!st) return null;
+  const hash = crypto
+    .createHash("sha1")
+    .update(`${filePath}|${st.size}|${st.mtime}`)
+    .digest("hex");
+  const out = path.join(app.getPath("userData"), "icons", `${hash}.png`);
+  if (fs.existsSync(out)) return out;
+  if (!iconInFlight.has(hash)) {
+    const p = (async () => {
+      try {
+        await fsp.mkdir(path.dirname(out), { recursive: true });
+        await fsApi.extractShellIcon(filePath, out);
+        return fs.existsSync(out) ? out : null;
+      } catch {
+        return null;
+      } finally {
+        iconInFlight.delete(hash);
+      }
+    })();
+    iconInFlight.set(hash, p);
+  }
+  return iconInFlight.get(hash);
+}
+ipcMain.handle("fs:get-file-icon", (_e, p) => shellIconFor(String(p)));
 ipcMain.handle("update:check", async () => {
   if (!autoUpdater || !app.isPackaged) return false;
   try {
