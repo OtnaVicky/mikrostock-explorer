@@ -70,7 +70,7 @@ jobs:
         with:
           files: |
             release/*.exe
-            release/*.yml
+            release/latest.yml
             release/*.blockmap
           fail_on_unmatched_files: true
         env:
@@ -83,6 +83,6 @@ jobs:
           name: mikrostock-explorer-${{ github.ref_name }}
           path: |
             release/*.exe
-            release/*.yml
+            release/latest.yml
             release/*.blockmap
           if-no-files-found: error
