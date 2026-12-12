@@ -131,6 +131,11 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   Getty/iStock, Vecteezy, Alamy, Depositphotos, 123RF, Pond5, PIXTA, Magnific) — masing-masing dengan set
   kolom dan batas kata kunci sendiri, dan hanya item yang berlabel situs tersebut yang disertakan.
   Nama berkas default mengikuti profil (mis. `adobe-stock.csv`).
+- **Tulis metadata ke file (IPTC)**: menu konteks **Tulis metadata ke file…** menanam tag sebagai IPTC
+  Keywords dan komentar sebagai Caption langsung ke JPEG (APP13 Photoshop) dan PNG (tEXt) asli — kata
+  kunci ikut terbawa saat berkas diunggah ke situs stok. Penulisan ulang mengganti blok lama dengan bersih.
+- **Halaman pertama PDF asli**: tile dan panel Detail me-render halaman pertama PDF dengan pdf.js
+  (bundel lokal) sebagai thumbnail; bila gagal, otomatis turun ke ikon shell Windows.
 - **Jaringan (SMB) sungguhan**: folder **Jaringan** mendaftar komputer di jaringan lokal via `net view`;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (`\\HOST\share\…`) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada
@@ -264,6 +269,6 @@ src/
 
 Ide yang masih terbuka, diurutkan kira-kira dari dampaknya:
 
-1. **Code signing** (opsional, butuh Anda): sertifikat OV/EV atau Azure Trusted Signing (di CI
-   sebagai Repository Secrets `CSC_LINK`/`CSC_KEY_PASSWORD`; lokal via environment) agar SmartScreen
-   tidak memperingatkan. Mesinnya sudah terpasang di electron-builder.
+1. **Code signing** (aktif self-signed): semua installer CI kini ditandatangani dengan sertifikat
+   self-signed CN=OtnaVicky (tersimpan sebagai Repository Secrets `CSC_LINK`/`CSC_KEY_PASSWORD`;
+   berkasnya di folder `signing/` yang diabaikan git, kata sandi di `signing/cert-password.txt`).

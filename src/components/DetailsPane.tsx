@@ -14,7 +14,7 @@ import {
 import { FileIcon, G, Icon, MSym } from "../icons";
 import { LABELS, type ItemMeta, type TagDef } from "../meta";
 import { LabelBadge, TagChip } from "./Chip";
-import { ShellThumbImage } from "./Content";
+import { DocThumbImage } from "./Content";
 import { MenuButton, MenuItem, MenuSeparator } from "./Menu";
 import { VideoPoster } from "./VideoPoster";
 
@@ -163,7 +163,7 @@ export function DetailsPane({
                     title="Buka dengan aplikasi bawaan Windows"
                     onClick={() => onPreview?.(single)}
                   >
-                    <ShellThumbImage item={single} className="pane-thumb-img shell-thumb-img" iconSize={60} />
+                    <DocThumbImage item={single} className="pane-thumb-img shell-thumb-img" iconSize={60} />
                   </div>
                 ) : single.thumb ? (
                   <div className="pane-thumb" style={{ background: single.thumb }} />

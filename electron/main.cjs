@@ -488,6 +488,9 @@ async function shellThumbFor(filePath) {
 ipcMain.handle("fs:get-shell-thumb", (_e, p) => shellThumbFor(String(p)));
 ipcMain.handle("fs:get-default-app", (_e, ext) => fsApi.getDefaultApp(String(ext)));
 ipcMain.handle("fs:open-with-apps", (_e, p) => fsApi.openWithApps(String(p)));
+ipcMain.handle("fs:write-image-metadata", (_e, p, meta) =>
+  fsApi.writeImageMetadata(String(p), meta ?? {}),
+);
 ipcMain.handle("fs:open-terminal", (_e, dir) => fsApi.openTerminalIn(String(dir)));
 ipcMain.handle("window:bounds", (e) => {
   const w = senderWindow(e);

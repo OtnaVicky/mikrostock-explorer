@@ -97,6 +97,10 @@ declare global {
     openTerminalIn: (dir: string) => Promise<boolean>;
     getDefaultApp: (ext: string) => Promise<{ progId: string; name: string } | null>;
     openWithApps: (p: string) => Promise<{ label: string; exe: string }[]>;
+    writeImageMetadata: (
+      p: string,
+      meta: { keywords: string[]; caption: string; title?: string },
+    ) => Promise<number>;
   }
 
   interface DupGroup {

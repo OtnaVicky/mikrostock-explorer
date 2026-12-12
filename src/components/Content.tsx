@@ -9,6 +9,8 @@ import type { GroupBy, SearchDate, SearchKind, SearchSize, SortKey, ViewMode } f
 import { LabelBadge, TagChip, TagDot } from "./Chip";
 import { MenuButton, MenuItem } from "./Menu";
 import { VideoPoster } from "./VideoPoster";
+import * as pdfjsLib from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 interface ContentProps {
   view: FolderView;
@@ -227,6 +229,97 @@ export function ShellThumbImage({
   return <FileIcon item={item} size={iconSize} />;
 }
 
+/* ---------------- real PDF first-page render (pdf.js) ---------------- */
+
+let pdfWorkerReady = false;
+function ensurePdfWorker() {
+  if (pdfWorkerReady) return;
+  pdfWorkerReady = true;
+  try {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  } catch {}
+}
+
+const pdfThumbCache = new Map<string, string | null>();
+
+function PdfThumbImage({
+  item,
+  className,
+  iconSize,
+}: {
+  item: FsItem;
+  className?: string;
+  iconSize: number;
+}) {
+  const [src, setSrc] = useState<string | null>(() =>
+    item.absPath ? pdfThumbCache.get(item.absPath) ?? null : null,
+  );
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!item.absPath) return;
+    if (pdfThumbCache.has(item.absPath)) {
+      setSrc(pdfThumbCache.get(item.absPath)!);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        ensurePdfWorker();
+        const res = await fetch(mediaUrlForPath(item.absPath!));
+        const data = new Uint8Array(await res.arrayBuffer());
+        const pdf = await pdfjsLib.getDocument({ data }).promise;
+        const page = await pdf.getPage(1);
+        const baseVp = page.getViewport({ scale: 1 });
+        const scale = 320 / baseVp.width;
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("no 2d context");
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const url = canvas.toDataURL("image/jpeg", 0.8);
+        pdfThumbCache.set(item.absPath!, url);
+        if (!cancelled) setSrc(url);
+        await pdf.destroy().catch(() => {});
+      } catch {
+        pdfThumbCache.set(item.absPath!, null);
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [item.absPath]);
+  if (src && !failed) {
+    return (
+      <img
+        className={className}
+        src={src}
+        alt=""
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+        style={{ objectFit: "contain", background: "#fff" }}
+      />
+    );
+  }
+  return <ShellThumbImage item={item} className={className} iconSize={iconSize} />;
+}
+
+export function DocThumbImage(props: {
+  item: FsItem;
+  className?: string;
+  width?: number;
+  height?: number;
+  iconSize: number;
+}) {
+  if ((props.item.ext ?? "").toUpperCase() === "PDF") {
+    return <PdfThumbImage item={props.item} className={props.className} iconSize={props.iconSize} />;
+  }
+  return <ShellThumbImage {...props} />;
+}
+
 function RenameInput({
   item,
   initialName,
@@ -352,7 +445,7 @@ function Tile({
         ) : item.thumb ? (
           <div className="tile-thumb" style={{ background: item.thumb }} />
         ) : shellThumbEligible(item) ? (
-          <ShellThumbImage item={item} className="tile-thumb tile-thumb-img shell-thumb-img" iconSize={56} />
+          <DocThumbImage item={item} className="tile-thumb tile-thumb-img shell-thumb-img" iconSize={56} />
         ) : eligibleShellIcon(item) ? (
           <ShellIcon item={item} size={56} className="shell-icon-img" />
         ) : (
@@ -1030,7 +1123,7 @@ function TilesList({
                   ) : isDrive ? (
                     <DriveIcon size={40} />
                   ) : shellThumbEligible(item) ? (
-                    <ShellThumbImage item={item} className="tile-row-thumb shell-thumb-img" iconSize={40} />
+                    <DocThumbImage item={item} className="tile-row-thumb shell-thumb-img" iconSize={40} />
                   ) : eligibleShellIcon(item) ? (
                     <ShellIcon item={item} size={40} className="shell-icon-img" />
                   ) : (

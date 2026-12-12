@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld("winApi", {
     getShellThumb: (p) => ipcRenderer.invoke("fs:get-shell-thumb", p),
     getDefaultApp: (ext) => ipcRenderer.invoke("fs:get-default-app", ext),
     openWithApps: (p) => ipcRenderer.invoke("fs:open-with-apps", p),
+    writeImageMetadata: (p, meta) => ipcRenderer.invoke("fs:write-image-metadata", p, meta),
     openTerminalIn: (dir) => ipcRenderer.invoke("fs:open-terminal", dir),
   },
   store: {

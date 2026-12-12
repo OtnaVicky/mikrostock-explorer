@@ -45,6 +45,7 @@ import {
   composeStockCsv,
   stockProfileById,
   keywordsFromName,
+  titleFromName,
   parseMetaText,
   friendlyLabel,
   isImageItem,
@@ -2258,6 +2259,49 @@ export default function App() {
     if (!ok) showToast("Tidak dapat membuka terminal.");
   };
 
+  const writeMetadataToFiles = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    const targets = targetsOf(item).filter(
+      (t) =>
+        t.absPath &&
+        !t.zipPath &&
+        ["JPG", "JPEG", "PNG"].includes((t.ext ?? "").toUpperCase()),
+    );
+    if (!api?.writeImageMetadata || !targets.length) return;
+    const confirmed = await askConfirm({
+      title: "Tulis Metadata ke File",
+      message: `Tag dan komentar akan ditulis sebagai IPTC (kata kunci & keterangan) langsung ke ${targets.length} file asli. Lanjutkan?`,
+      confirmLabel: "Tulis",
+    });
+    if (!confirmed) return;
+    let done = 0;
+    for (const t of targets) {
+      const m = getMetaFor(t);
+      const kws = [
+        ...new Set([
+          ...m.tags
+            .map((id) => store.tags.find((tt) => tt.id === id)?.name)
+            .filter((x): x is string => !!x)
+            .map((n) => n.toLowerCase()),
+          ...keywordsFromName(t.name),
+        ]),
+      ];
+      try {
+        await api.writeImageMetadata(t.absPath!, {
+          keywords: kws,
+          caption: m.comment,
+          title: titleFromName(t.name),
+        });
+        done++;
+      } catch {}
+    }
+    showToast(
+      done
+        ? `Metadata tertulis ke ${done} file.`
+        : "Tidak ada file yang dapat ditulis (hanya JPEG/PNG).",
+    );
+  };
+
   const tabPathOf = (loc: string): string => {
     const zp = zipLocParts(loc);
     if (zp) return zp.zipPath + (zp.inner ? `\\${zp.inner.replace(/\//g, "\\")}` : "");
@@ -2587,6 +2631,20 @@ export default function App() {
             ]
           : []),
         ...keywordEntries,
+        ...(targetsOf(item).some(
+          (t) =>
+            t.absPath &&
+            !t.zipPath &&
+            ["JPG", "JPEG", "PNG"].includes((t.ext ?? "").toUpperCase()),
+        )
+          ? [
+              {
+                type: "item" as const,
+                label: "Tulis metadata ke file (IPTC)…",
+                onClick: () => void writeMetadataToFiles(item),
+              },
+            ]
+          : []),
         { type: "item", label: "Potong", icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
         { type: "item", label: "Salin", icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
         {

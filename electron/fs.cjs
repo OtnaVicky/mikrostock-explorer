@@ -31,7 +31,7 @@ function isVideoPath(p) {
 }
 
 function isMediaPath(p) {
-  return isImagePath(p) || isVideoPath(p);
+  return isImagePath(p) || isVideoPath(p) || String(p).toLowerCase().endsWith(".pdf");
 }
 
 /** stat() that resolves to null instead of throwing (with optional hard timeout). */
@@ -1501,6 +1501,221 @@ async function openTerminalIn(dirPath) {
   }
 }
 
+/* ---------------- write IPTC metadata into JPEG/PNG ---------------- */
+
+function iptcDataset(record, dataset, data) {
+  const payload = Buffer.isBuffer(data) ? data : Buffer.from(String(data), "utf8");
+  const len = payload.length;
+  let header;
+  if (len < 32768) {
+    header = Buffer.from([0x1c, record, dataset, (len >> 8) & 0xff, len & 0xff]);
+  } else {
+    header = Buffer.from([0x1c, record, dataset, 0x80 | ((2 >> 8) & 0xff), 2 & 0xff, (len >> 24) & 0xff, (len >> 16) & 0xff, (len >> 8) & 0xff, len & 0xff]);
+  }
+  return Buffer.concat([header, payload]);
+}
+
+function buildIptcBlock(meta) {
+  const parts = [];
+  // Announce UTF-8 (ESC % G) so non-ASCII captions survive in strict readers.
+  parts.push(iptcDataset(1, 90, Buffer.from([0x1b, 0x25, 0x47])));
+  if (meta.title) parts.push(iptcDataset(2, 5, String(meta.title).slice(0, 64)));
+  if (meta.caption) parts.push(iptcDataset(2, 120, String(meta.caption).slice(0, 2000)));
+  for (const kw of meta.keywords ?? []) {
+    const k = String(kw).trim();
+    if (k) parts.push(iptcDataset(2, 25, k.slice(0, 64)));
+  }
+  return Buffer.concat(parts);
+}
+
+function photoshopIptcResource(iptc) {
+  const name = Buffer.from([0]);
+  const namePadded = name.length % 2 === 0 ? name : Buffer.concat([name, Buffer.from([0])]);
+  const sizeBuf = Buffer.alloc(4);
+  sizeBuf.writeUInt32BE(iptc.length, 0);
+  const dataPadded = iptc.length % 2 === 1 ? Buffer.concat([iptc, Buffer.from([0])]) : iptc;
+  return Buffer.concat([Buffer.from("8BIM", "ascii"), Buffer.from([0x04, 0x04]), namePadded, sizeBuf, dataPadded]);
+}
+
+function rebuildPhotoshopBlock(oldBlock, iptc) {
+  // oldBlock: bytes after "Photoshop 3.0\0" header (or null). Drop old IPTC (0x0404).
+  const kept = [];
+  if (oldBlock) {
+    let p = 0;
+    while (p + 11 <= oldBlock.length) {
+      if (oldBlock.toString("ascii", p, p + 4) !== "8BIM") break;
+      const resId = oldBlock.readUInt16BE(p + 4);
+      let q = p + 6;
+      const nameLen = oldBlock[q];
+      q += 1 + nameLen;
+      if ((1 + nameLen) % 2 !== 0) q += 1;
+      if (q + 4 > oldBlock.length) break;
+      const size = oldBlock.readUInt32BE(q);
+      q += 4;
+      const dataStart = q;
+      q += size + (size % 2);
+      if (resId !== 0x0404) kept.push(oldBlock.subarray(p, q));
+      p = dataStart + size + (size % 2);
+    }
+  }
+  return Buffer.concat([Buffer.from("Photoshop 3.0\0", "ascii"), ...kept, photoshopIptcResource(iptc)]);
+}
+
+async function writeJpegIptc(filePath, meta) {
+  const buf = await fsp.readFile(filePath);
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) {
+    const e = new Error("bukan file JPEG");
+    e.code = "EINVAL";
+    throw e;
+  }
+  const iptc = buildIptcBlock(meta);
+  const psBlock = rebuildPhotoshopBlock(null, iptc);
+  // Walk segments: remember insert position (after APP0 if present) and any
+  // existing APP13 Photoshop segment to replace.
+  let insertAt = 2;
+  let app13Range = null;
+  let p = 2;
+  while (p + 4 <= buf.length) {
+    if (buf[p] !== 0xff) break;
+    const marker = buf[p + 1];
+    if (marker === 0xda || marker === 0xd9) break; // SOS/EOI: scan data follows
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      p += 2;
+      continue;
+    }
+    const len = buf.readUInt16BE(p + 2);
+    if (len < 2 || p + 2 + len > buf.length) break;
+    if (marker === 0xe0 && insertAt === 2) insertAt = p + 2 + len;
+    if (marker === 0xed && buf.toString("ascii", p + 4, p + 4 + 14) === "Photoshop 3.0\0") {
+      app13Range = [p, p + 2 + len];
+    }
+    p += 2 + len;
+  }
+  const segLen = psBlock.length + 2;
+  if (segLen > 0xffff) {
+    const e = new Error("metadata terlalu besar untuk satu segmen JPEG");
+    e.code = "ETOOBIG";
+    throw e;
+  }
+  const segHeader = Buffer.from([0xff, 0xed, (segLen >> 8) & 0xff, segLen & 0xff]);
+  const segment = Buffer.concat([segHeader, psBlock]);
+  let out;
+  if (app13Range) {
+    out = Buffer.concat([buf.subarray(0, app13Range[0]), segment, buf.subarray(app13Range[1])]);
+  } else {
+    out = Buffer.concat([buf.subarray(0, insertAt), segment, buf.subarray(insertAt)]);
+  }
+  await fsp.writeFile(filePath, out);
+  return out.length;
+}
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngTextChunk(keyword, text) {
+  const data = Buffer.concat([Buffer.from(keyword, "latin1"), Buffer.from([0]), Buffer.from(String(text), "utf8")]);
+  const type = Buffer.from("tEXt", "ascii");
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([type, data])), 0);
+  return Buffer.concat([len, type, data, crc]);
+}
+
+async function writePngText(filePath, meta) {
+  const buf = await fsp.readFile(filePath);
+  const SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (buf.length < 8 || SIG.some((b, i) => buf[i] !== b)) {
+    const e = new Error("bukan file PNG");
+    e.code = "EINVAL";
+    throw e;
+  }
+  const dropKeys = new Set(["keywords", "description", "title", "caption", "comment"]);
+  const chunks = [];
+  let insertAt = -1;
+  let p = 8;
+  while (p + 12 <= buf.length) {
+    const len = buf.readUInt32BE(p);
+    const type = buf.toString("ascii", p + 4, p + 8);
+    const chunkEnd = p + 12 + len;
+    if (chunkEnd > buf.length) break;
+    if (type === "IHDR") insertAt = chunkEnd;
+    if (type === "IEND") break;
+    let keep = true;
+    if (type === "tEXt" || type === "iTXt" || type === "zTXt") {
+      const nul = buf.indexOf(0, p + 8);
+      if (nul > 0 && nul < p + 8 + len) {
+        const key = buf.toString("latin1", p + 8, nul).toLowerCase();
+        if (dropKeys.has(key)) keep = false;
+      }
+    }
+    if (keep) chunks.push(buf.subarray(p, chunkEnd));
+    p = chunkEnd;
+  }
+  if (insertAt < 0) {
+    const e = new Error("chunk IHDR tidak ditemukan");
+    e.code = "EINVAL";
+    throw e;
+  }
+  const fresh = [];
+  if (meta.title) fresh.push(pngTextChunk("Title", String(meta.title).slice(0, 200)));
+  if (meta.caption) fresh.push(pngTextChunk("Description", String(meta.caption).slice(0, 2000)));
+  const kws = (meta.keywords ?? []).map((k) => String(k).trim()).filter(Boolean);
+  if (kws.length) fresh.push(pngTextChunk("Keywords", kws.join(", ")));
+  // Reassemble: walk original again, inserting fresh chunks right after IHDR.
+  const outParts = [buf.subarray(0, 8)];
+  p = 8;
+  let inserted = false;
+  while (p + 12 <= buf.length) {
+    const len = buf.readUInt32BE(p);
+    const type = buf.toString("ascii", p + 4, p + 8);
+    const chunkEnd = p + 12 + len;
+    if (chunkEnd > buf.length) break;
+    let keep = true;
+    if (type === "tEXt" || type === "iTXt" || type === "zTXt") {
+      const nul = buf.indexOf(0, p + 8);
+      if (nul > 0 && nul < p + 8 + len) {
+        const key = buf.toString("latin1", p + 8, nul).toLowerCase();
+        if (dropKeys.has(key)) keep = false;
+      }
+    }
+    if (keep) outParts.push(buf.subarray(p, chunkEnd));
+    if (type === "IHDR") {
+      outParts.push(...fresh);
+      inserted = true;
+    }
+    p = chunkEnd;
+    if (type === "IEND") break;
+  }
+  if (!inserted) outParts.push(...fresh);
+  const out = Buffer.concat(outParts);
+  await fsp.writeFile(filePath, out);
+  return out.length;
+}
+
+async function writeImageMetadata(filePath, meta) {
+  const p = String(filePath);
+  const lower = p.toLowerCase();
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return writeJpegIptc(p, meta ?? {});
+  if (lower.endsWith(".png")) return writePngText(p, meta ?? {});
+  const e = new Error("penulisan metadata hanya mendukung JPEG dan PNG");
+  e.code = "EUNSUPPORTED";
+  throw e;
+}
+
 module.exports = {
   listDir,
   statItem,
@@ -1538,6 +1753,7 @@ module.exports = {
   extractShellThumb,
   getDefaultApp,
   openWithApps,
+  writeImageMetadata,
   terminalLaunchFor,
   openTerminalIn,
   readJsonFile,
