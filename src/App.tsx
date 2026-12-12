@@ -43,6 +43,7 @@ import {
   composeMetaCsv,
   composeMetaJson,
   composeStockCsv,
+  stockProfileById,
   keywordsFromName,
   parseMetaText,
   friendlyLabel,
@@ -1353,13 +1354,18 @@ export default function App() {
       return;
     }
     try {
-      const rows = await buildExportRows(opts.scope, opts.includeFolders);
+      const allRows = await buildExportRows(opts.scope, opts.includeFolders);
+      const profile = stockProfileById(opts.profile);
+      const rows =
+        opts.format === "stock" && profile.labelName
+          ? allRows.filter((r) => r.labels.includes(profile.labelName!))
+          : allRows;
       let filename = opts.filename.trim() || `metadata-stok.${opts.format === "json" ? "json" : "csv"}`;
       const ext = opts.format === "json" ? ".json" : ".csv";
       if (!filename.toLowerCase().endsWith(ext)) filename += ext;
       const content =
         opts.format === "stock"
-          ? composeStockCsv(rows)
+          ? composeStockCsv(rows, opts.profile)
           : opts.format === "csv"
             ? composeMetaCsv(rows)
             : composeMetaJson(rows);

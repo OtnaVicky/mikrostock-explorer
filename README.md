@@ -127,6 +127,10 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   tab tersebut beserta jumlah itemnya.
 - **Buka di Terminal**: entri menu konteks folder dan latar folder membuka Windows Terminal
   (atau PowerShell) tepat di folder itu.
+- **Ekspor per marketplace**: format **Siap unggah** kini punya profil per situs (Adobe Stock, Shutterstock,
+  Getty/iStock, Vecteezy, Alamy, Depositphotos, 123RF, Pond5, PIXTA, Magnific) — masing-masing dengan set
+  kolom dan batas kata kunci sendiri, dan hanya item yang berlabel situs tersebut yang disertakan.
+  Nama berkas default mengikuti profil (mis. `adobe-stock.csv`).
 - **Jaringan (SMB) sungguhan**: folder **Jaringan** mendaftar komputer di jaringan lokal via `net view`;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (`\\HOST\share\…`) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada

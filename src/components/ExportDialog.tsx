@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { STOCK_PROFILES } from "../fs";
 import { G, Icon, MSym } from "../icons";
 
 export interface ExportOptions {
   format: "csv" | "json" | "stock";
+  profile: string;
   scope: "folder" | "selected";
   includeFolders: boolean;
   filename: string;
@@ -17,14 +19,21 @@ interface Props {
 
 export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Props) {
   const [format, setFormat] = useState<"csv" | "json" | "stock">("csv");
+  const [profileId, setProfileId] = useState("generic");
   const [scope, setScope] = useState<"folder" | "selected">("folder");
   const [includeFolders, setIncludeFolders] = useState(false);
   const [filename, setFilename] = useState("metadata-stok.csv");
   const [nameTouched, setNameTouched] = useState(false);
 
   useEffect(() => {
-    if (!nameTouched) setFilename(format === "json" ? "metadata-stok.json" : "metadata-stok.csv");
-  }, [format, nameTouched]);
+    if (!nameTouched) {
+      if (format === "json") setFilename("metadata-stok.json");
+      else if (format === "stock" && profileId !== "generic") setFilename(`${profileId}.csv`);
+      else setFilename("metadata-stok.csv");
+    }
+  }, [format, profileId, nameTouched]);
+
+  const activeProfile = STOCK_PROFILES.find((p) => p.id === profileId) ?? STOCK_PROFILES[0];
 
   return (
     <div
@@ -83,6 +92,29 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
           </div>
         </div>
 
+        {format === "stock" && (
+          <div className="dialog-field">
+            <span>Marketplace</span>
+            <select
+              className="fopt-select"
+              value={profileId}
+              onChange={(e) => setProfileId(e.target.value)}
+              aria-label="Marketplace tujuan"
+            >
+              {STOCK_PROFILES.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <p className="fopt-note" style={{ marginLeft: 0 }}>
+              {activeProfile.labelName
+                ? `Hanya item berlabel ${activeProfile.labelName} yang disertakan (maks. ${activeProfile.keywordLimit} kata kunci).`
+                : "Semua item dalam cakupan disertakan."}
+            </p>
+          </div>
+        )}
+
         <div className="dialog-field">
           <span>Cakupan</span>
           <div className="fopt-group">
@@ -140,7 +172,7 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
           <button
             type="button"
             className="dialog-btn primary"
-            onClick={() => onExport({ format, scope, includeFolders, filename: filename.trim() || `metadata-stok.${format}` })}
+            onClick={() => onExport({ format, profile: profileId, scope, includeFolders, filename: filename.trim() || `metadata-stok.${format === "json" ? "json" : "csv"}` })}
           >
             Ekspor
           </button>

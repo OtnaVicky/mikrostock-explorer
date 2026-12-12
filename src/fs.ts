@@ -746,22 +746,131 @@ export function titleFromName(name: string): string {
     .trim();
 }
 
-/** Marketplace-ready upload CSV: filename;title;description;keywords;category;internal_tags. */
-export function composeStockCsv(rows: ExportRow[]): string {
+export interface StockProfile {
+  id: string;
+  label: string;
+  /** Marketplace label name; rows are filtered to items carrying it (when set). */
+  labelName?: string;
+  keywordLimit: number;
+  columns: string[];
+  row: (r: ExportRow, keywords: string[], title: string) => string[];
+}
+
+function stockKeywordsFor(r: ExportRow, limit: number): string[] {
+  const set = new Set<string>(keywordsFromName(r.name));
+  for (const t of r.tags) set.add(t.toLowerCase());
+  for (const w of r.comment.split(/[^A-Za-z0-9]+/)) {
+    if (w.length >= 3) set.add(w.toLowerCase());
+  }
+  return [...set].slice(0, limit);
+}
+
+const otherLabels = (r: ExportRow, own: string, max: number): string =>
+  r.labels.filter((l) => l !== own).slice(0, max).join("|");
+
+export const STOCK_PROFILES: StockProfile[] = [
+  {
+    id: "generic",
+    label: "Generik (semua marketplace)",
+    keywordLimit: 49,
+    columns: ["filename", "title", "description", "keywords", "category", "internal_tags"],
+    row: (r, kw, title) => [r.name, title, r.comment, kw.join(", "), r.labels[0] ?? "", r.tags.join("|")],
+  },
+  {
+    id: "adobe-stock",
+    label: "Adobe Stock",
+    labelName: "Adobe Stock",
+    keywordLimit: 49,
+    columns: ["filename", "title", "keywords", "category"],
+    row: (r, kw, title) => [r.name, title, kw.join(", "), otherLabels(r, "Adobe Stock", 1)],
+  },
+  {
+    id: "shutterstock",
+    label: "Shutterstock",
+    labelName: "Shutterstock",
+    keywordLimit: 50,
+    columns: ["filename", "description", "keywords", "categories"],
+    row: (r, kw, title) => [r.name, r.comment || title, kw.join(", "), otherLabels(r, "Shutterstock", 2)],
+  },
+  {
+    id: "getty",
+    label: "Getty Images / iStock",
+    labelName: "Getty Images / iStock",
+    keywordLimit: 50,
+    columns: ["filename", "title", "description", "keywords"],
+    row: (r, kw, title) => [r.name, title, r.comment, kw.join(", ")],
+  },
+  {
+    id: "vecteezy",
+    label: "Vecteezy",
+    labelName: "Vecteezy",
+    keywordLimit: 49,
+    columns: ["filename", "title", "keywords"],
+    row: (r, kw, title) => [r.name, title, kw.join(", ")],
+  },
+  {
+    id: "alamy",
+    label: "Alamy",
+    labelName: "Alamy",
+    keywordLimit: 50,
+    columns: ["filename", "title", "keywords"],
+    row: (r, kw, title) => [r.name, title, kw.join(", ")],
+  },
+  {
+    id: "depositphotos",
+    label: "Depositphotos",
+    labelName: "Depositphotos",
+    keywordLimit: 50,
+    columns: ["filename", "title", "description", "keywords"],
+    row: (r, kw, title) => [r.name, title, r.comment, kw.join(", ")],
+  },
+  {
+    id: "123rf",
+    label: "123RF",
+    labelName: "123RF",
+    keywordLimit: 50,
+    columns: ["filename", "title", "description", "keywords"],
+    row: (r, kw, title) => [r.name, title, r.comment, kw.join(", ")],
+  },
+  {
+    id: "pond5",
+    label: "Pond5",
+    labelName: "Pond5",
+    keywordLimit: 50,
+    columns: ["filename", "title", "description", "keywords"],
+    row: (r, kw, title) => [r.name, title, r.comment, kw.join(", ")],
+  },
+  {
+    id: "pixtastock",
+    label: "PIXTA",
+    labelName: "PIXTA",
+    keywordLimit: 49,
+    columns: ["filename", "title", "keywords"],
+    row: (r, kw, title) => [r.name, title, kw.join(", ")],
+  },
+  {
+    id: "magnific",
+    label: "Magnific",
+    labelName: "Magnific",
+    keywordLimit: 49,
+    columns: ["filename", "title", "description", "keywords"],
+    row: (r, kw, title) => [r.name, title, r.comment, kw.join(", ")],
+  },
+];
+
+export function stockProfileById(id: string): StockProfile {
+  return STOCK_PROFILES.find((p) => p.id === id) ?? STOCK_PROFILES[0];
+}
+
+/** Marketplace-ready upload CSV for the given profile (see STOCK_PROFILES). */
+export function composeStockCsv(rows: ExportRow[], profileId = "generic"): string {
+  const profile = stockProfileById(profileId);
   const esc = (v: string) => (/[";,\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const header = "filename;title;description;keywords;category;internal_tags";
   const lines = rows.map((r) => {
-    const kwSet = new Set<string>(keywordsFromName(r.name));
-    for (const t of r.tags) kwSet.add(t.toLowerCase());
-    for (const w of r.comment.split(/[^A-Za-z0-9]+/)) {
-      if (w.length >= 3) kwSet.add(w.toLowerCase());
-    }
-    const keywords = [...kwSet].slice(0, 49).join(", ");
-    return [r.name, titleFromName(r.name), r.comment, keywords, r.labels[0] ?? "", r.tags.join("|")]
-      .map((c) => esc(String(c)))
-      .join(";");
+    const kw = stockKeywordsFor(r, profile.keywordLimit);
+    return profile.row(r, kw, titleFromName(r.name)).map((c) => esc(String(c))).join(";");
   });
-  return "﻿" + [header, ...lines].join("\r\n") + "\r\n";
+  return "﻿" + [profile.columns.join(";"), ...lines].join("\r\n") + "\r\n";
 }
 
 const EXTRA_KNOWN_EXTS = new Set([
