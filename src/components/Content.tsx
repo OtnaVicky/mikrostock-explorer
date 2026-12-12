@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent, type UIEvent } from "react";
 import type { FsItem, FolderView } from "../data";
 import { fmtCapacity, fmtDate, fmtSize } from "../format";
-import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor, mediaUrlForPath } from "../fs";
+import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor, mediaUrlForPath, shellThumbEligible } from "../fs";
 import { groupOf } from "../grouping";
 import { DriveIcon, FileIcon, G, Icon } from "../icons";
 import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
@@ -169,6 +169,64 @@ function ShellIcon({
   return <FileIcon item={item} size={size} />;
 }
 
+const shellThumbCache = new Map<string, string | null>();
+
+export function ShellThumbImage({
+  item,
+  className,
+  width,
+  height,
+  iconSize,
+}: {
+  item: FsItem;
+  className?: string;
+  width?: number;
+  height?: number;
+  iconSize: number;
+}) {
+  const [src, setSrc] = useState<string | null>(() =>
+    item.absPath ? shellThumbCache.get(item.absPath) ?? null : null,
+  );
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const api = window.winApi?.fs;
+    if (!api?.getShellThumb || !item.absPath) return;
+    if (shellThumbCache.has(item.absPath)) {
+      setSrc(shellThumbCache.get(item.absPath)!);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getShellThumb(item.absPath)
+      .then((p) => {
+        const url = p ? mediaUrlForPath(p) : null;
+        shellThumbCache.set(item.absPath!, url);
+        if (!cancelled) setSrc(url);
+      })
+      .catch(() => {
+        shellThumbCache.set(item.absPath!, null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item.absPath]);
+  if (src && !failed) {
+    return (
+      <img
+        className={className}
+        src={src}
+        alt=""
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+        style={width && height ? { width, height } : undefined}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return <FileIcon item={item} size={iconSize} />;
+}
+
 function RenameInput({
   item,
   initialName,
@@ -293,6 +351,8 @@ function Tile({
           <VideoPoster item={item} className="tile-thumb tile-thumb-img" iconSize={56} />
         ) : item.thumb ? (
           <div className="tile-thumb" style={{ background: item.thumb }} />
+        ) : shellThumbEligible(item) ? (
+          <ShellThumbImage item={item} className="tile-thumb tile-thumb-img shell-thumb-img" iconSize={56} />
         ) : eligibleShellIcon(item) ? (
           <ShellIcon item={item} size={56} className="shell-icon-img" />
         ) : (
@@ -969,6 +1029,8 @@ function TilesList({
                     <VideoPoster item={item} className="tile-row-thumb" iconSize={40} />
                   ) : isDrive ? (
                     <DriveIcon size={40} />
+                  ) : shellThumbEligible(item) ? (
+                    <ShellThumbImage item={item} className="tile-row-thumb shell-thumb-img" iconSize={40} />
                   ) : eligibleShellIcon(item) ? (
                     <ShellIcon item={item} size={40} className="shell-icon-img" />
                   ) : (

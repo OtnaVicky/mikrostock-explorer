@@ -93,6 +93,7 @@ declare global {
     listNetworkComputers: () => Promise<string[]>;
     listNetworkShares: (host: string) => Promise<NetShare[]>;
     getFileIcon: (p: string) => Promise<string | null>;
+    getShellThumb: (p: string) => Promise<string | null>;
     getDefaultApp: (ext: string) => Promise<{ progId: string; name: string } | null>;
     openWithApps: (p: string) => Promise<{ label: string; exe: string }[]>;
   }

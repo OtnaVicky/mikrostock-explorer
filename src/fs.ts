@@ -451,6 +451,20 @@ export function mediaUrlForPath(p: string): string {
   return `media://view?path=${encodeURIComponent(p)}`;
 }
 
+const SHELL_THUMB_EXTS = new Set([
+  "PDF", "DOC", "DOCX", "XLS", "XLSX", "PPT", "PPTX", "RTF", "ODT", "ODS", "ODP", "EPUB",
+]);
+
+/** Files Windows can render a real thumbnail/preview for (PDF, Office, ...). */
+export function shellThumbEligible(item: FsItem): boolean {
+  return (
+    !!item.absPath &&
+    item.kind === "file" &&
+    !!item.ext &&
+    SHELL_THUMB_EXTS.has(item.ext.toUpperCase())
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /*  IPC wrappers                                                       */
 /* ------------------------------------------------------------------ */

@@ -112,6 +112,12 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
 - **Filter pencarian lanjutan**: selain chip jenis, saring hasil pencarian berdasarkan tanggal diubah
   (Hari ini / 7 / 30 hari terakhir / Tahun ini) dan ukuran file (Kosong s.d. Besar) dari dropdown di
   baris filter; filter bertahan selama kueri diedit dan diatur ulang saat berpindah folder.
+- **Thumbnail shell untuk PDF/dokumen**: tile dan panel Detail menampilkan gambar dari handler thumbnail
+  Windows untuk PDF & dokumen Office (diekstrak dan di-cache di `userData/shell-thumbs`).
+- **Pratinjau jendela saat tear-off**: saat tab diseret keluar strip tab, kerangka jendela baru
+  ditampilkan pada posisi targetnya.
+- **Memori jendela per monitor**: posisi dan ukuran jendela disimpan beserta identitas monitornya dan
+  dipulihkan pada monitor yang sama saat aplikasi dibuka lagi.
 - **Jaringan (SMB) sungguhan**: folder **Jaringan** mendaftar komputer di jaringan lokal via `net view`;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (`\\HOST\share\…`) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada

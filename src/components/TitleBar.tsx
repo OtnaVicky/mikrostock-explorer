@@ -45,6 +45,7 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
     const startY = e.clientY;
     let dragging = false;
     let ghost: HTMLDivElement | null = null;
+    let tearPreview: HTMLDivElement | null = null;
     const prevUserSelect = document.body.style.userSelect;
     const onMove = (ev: PointerEvent) => {
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 7) {
@@ -58,6 +59,26 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
       if (ghost) {
         ghost.style.left = `${ev.clientX + 10}px`;
         ghost.style.top = `${ev.clientY + 12}px`;
+      }
+      // Window preview outline while hovering in the tear-off zone.
+      const stripRect = tabsRef.current?.getBoundingClientRect();
+      const inTearZone =
+        !stripRect || ev.clientY > stripRect.bottom + 6 || ev.clientY < stripRect.top - 6;
+      if (inTearZone) {
+        if (!tearPreview) {
+          tearPreview = document.createElement("div");
+          tearPreview.className = "tear-preview";
+          document.body.appendChild(tearPreview);
+        }
+        const w = Math.min(840, window.innerWidth - 16);
+        const h = Math.min(560, window.innerHeight - 64);
+        tearPreview.style.width = `${w}px`;
+        tearPreview.style.height = `${h}px`;
+        tearPreview.style.left = `${Math.max(8, Math.min(ev.clientX - w / 2, window.innerWidth - w - 8))}px`;
+        tearPreview.style.top = `${Math.max(44, Math.min(ev.clientY + 18, window.innerHeight - h - 8))}px`;
+      } else if (tearPreview) {
+        tearPreview.remove();
+        tearPreview = null;
       }
       // Live-reorder while the pointer stays over the strip.
       const container = tabsRef.current;
@@ -85,6 +106,10 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
       if (ghost) {
         ghost.remove();
         ghost = null;
+      }
+      if (tearPreview) {
+        tearPreview.remove();
+        tearPreview = null;
       }
       if (!dragging) return;
       const rect = tabsRef.current?.getBoundingClientRect();

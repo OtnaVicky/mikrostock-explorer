@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld("winApi", {
     listNetworkComputers: () => ipcRenderer.invoke("fs:list-network-computers"),
     listNetworkShares: (host) => ipcRenderer.invoke("fs:list-network-shares", host),
     getFileIcon: (p) => ipcRenderer.invoke("fs:get-file-icon", p),
+    getShellThumb: (p) => ipcRenderer.invoke("fs:get-shell-thumb", p),
     getDefaultApp: (ext) => ipcRenderer.invoke("fs:get-default-app", ext),
     openWithApps: (p) => ipcRenderer.invoke("fs:open-with-apps", p),
   },

@@ -9,10 +9,12 @@ import {
   isVideoItem,
   mediaSrcFor,
   parentDir,
+  shellThumbEligible,
 } from "../fs";
 import { FileIcon, G, Icon, MSym } from "../icons";
 import { LABELS, type ItemMeta, type TagDef } from "../meta";
 import { LabelBadge, TagChip } from "./Chip";
+import { ShellThumbImage } from "./Content";
 import { MenuButton, MenuItem, MenuSeparator } from "./Menu";
 import { VideoPoster } from "./VideoPoster";
 
@@ -154,6 +156,14 @@ export function DetailsPane({
                     onClick={() => onPreview?.(single)}
                   >
                     <VideoPoster item={single} className="pane-thumb-img" iconSize={60} />
+                  </div>
+                ) : shellThumbEligible(single) ? (
+                  <div
+                    className="pane-thumb clickable"
+                    title="Buka dengan aplikasi bawaan Windows"
+                    onClick={() => onPreview?.(single)}
+                  >
+                    <ShellThumbImage item={single} className="pane-thumb-img shell-thumb-img" iconSize={60} />
                   </div>
                 ) : single.thumb ? (
                   <div className="pane-thumb" style={{ background: single.thumb }} />

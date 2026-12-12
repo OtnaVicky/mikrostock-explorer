@@ -62,6 +62,7 @@ function loadWindowState() {
       width: Math.max(760, raw.width),
       height: Math.max(500, raw.height),
       maximized: !!raw.maximized,
+      displayId: typeof raw.displayId === "number" ? raw.displayId : null,
     };
   } catch {
     return null;
@@ -142,7 +143,22 @@ function createWindow(opts = {}) {
     initBounds = opts.bounds;
   } else if (isPrimary) {
     const savedState = loadWindowState();
-    initBounds = savedState && rectOnScreen(savedState) ? savedState : null;
+    if (savedState) {
+      const disp =
+        savedState.displayId != null
+          ? screen.getAllDisplays().find((d) => d.id === savedState.displayId)
+          : null;
+      if (disp) {
+        const w = disp.workArea;
+        const onDisp =
+          savedState.x < w.x + w.width &&
+          savedState.x + savedState.width > w.x &&
+          savedState.y < w.y + w.height &&
+          savedState.y + savedState.height > w.y;
+        if (onDisp) initBounds = savedState;
+      }
+      if (!initBounds && rectOnScreen(savedState)) initBounds = savedState;
+    }
   }
   if (!initBounds && opts.cascadeFrom) {
     const from = opts.cascadeFrom;
@@ -221,7 +237,14 @@ function createWindow(opts = {}) {
       fs.mkdirSync(path.dirname(windowStatePath()), { recursive: true });
       fs.writeFileSync(
         windowStatePath(),
-        JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, maximized }),
+        JSON.stringify({
+          x: b.x,
+          y: b.y,
+          width: b.width,
+          height: b.height,
+          maximized,
+          displayId: screen.getDisplayMatching(b).id,
+        }),
       );
     } catch {}
   };
@@ -434,6 +457,35 @@ async function shellIconFor(filePath) {
   return iconInFlight.get(hash);
 }
 ipcMain.handle("fs:get-file-icon", (_e, p) => shellIconFor(String(p)));
+
+/* Shell thumbnail cache (PDF/Office first-page previews via Windows handlers). */
+const shellThumbInFlight = new Map();
+async function shellThumbFor(filePath) {
+  const st = await fsApi.statItem(filePath).catch(() => null);
+  if (!st) return null;
+  const hash = crypto
+    .createHash("sha1")
+    .update(`${filePath}|${st.size}|${st.mtime}`)
+    .digest("hex");
+  const out = path.join(app.getPath("userData"), "shell-thumbs", `${hash}.png`);
+  if (fs.existsSync(out)) return out;
+  if (!shellThumbInFlight.has(hash)) {
+    const p = (async () => {
+      try {
+        await fsp.mkdir(path.dirname(out), { recursive: true });
+        await fsApi.extractShellThumb(filePath, out);
+        return fs.existsSync(out) ? out : null;
+      } catch {
+        return null;
+      } finally {
+        shellThumbInFlight.delete(hash);
+      }
+    })();
+    shellThumbInFlight.set(hash, p);
+  }
+  return shellThumbInFlight.get(hash);
+}
+ipcMain.handle("fs:get-shell-thumb", (_e, p) => shellThumbFor(String(p)));
 ipcMain.handle("fs:get-default-app", (_e, ext) => fsApi.getDefaultApp(String(ext)));
 ipcMain.handle("fs:open-with-apps", (_e, p) => fsApi.openWithApps(String(p)));
 ipcMain.handle("update:check", async () => {

@@ -1420,6 +1420,16 @@ async function extractShellIcon(filePath, outPng) {
   return outPng;
 }
 
+async function extractShellThumb(filePath, outPng) {
+  const script = path.join(__dirname, "extract-thumb.ps1");
+  await execFileP(
+    "powershell.exe",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", String(filePath), "-Size", "256", "-Out", String(outPng)],
+    { timeout: 20000 },
+  );
+  return outPng;
+}
+
 /* ---------------- "Open with" (default app + candidates) ---------------- */
 
 const TEXT_EXTS_SET = new Set([
@@ -1505,6 +1515,7 @@ module.exports = {
   listNetworkComputers,
   listNetworkShares,
   extractShellIcon,
+  extractShellThumb,
   getDefaultApp,
   openWithApps,
   readJsonFile,
