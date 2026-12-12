@@ -272,3 +272,5 @@ Ide yang masih terbuka, diurutkan kira-kira dari dampaknya:
 1. **Code signing** (aktif self-signed): semua installer CI kini ditandatangani dengan sertifikat
    self-signed CN=OtnaVicky (tersimpan sebagai Repository Secrets `CSC_LINK`/`CSC_KEY_PASSWORD`;
    berkasnya di folder `signing/` yang diabaikan git, kata sandi di `signing/cert-password.txt`).
+   Ganti kedua secret itu dengan sertifikat OV/EV atau Azure Trusted Signing kapan pun untuk
+   menghilangkan peringatan SmartScreen — tidak perlu perubahan kode.
