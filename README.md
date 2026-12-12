@@ -103,6 +103,15 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   zip-temp lalu dibuka dengan aplikasi bawaan). Menu konteks entri punya **Ekstrak ke…**, dan menu latar
   arsip punya **Ekstrak Semua…**; ekstraksi diimplementasikan murni di proses main (parser central
   directory + inflate zlib, mendukung ZIP64).
+- **Buka dengan**: klik kanan berkas kini punya grup **Buka dengan …** berisi aplikasi bawaan menurut
+  registry Windows (mis. WPS PIC untuk gambar, Chrome untuk PDF), kandidat aplikasi klasik yang terpasang
+  (Paint, Notepad, Media Player, Edge, File Explorer untuk ZIP), dan **Pilih aplikasi lain…**. Mengklik
+  pratinjau di panel Detail juga membuka aplikasi bawaan Windows.
+- **Susun ulang tab dengan seret**: seret tab secara horizontal di dalam strip tab untuk mengubah
+  urutannya (tab terpin selalu tetap di kiri).
+- **Filter pencarian lanjutan**: selain chip jenis, saring hasil pencarian berdasarkan tanggal diubah
+  (Hari ini / 7 / 30 hari terakhir / Tahun ini) dan ukuran file (Kosong s.d. Besar) dari dropdown di
+  baris filter; filter bertahan selama kueri diedit dan diatur ulang saat berpindah folder.
 - **Jaringan (SMB) sungguhan**: folder **Jaringan** mendaftar komputer di jaringan lokal via `net view`;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (`\\HOST\share\…`) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada
