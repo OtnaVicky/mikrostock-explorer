@@ -2,6 +2,8 @@ export type ViewMode = "small" | "medium" | "large" | "xlarge" | "list" | "tiles
 export type SortKey = "name" | "date" | "type" | "size";
 export type GroupBy = "none" | SortKey;
 export type SearchKind = "all" | "folder" | "document" | "image" | "video" | "music" | "other";
+export type SearchDate = "all" | "today" | "week" | "month" | "year";
+export type SearchSize = "all" | "empty" | "tiny" | "small" | "medium" | "large";
 
 export interface FolderOpts {
   /** Sembunyikan ekstensi file yang dikenal (default Explorer). */

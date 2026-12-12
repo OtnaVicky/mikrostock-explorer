@@ -5,8 +5,9 @@ import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor, mediaUrlForPath } from ".
 import { groupOf } from "../grouping";
 import { DriveIcon, FileIcon, G, Icon } from "../icons";
 import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
-import type { GroupBy, SearchKind, SortKey, ViewMode } from "../types";
+import type { GroupBy, SearchDate, SearchKind, SearchSize, SortKey, ViewMode } from "../types";
 import { LabelBadge, TagChip, TagDot } from "./Chip";
+import { MenuButton, MenuItem } from "./Menu";
 import { VideoPoster } from "./VideoPoster";
 
 interface ContentProps {
@@ -40,6 +41,10 @@ interface ContentProps {
   hideExtensions?: boolean;
   searchKind?: SearchKind;
   onSearchKind?: (kind: SearchKind) => void;
+  searchDate?: SearchDate;
+  onSearchDate?: (d: SearchDate) => void;
+  searchSize?: SearchSize;
+  onSearchSize?: (s: SearchSize) => void;
   onRestoreSelected?: () => void;
   onDeleteForeverSelected?: () => void;
   onEmptyRecycle?: () => void;
@@ -1269,7 +1274,21 @@ function GalleryGrid({
 
 /* ------------------------------------------------------------------ */
 
-function SearchChips({ kind, onKind }: { kind: SearchKind; onKind?: (k: SearchKind) => void }) {
+function SearchChips({
+  kind,
+  onKind,
+  date,
+  onDate,
+  size,
+  onSize,
+}: {
+  kind: SearchKind;
+  onKind?: (k: SearchKind) => void;
+  date?: SearchDate;
+  onDate?: (d: SearchDate) => void;
+  size?: SearchSize;
+  onSize?: (s: SearchSize) => void;
+}) {
   const defs: { key: SearchKind; label: string }[] = [
     { key: "all", label: "Semua" },
     { key: "folder", label: "Folder" },
@@ -1279,8 +1298,25 @@ function SearchChips({ kind, onKind }: { kind: SearchKind; onKind?: (k: SearchKi
     { key: "music", label: "Musik" },
     { key: "other", label: "Lainnya" },
   ];
+  const dateDefs: { key: SearchDate; label: string }[] = [
+    { key: "all", label: "Semua waktu" },
+    { key: "today", label: "Hari ini" },
+    { key: "week", label: "7 hari terakhir" },
+    { key: "month", label: "30 hari terakhir" },
+    { key: "year", label: "Tahun ini" },
+  ];
+  const sizeDefs: { key: SearchSize; label: string }[] = [
+    { key: "all", label: "Semua ukuran" },
+    { key: "empty", label: "Kosong (0 B)" },
+    { key: "tiny", label: "Sangat kecil (≤16 KB)" },
+    { key: "small", label: "Kecil (16 KB–1 MB)" },
+    { key: "medium", label: "Sedang (1–128 MB)" },
+    { key: "large", label: "Besar (>128 MB)" },
+  ];
+  const curDate = date ?? "all";
+  const curSize = size ?? "all";
   return (
-    <div className="search-chips" role="group" aria-label="Filter jenis pencarian">
+    <div className="search-chips" role="group" aria-label="Filter pencarian">
       {defs.map((d) => (
         <button
           key={d.key}
@@ -1291,6 +1327,50 @@ function SearchChips({ kind, onKind }: { kind: SearchKind; onKind?: (k: SearchKi
           {d.label}
         </button>
       ))}
+      <MenuButton
+        className="cmd-label search-filter-btn"
+        title="Filter tanggal diubah"
+        menu={(close) => (
+          <>
+            {dateDefs.map((d) => (
+              <MenuItem
+                key={d.key}
+                label={d.label}
+                checked={curDate === d.key}
+                onClick={() => {
+                  onDate?.(d.key);
+                  close();
+                }}
+              />
+            ))}
+          </>
+        )}
+      >
+        <span>Tanggal: {dateDefs.find((d) => d.key === curDate)?.label}</span>
+        <Icon g={G.chevronDown} size={9} />
+      </MenuButton>
+      <MenuButton
+        className="cmd-label search-filter-btn"
+        title="Filter ukuran file"
+        menu={(close) => (
+          <>
+            {sizeDefs.map((d) => (
+              <MenuItem
+                key={d.key}
+                label={d.label}
+                checked={curSize === d.key}
+                onClick={() => {
+                  onSize?.(d.key);
+                  close();
+                }}
+              />
+            ))}
+          </>
+        )}
+      >
+        <span>Ukuran: {sizeDefs.find((d) => d.key === curSize)?.label}</span>
+        <Icon g={G.chevronDown} size={9} />
+      </MenuButton>
     </div>
   );
 }
@@ -1326,6 +1406,10 @@ export function Content({
   hideExtensions = false,
   searchKind = "all",
   onSearchKind,
+  searchDate,
+  onSearchDate,
+  searchSize,
+  onSearchSize,
   onRestoreSelected,
   onDeleteForeverSelected,
   onEmptyRecycle,
@@ -1451,7 +1535,16 @@ export function Content({
     return (
       <div className="content-scroll" onContextMenu={(e) => onContext(e)} onScroll={onGalleryScroll}>
         {marqueeOverlay}
-        {query && <SearchChips kind={searchKind} onKind={onSearchKind} />}
+        {query && (
+        <SearchChips
+          kind={searchKind}
+          onKind={onSearchKind}
+          date={searchDate}
+          onDate={onSearchDate}
+          size={searchSize}
+          onSize={onSearchSize}
+        />
+      )}
         <div className="gallery">
           <h1 className="page-title">Galeri</h1>
           <GalleryGrid
@@ -1478,7 +1571,16 @@ export function Content({
   return (
     <div className="content">
       {marqueeOverlay}
-      {query && <SearchChips kind={searchKind} onKind={onSearchKind} />}
+      {query && (
+        <SearchChips
+          kind={searchKind}
+          onKind={onSearchKind}
+          date={searchDate}
+          onDate={onSearchDate}
+          size={searchSize}
+          onSize={onSearchSize}
+        />
+      )}
       {view.kind === "recycle" && (
         <div className="recycle-bar">
           <span className="recycle-bar-title">Recycle Bin</span>

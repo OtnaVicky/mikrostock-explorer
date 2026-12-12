@@ -1,5 +1,5 @@
 import { getView, typeOf, type Crumb, type FolderView, type FsItem } from "./data";
-import type { SearchKind } from "./types";
+import type { SearchDate, SearchKind, SearchSize } from "./types";
 
 /** True when running inside Electron with the fs bridge exposed (preload.cjs). */
 export const HAS_FS = typeof window !== "undefined" && !!window.winApi?.fs;
@@ -493,6 +493,40 @@ export function kindMatches(item: FsItem, kind: SearchKind): boolean {
 }
 
 /** Root folder a recursive search scans for the given location (null = no deep search). */
+export function matchesSearchDate(item: FsItem, key: SearchDate): boolean {
+  if (key === "all") return true;
+  if (!item.ts) return false;
+  const now = Date.now();
+  switch (key) {
+    case "today":
+      return new Date(item.ts).toDateString() === new Date(now).toDateString();
+    case "week":
+      return now - item.ts <= 7 * 864e5;
+    case "month":
+      return now - item.ts <= 30 * 864e5;
+    case "year":
+      return new Date(item.ts).getFullYear() === new Date(now).getFullYear();
+  }
+}
+
+export function matchesSearchSize(item: FsItem, key: SearchSize): boolean {
+  if (key === "all") return true;
+  if (item.kind === "folder" || item.kind === "drive") return false;
+  const b = item.bytes ?? 0;
+  switch (key) {
+    case "empty":
+      return b === 0;
+    case "tiny":
+      return b > 0 && b <= 16 * 1024;
+    case "small":
+      return b > 16 * 1024 && b <= 1024 * 1024;
+    case "medium":
+      return b > 1024 * 1024 && b <= 128 * 1024 * 1024;
+    case "large":
+      return b > 128 * 1024 * 1024;
+  }
+}
+
 export function searchRootOf(loc: string, sys: SysInfo | null): string | null {
   if (!sys) return null;
   const p = pathOfLoc(loc);

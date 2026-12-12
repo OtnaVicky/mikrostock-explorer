@@ -47,6 +47,8 @@ import {
   isImageItem,
   isVideoItem,
   kindMatches,
+  matchesSearchDate,
+  matchesSearchSize,
   lastSegment,
   locFor,
   parentDir,
@@ -66,7 +68,7 @@ import { G, Icon } from "./icons";
 import { fmtSize } from "./format";
 import { LABELS, TAG_COLORS, type TagDef } from "./meta";
 import { metaKeyOf, useMetaStore } from "./store";
-import type { FolderOpts, GroupBy, SearchKind, SortKey, Theme, ViewMode } from "./types";
+import type { FolderOpts, GroupBy, SearchDate, SearchKind, SearchSize, SortKey, Theme, ViewMode } from "./types";
 
 interface Tab {
   id: string;
@@ -78,6 +80,8 @@ interface Tab {
   sortDir: 1 | -1;
   groupBy: GroupBy;
   searchKind: SearchKind;
+  searchDate: SearchDate;
+  searchSize: SearchSize;
   focusId: string | null;
   sel: string[];
   search: string;
@@ -95,6 +99,8 @@ function makeTab(loc: string, base?: Tab): Tab {
     sortDir: base?.sortDir ?? 1,
     groupBy: base?.groupBy ?? "none",
     searchKind: base?.searchKind ?? "all",
+    searchDate: base?.searchDate ?? "all",
+    searchSize: base?.searchSize ?? "all",
     focusId: base?.focusId ?? null,
     sel: [],
     search: "",
@@ -228,6 +234,8 @@ interface SavedTab {
   sortDir: 1 | -1;
   groupBy: GroupBy;
   searchKind: SearchKind;
+  searchDate?: SearchDate;
+  searchSize?: SearchSize;
   hist: string[];
   hi: number;
   pinned?: boolean;
@@ -272,6 +280,16 @@ function initialTabsState(): { tabs: Tab[]; activeId: string } {
               s.searchKind,
             )
               ? s.searchKind
+              : "all",
+          searchDate:
+            (["all", "today", "week", "month", "year"] as SearchDate[]).includes(s.searchDate as SearchDate)
+              ? (s.searchDate as SearchDate)
+              : "all",
+          searchSize:
+            (["all", "empty", "tiny", "small", "medium", "large"] as SearchSize[]).includes(
+              s.searchSize as SearchSize,
+            )
+              ? (s.searchSize as SearchSize)
               : "all",
           focusId: null,
           sel: [],
@@ -556,6 +574,8 @@ export default function App() {
             sortDir: t.sortDir,
             groupBy: t.groupBy,
             searchKind: t.searchKind,
+            searchDate: t.searchDate,
+            searchSize: t.searchSize,
             hist: t.hist,
             hi: t.hi,
             pinned: t.pinned,
@@ -667,6 +687,8 @@ export default function App() {
     ? viewData.items
     : viewData.items
         .filter((item) => kindMatches(item, active.searchKind))
+        .filter((item) => matchesSearchDate(item, active.searchDate))
+        .filter((item) => matchesSearchSize(item, active.searchSize))
         .filter((item) => {
         const meta = getMetaFor(item);
         const tagText = meta.tags.map((id) => store.tags.find((t) => t.id === id)?.name ?? "").join(" ");
@@ -970,7 +992,7 @@ export default function App() {
       ts.map((t) => {
         if (!(t.id === activeId && t.hi > 0)) return t;
         const loc = t.hist[t.hi - 1];
-        return { ...t, hi: t.hi - 1, loc, sel: [], search: "", searchKind: "all", focusId: null, ...(folderViewOf(loc) ?? {}) };
+        return { ...t, hi: t.hi - 1, loc, sel: [], search: "", searchKind: "all", searchDate: "all", searchSize: "all", focusId: null, ...(folderViewOf(loc) ?? {}) };
       }),
     );
   };
@@ -980,7 +1002,7 @@ export default function App() {
       ts.map((t) => {
         if (!(t.id === activeId && t.hi < t.hist.length - 1)) return t;
         const loc = t.hist[t.hi + 1];
-        return { ...t, hi: t.hi + 1, loc, sel: [], search: "", searchKind: "all", focusId: null, ...(folderViewOf(loc) ?? {}) };
+        return { ...t, hi: t.hi + 1, loc, sel: [], search: "", searchKind: "all", searchDate: "all", searchSize: "all", focusId: null, ...(folderViewOf(loc) ?? {}) };
       }),
     );
   };
@@ -2244,6 +2266,20 @@ export default function App() {
     setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, pinned: false } : t)));
   };
 
+  const reorderTab = (id: string, toIndex: number) => {
+    setTabs((ts) => {
+      const from = ts.findIndex((t) => t.id === id);
+      if (from < 0) return ts;
+      const pinnedCount = ts.filter((t) => t.pinned).length;
+      const target = Math.max(pinnedCount, Math.min(toIndex, ts.length - 1));
+      if (target === from) return ts;
+      const next = [...ts];
+      const [moved] = next.splice(from, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
   const tearOffTab = (id: string) => {
     const t = tabs.find((x) => x.id === id);
     if (!t || t.pinned) return;
@@ -2914,6 +2950,7 @@ export default function App() {
         }}
         onTabMiddleClick={(id) => closeTab(id)}
         onTearOff={tearOffTab}
+        onReorder={reorderTab}
       />
 
       <CommandBar
@@ -2987,13 +3024,13 @@ export default function App() {
         onJumpHistory={(index) => {
           setTabs((ts) =>
             ts.map((t) =>
-              t.id === activeId ? { ...t, hi: index, loc: t.hist[index], sel: [], search: "", searchKind: "all", focusId: null } : t,
+              t.id === activeId ? { ...t, hi: index, loc: t.hist[index], sel: [], search: "", searchKind: "all", searchDate: "all", searchSize: "all", focusId: null } : t,
             ),
           );
         }}
         searchFocusSignal={searchFocusSignal}
         search={active.search}
-        onSearch={(q) => patch({ search: q, sel: [], searchKind: "all" })}
+        onSearch={(q) => patch({ search: q, sel: [] })}
         focusSignal={focusSignal}
         onInvalidPath={(value) => showToast(`“${value}” tidak dapat ditemukan di versi demo ini.`)}
       />
@@ -3035,6 +3072,10 @@ export default function App() {
               onRetry={refresh}
               searchKind={active.searchKind}
               onSearchKind={(k) => patch({ searchKind: k })}
+              searchDate={active.searchDate}
+              onSearchDate={(d) => patch({ searchDate: d })}
+              searchSize={active.searchSize}
+              onSearchSize={(s) => patch({ searchSize: s })}
               onRestoreSelected={() => void doRestore(selectedItems)}
               onDeleteForeverSelected={() => void doDeleteForever(selectedItems)}
               onEmptyRecycle={() => void doEmptyRecycle()}

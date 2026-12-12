@@ -17,9 +17,11 @@ interface Props {
   onTabMiddleClick?: (id: string) => void;
   /** Drag a tab out of the strip to open it in a new window. */
   onTearOff?: (id: string) => void;
+  /** Drag a tab horizontally within the strip to reorder it. */
+  onReorder?: (id: string, toIndex: number) => void;
 }
 
-export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContextMenu, onTabMiddleClick, onTearOff }: Props) {
+export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContextMenu, onTabMiddleClick, onTearOff, onReorder }: Props) {
   const [maximized, setMaximized] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
   const api = window.winApi;
@@ -57,6 +59,24 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
         ghost.style.left = `${ev.clientX + 10}px`;
         ghost.style.top = `${ev.clientY + 12}px`;
       }
+      // Live-reorder while the pointer stays over the strip.
+      const container = tabsRef.current;
+      if (container && onReorder) {
+        const rect = container.getBoundingClientRect();
+        if (ev.clientY >= rect.top - 4 && ev.clientY <= rect.bottom + 4) {
+          const els = [...container.querySelectorAll<HTMLElement>("[data-tabid]")];
+          const curIdx = els.findIndex((el) => el.dataset.tabid === tab.id);
+          let target = els.length - 1;
+          for (let i = 0; i < els.length; i++) {
+            const r = els[i].getBoundingClientRect();
+            if (ev.clientX < r.left + r.width / 2) {
+              target = i;
+              break;
+            }
+          }
+          if (target !== curIdx) onReorder(tab.id, target);
+        }
+      }
     };
     const onUp = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", onMove);
@@ -68,11 +88,7 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
       }
       if (!dragging) return;
       const rect = tabsRef.current?.getBoundingClientRect();
-      const outside =
-        !rect ||
-        ev.clientY > rect.bottom + 6 ||
-        ev.clientX < rect.left - 2 ||
-        ev.clientX > rect.right + 2;
+      const outside = !rect || ev.clientY > rect.bottom + 6 || ev.clientY < rect.top - 6;
       if (outside) onTearOff(tab.id);
     };
     window.addEventListener("pointermove", onMove);

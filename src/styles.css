@@ -2855,6 +2855,10 @@ input {
   box-shadow: var(--shadow-flyout);
 }
 
+.search-filter-btn {
+  margin-left: 6px;
+}
+
 .search-suggest-menu {
   left: auto;
   right: 0;
