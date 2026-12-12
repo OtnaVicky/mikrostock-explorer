@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { G, Icon, MSym } from "../icons";
 
 export interface ExportOptions {
-  format: "csv" | "json";
+  format: "csv" | "json" | "stock";
   scope: "folder" | "selected";
   includeFolders: boolean;
   filename: string;
@@ -16,14 +16,14 @@ interface Props {
 }
 
 export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Props) {
-  const [format, setFormat] = useState<"csv" | "json">("csv");
+  const [format, setFormat] = useState<"csv" | "json" | "stock">("csv");
   const [scope, setScope] = useState<"folder" | "selected">("folder");
   const [includeFolders, setIncludeFolders] = useState(false);
   const [filename, setFilename] = useState("metadata-stok.csv");
   const [nameTouched, setNameTouched] = useState(false);
 
   useEffect(() => {
-    if (!nameTouched) setFilename(format === "csv" ? "metadata-stok.csv" : "metadata-stok.json");
+    if (!nameTouched) setFilename(format === "json" ? "metadata-stok.json" : "metadata-stok.csv");
   }, [format, nameTouched]);
 
   return (
@@ -70,6 +70,15 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
                 onChange={() => setFormat("json")}
               />
               JSON
+            </label>
+            <label className="fopt-row">
+              <input
+                type="radio"
+                name="exp-format"
+                checked={format === "stock"}
+                onChange={() => setFormat("stock")}
+              />
+              Siap unggah (marketplace) — kolom: Nama file, Judul, Deskripsi, Kata kunci, Kategori, Tag internal
             </label>
           </div>
         </div>

@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld("winApi", {
   minimize: () => ipcRenderer.send("window:minimize"),
   toggleMaximize: () => ipcRenderer.send("window:toggle-maximize"),
   close: () => ipcRenderer.send("window:close"),
+  getWindowBounds: () => ipcRenderer.invoke("window:bounds"),
   newWindow: (opts) => ipcRenderer.invoke("window:new", opts),
   isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
   onMaximizeChange: (cb) => {
@@ -57,6 +58,7 @@ contextBridge.exposeInMainWorld("winApi", {
     getShellThumb: (p) => ipcRenderer.invoke("fs:get-shell-thumb", p),
     getDefaultApp: (ext) => ipcRenderer.invoke("fs:get-default-app", ext),
     openWithApps: (p) => ipcRenderer.invoke("fs:open-with-apps", p),
+    openTerminalIn: (dir) => ipcRenderer.invoke("fs:open-terminal", dir),
   },
   store: {
     get: () => ipcRenderer.invoke("store:get"),

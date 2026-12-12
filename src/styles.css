@@ -329,6 +329,38 @@ input {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
+.tab-tooltip {
+  position: fixed;
+  z-index: 997;
+  pointer-events: none;
+  min-width: 180px;
+  max-width: 320px;
+  padding: 8px 10px;
+  background: var(--layer);
+  border: 1px solid var(--stroke-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.tab-tooltip-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tab-tooltip-path {
+  font-size: 11px;
+  color: var(--text-2);
+  word-break: break-all;
+  margin-top: 2px;
+}
+
+.tab-tooltip-meta {
+  font-size: 11px;
+  color: var(--text-2);
+  margin-top: 3px;
+}
+
 .shell-thumb-img {
   object-fit: cover;
   background: var(--field);

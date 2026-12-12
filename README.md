@@ -118,6 +118,15 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   ditampilkan pada posisi targetnya.
 - **Memori jendela per monitor**: posisi dan ukuran jendela disimpan beserta identitas monitornya dan
   dipulihkan pada monitor yang sama saat aplikasi dibuka lagi.
+- **Kata kunci otomatis dari nama file**: menu konteks **Salin kata kunci dari nama file** / **Simpan kata
+  kunci sebagai komentar** — nama seperti `Sunset_Beach-CamelCase01.jpg` menjadi `sunset, beach, camel, case01`.
+- **Template ekspor marketplace**: format **Siap unggah** menghasilkan CSV berisi filename, judul (dari
+  nama file yang dibersihkan), deskripsi (komentar), kata kunci (maks. 49 dari nama+tag+komentar),
+  kategori (label pertama), dan tag internal.
+- **Hover preview tab**: arahkan penunjuk ke tab untuk melihat tooltip berisi path lengkap folder
+  tab tersebut beserta jumlah itemnya.
+- **Buka di Terminal**: entri menu konteks folder dan latar folder membuka Windows Terminal
+  (atau PowerShell) tepat di folder itu.
 - **Jaringan (SMB) sungguhan**: folder **Jaringan** mendaftar komputer di jaringan lokal via `net view`;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (`\\HOST\share\…`) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada
@@ -136,8 +145,6 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   dan dipulihkan saat aplikasi dibuka lagi — bisa dimatikan lewat **… → Opsi → Umum**.
 - **Seret tab ke jendela baru (tear-off)**: seret tab ke bawah/keluar strip tab untuk membukanya di
   jendela Explorer baru (tab asal tertutup; tab terpin tidak bisa diseret). Lepas di dalam strip membatalkan.
-- **Riwayat & saran pencarian**: kueri yang diketik (minimal 2 karakter) terekam otomatis (maks. 12);
-  fokuskan kotak telusur untuk melihatnya, ketik untuk menyaring, lalu navigasi dengan ↑/↓ + Enter.
 et view;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (\\HOST\share\…) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada
@@ -256,6 +263,3 @@ Ide yang masih terbuka, diurutkan kira-kira dari dampaknya:
 1. **Code signing** (opsional, butuh Anda): sertifikat OV/EV atau Azure Trusted Signing (di CI
    sebagai Repository Secrets `CSC_LINK`/`CSC_KEY_PASSWORD`; lokal via environment) agar SmartScreen
    tidak memperingatkan. Mesinnya sudah terpasang di electron-builder.
-2. **Seret tab ke jendela lain**: pisahkan tab menjadi jendela Explorer baru dengan menyeretnya keluar
-   strip tab (tear-off ala Windows 11).
-3. **Saran pencarian**: riwayat pencarian dan saran nama file/komunitas tag langsung saat mengetik.

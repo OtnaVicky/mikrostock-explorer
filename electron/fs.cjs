@@ -1481,6 +1481,26 @@ async function openWithApps(filePath) {
   return out;
 }
 
+/* ---------------- open terminal in folder ---------------- */
+
+function terminalLaunchFor(dirPath) {
+  const cwd = path.resolve(String(dirPath));
+  const wtPath = path.join(os.homedir(), "AppData", "Local", "Microsoft", "WindowsApps", "wt.exe");
+  if (fs.existsSync(wtPath)) return { file: "wt.exe", args: ["-d", cwd], cwd };
+  return { file: "powershell.exe", args: [], cwd };
+}
+
+async function openTerminalIn(dirPath) {
+  const { file, args, cwd } = terminalLaunchFor(dirPath);
+  try {
+    const child = execFile(file, args, { cwd, windowsHide: false });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   listDir,
   statItem,
@@ -1518,6 +1538,8 @@ module.exports = {
   extractShellThumb,
   getDefaultApp,
   openWithApps,
+  terminalLaunchFor,
+  openTerminalIn,
   readJsonFile,
   writeJsonAtomic,
   isImagePath,

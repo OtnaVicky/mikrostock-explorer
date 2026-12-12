@@ -42,6 +42,8 @@ import {
   zipLocParts,
   composeMetaCsv,
   composeMetaJson,
+  composeStockCsv,
+  keywordsFromName,
   parseMetaText,
   friendlyLabel,
   isImageItem,
@@ -1352,10 +1354,15 @@ export default function App() {
     }
     try {
       const rows = await buildExportRows(opts.scope, opts.includeFolders);
-      let filename = opts.filename.trim() || `metadata-stok.${opts.format}`;
-      const ext = opts.format === "csv" ? ".csv" : ".json";
+      let filename = opts.filename.trim() || `metadata-stok.${opts.format === "json" ? "json" : "csv"}`;
+      const ext = opts.format === "json" ? ".json" : ".csv";
       if (!filename.toLowerCase().endsWith(ext)) filename += ext;
-      const content = opts.format === "csv" ? composeMetaCsv(rows) : composeMetaJson(rows);
+      const content =
+        opts.format === "stock"
+          ? composeStockCsv(rows)
+          : opts.format === "csv"
+            ? composeMetaCsv(rows)
+            : composeMetaJson(rows);
       const dest = `${destDir.replace(/[\\/]+$/, "")}\\${filename}`;
       await api.writeText(dest, content);
       showToast(`Metadata diekspor (${rows.length} item): ${filename}`);
@@ -2207,6 +2214,50 @@ export default function App() {
     if (app) await openWithAppPath(item, app);
   };
 
+  const keywordsForTargets = (item: FsItem): string[] => {
+    const seen = new Set<string>();
+    for (const t of targetsOf(item)) {
+      if (t.kind !== "file" || !t.absPath || t.zipPath) continue;
+      for (const w of keywordsFromName(t.name)) seen.add(w);
+    }
+    return [...seen];
+  };
+
+  const copyKeywordsFor = async (item: FsItem) => {
+    const kws = keywordsForTargets(item);
+    if (!kws.length) return;
+    try {
+      await navigator.clipboard.writeText(kws.join(", "));
+      showToast(`Kata kunci disalin: ${kws.join(", ")}`);
+    } catch {
+      showToast("Tidak dapat menyalin ke clipboard.");
+    }
+  };
+
+  const saveKeywordsAsComment = (item: FsItem) => {
+    const kws = keywordsForTargets(item);
+    if (!kws.length) return;
+    const text = kws.join(", ");
+    for (const t of targetsOf(item)) {
+      if (t.kind !== "file" || !t.absPath || t.zipPath) continue;
+      store.setComment(metaKeyOf(t, active.loc), text);
+    }
+    showToast(`Kata kunci disimpan sebagai komentar (${kws.length} kata).`);
+  };
+
+  const openTerminalFor = async (dirPath: string) => {
+    const api = window.winApi?.fs;
+    if (!api?.openTerminalIn) return;
+    const ok = await api.openTerminalIn(dirPath).catch(() => false);
+    if (!ok) showToast("Tidak dapat membuka terminal.");
+  };
+
+  const tabPathOf = (loc: string): string => {
+    const zp = zipLocParts(loc);
+    if (zp) return zp.zipPath + (zp.inner ? `\\${zp.inner.replace(/\//g, "\\")}` : "");
+    return pathOfLoc(loc) ?? titleOfLoc(loc, sys);
+  };
+
   const openNewWindow = (
     loc: string,
     inherit?: { view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy },
@@ -2479,6 +2530,21 @@ export default function App() {
         !rawDefaultName.startsWith("AppX")
           ? rawDefaultName.replace(new RegExp(`\\.${extKey}$`, "i"), "")
           : "aplikasi bawaan";
+      const keywordEntries: CtxEntry[] = keywordsForTargets(item).length
+        ? [
+            {
+              type: "item",
+              label: "Salin kata kunci dari nama file",
+              onClick: () => void copyKeywordsFor(item),
+            },
+            {
+              type: "item",
+              label: "Simpan kata kunci sebagai komentar",
+              onClick: () => saveKeywordsAsComment(item),
+            },
+            { type: "sep" },
+          ]
+        : [];
       return [
         { type: "item", label: "Buka", bold: true, onClick: () => openItem(item) },
         {
@@ -2514,6 +2580,7 @@ export default function App() {
               { type: "sep" as const },
             ]
           : []),
+        ...keywordEntries,
         { type: "item", label: "Potong", icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
         { type: "item", label: "Salin", icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
         {
@@ -2535,6 +2602,11 @@ export default function App() {
                   : "Sematkan ke Akses cepat",
                 icon: G.pin,
                 onClick: () => togglePin(item),
+              },
+              {
+                type: "item" as const,
+                label: "Buka di Terminal",
+                onClick: () => void openTerminalFor(item.absPath!),
               },
             ]
           : []),
@@ -2606,6 +2678,15 @@ export default function App() {
       { type: "item", label: "Daftar", icon: G.list, onClick: () => patch({ view: "list" }) },
       { type: "sep" },
       { type: "item", label: "Segarkan", icon: G.refresh, shortcut: "F5", onClick: refresh },
+      ...(destDirNow()
+        ? [
+            {
+              type: "item" as const,
+              label: "Buka di Terminal",
+              onClick: () => void openTerminalFor(destDirNow()!),
+            },
+          ]
+        : []),
       {
         type: "item",
         label: "Tempel",
@@ -2939,7 +3020,13 @@ export default function App() {
       onDrop={(e) => void handleExternalDrop(e)}
     >
       <TitleBar
-        tabs={tabs.map((t) => ({ id: t.id, title: titleOfLoc(t.loc, sys), pinned: t.pinned }))}
+        tabs={tabs.map((t) => ({
+          id: t.id,
+          title: titleOfLoc(t.loc, sys),
+          pinned: t.pinned,
+          path: tabPathOf(t.loc),
+          count: dirCache[t.loc]?.length,
+        }))}
         activeId={activeId}
         onSelect={setActiveId}
         onClose={closeTab}

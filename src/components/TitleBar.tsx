@@ -5,6 +5,8 @@ export interface TabInfo {
   id: string;
   title: string;
   pinned?: boolean;
+  path?: string;
+  count?: number;
 }
 
 interface Props {
@@ -24,6 +26,8 @@ interface Props {
 export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContextMenu, onTabMiddleClick, onTearOff, onReorder }: Props) {
   const [maximized, setMaximized] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const [hoverTip, setHoverTip] = useState<{ tab: TabInfo; x: number; y: number } | null>(null);
   const api = window.winApi;
 
   useEffect(() => {
@@ -46,10 +50,13 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
     let dragging = false;
     let ghost: HTMLDivElement | null = null;
     let tearPreview: HTMLDivElement | null = null;
+    let tearSize: { w: number; h: number } | null = null;
     const prevUserSelect = document.body.style.userSelect;
     const onMove = (ev: PointerEvent) => {
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 7) {
         dragging = true;
+        window.clearTimeout(hoverTimer.current);
+        setHoverTip(null);
         document.body.style.userSelect = "none";
         ghost = document.createElement("div");
         ghost.className = "tab-ghost";
@@ -65,13 +72,21 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
       const inTearZone =
         !stripRect || ev.clientY > stripRect.bottom + 6 || ev.clientY < stripRect.top - 6;
       if (inTearZone) {
+        if (!tearSize && api?.getWindowBounds) {
+          api
+            .getWindowBounds()
+            .then((b) => {
+              if (b) tearSize = { w: b.width, h: b.height };
+            })
+            .catch(() => {});
+        }
         if (!tearPreview) {
           tearPreview = document.createElement("div");
           tearPreview.className = "tear-preview";
           document.body.appendChild(tearPreview);
         }
-        const w = Math.min(840, window.innerWidth - 16);
-        const h = Math.min(560, window.innerHeight - 64);
+        const w = Math.min(tearSize?.w ?? 840, window.innerWidth - 16);
+        const h = Math.min(tearSize?.h ?? 560, window.innerHeight - 64);
         tearPreview.style.width = `${w}px`;
         tearPreview.style.height = `${h}px`;
         tearPreview.style.left = `${Math.max(8, Math.min(ev.clientX - w / 2, window.innerWidth - w - 8))}px`;
@@ -138,6 +153,16 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
                 else if (e.button === 1) onTabMiddleClick?.(tab.id);
               }}
               onPointerDown={(e) => startTabDrag(tab, e)}
+              onMouseEnter={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                hoverTimer.current = window.setTimeout(() => {
+                  setHoverTip({ tab, x: rect.left, y: rect.bottom + 6 });
+                }, 550);
+              }}
+              onMouseLeave={() => {
+                window.clearTimeout(hoverTimer.current);
+                setHoverTip(null);
+              }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 onTabContextMenu?.(tab.id, e);
@@ -173,6 +198,22 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
           <Icon g={G.add} size={14} />
         </button>
       </div>
+
+      {hoverTip && (
+        <div
+          className="tab-tooltip"
+          style={{
+            left: Math.min(hoverTip.x, window.innerWidth - 340),
+            top: hoverTip.y,
+          }}
+        >
+          <div className="tab-tooltip-title">{hoverTip.tab.title}</div>
+          {hoverTip.tab.path && <div className="tab-tooltip-path">{hoverTip.tab.path}</div>}
+          {hoverTip.tab.count != null && (
+            <div className="tab-tooltip-meta">{hoverTip.tab.count} item</div>
+          )}
+        </div>
+      )}
 
       <div className="caption">
         <button type="button" className="cap-btn" title="Minimize" onClick={() => api?.minimize()}>

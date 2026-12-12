@@ -720,6 +720,50 @@ export function composeMetaJson(rows: ExportRow[]): string {
   );
 }
 
+/** Split a file name into lowercase keyword tokens (camelCase/snake/kebab aware). */
+export function keywordsFromName(name: string): string[] {
+  const base = name.replace(/\.[^.]*$/, "");
+  const spaced = base
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of spaced.split(/[^A-Za-z0-9]+/)) {
+    const w = raw.toLowerCase();
+    if (w.length < 2 || seen.has(w)) continue;
+    seen.add(w);
+    out.push(w);
+  }
+  return out;
+}
+
+/** Human-readable title from a file name (underscores/hyphens become spaces). */
+export function titleFromName(name: string): string {
+  return name
+    .replace(/\.[^.]*$/, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Marketplace-ready upload CSV: filename;title;description;keywords;category;internal_tags. */
+export function composeStockCsv(rows: ExportRow[]): string {
+  const esc = (v: string) => (/[";,\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const header = "filename;title;description;keywords;category;internal_tags";
+  const lines = rows.map((r) => {
+    const kwSet = new Set<string>(keywordsFromName(r.name));
+    for (const t of r.tags) kwSet.add(t.toLowerCase());
+    for (const w of r.comment.split(/[^A-Za-z0-9]+/)) {
+      if (w.length >= 3) kwSet.add(w.toLowerCase());
+    }
+    const keywords = [...kwSet].slice(0, 49).join(", ");
+    return [r.name, titleFromName(r.name), r.comment, keywords, r.labels[0] ?? "", r.tags.join("|")]
+      .map((c) => esc(String(c)))
+      .join(";");
+  });
+  return "﻿" + [header, ...lines].join("\r\n") + "\r\n";
+}
+
 const EXTRA_KNOWN_EXTS = new Set([
   "EXE", "MSI", "ZIP", "RAR", "7Z", "ISO", "LNK", "JSON", "HTML", "HTM", "XML", "CSS", "JS", "TS",
   "EXE", "DLL", "SYS", "INI", "LOG",

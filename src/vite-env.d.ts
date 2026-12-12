@@ -94,6 +94,7 @@ declare global {
     listNetworkShares: (host: string) => Promise<NetShare[]>;
     getFileIcon: (p: string) => Promise<string | null>;
     getShellThumb: (p: string) => Promise<string | null>;
+    openTerminalIn: (dir: string) => Promise<boolean>;
     getDefaultApp: (ext: string) => Promise<{ progId: string; name: string } | null>;
     openWithApps: (p: string) => Promise<{ label: string; exe: string }[]>;
   }
@@ -155,6 +156,7 @@ declare global {
     minimize: () => void;
     toggleMaximize: () => void;
     close: () => void;
+    getWindowBounds: () => Promise<{ x: number; y: number; width: number; height: number } | null>;
     newWindow: (opts: {
       loc?: string;
       view?: string;
