@@ -41,9 +41,7 @@ Mesin auto-update sudah terpasang (`electron-updater`): aplikasi terpasang memer
    Actions (hanya mengunggah artefak run, tidak membuat Release).
 4. Rilis manual (tanpa CI) tetap bisa: `npm run dist`, buat Release ber-tag `vX.Y.Z` di GitHub secara
    manual, lalu unggah aset dari `release/`.
-5. Code signing: electron-builder menandatangani otomatis bila environment `CSC_LINK`
-   (path/base64 `.pfx`) dan `CSC_KEY_PASSWORD` tersedia — di CI simpan keduanya sebagai **Repository
-   Secrets** dengan nama yang sama; tanpa itu installer tidak bertanda tangan dan SmartScreen memperingatkan.
+5. Code signing: **aktif (self-signed CN=OtnaVicky)** dari Repository Secrets CSC_LINK/CSC_KEY_PASSWORD - file bertanda tangan dan terverifikasi integritasnya, tetapi rantainya belum tepercaya publik. Panduan peningkatan ke sertifikat komersial (OV/Azure): lihat SIGNING.md.
 
 Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
 
@@ -272,5 +270,4 @@ Ide yang masih terbuka, diurutkan kira-kira dari dampaknya:
 1. **Code signing** (aktif self-signed): semua installer CI kini ditandatangani dengan sertifikat
    self-signed CN=OtnaVicky (tersimpan sebagai Repository Secrets `CSC_LINK`/`CSC_KEY_PASSWORD`;
    berkasnya di folder `signing/` yang diabaikan git, kata sandi di `signing/cert-password.txt`).
-   Ganti kedua secret itu dengan sertifikat OV/EV atau Azure Trusted Signing kapan pun untuk
-   menghilangkan peringatan SmartScreen — tidak perlu perubahan kode.
+   Panduan peningkatan ke sertifikat komersial (OV/Azure Trusted Signing): lihat SIGNING.md.
