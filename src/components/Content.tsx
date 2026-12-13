@@ -3,7 +3,7 @@ import type { FsItem, FolderView } from "../data";
 import { fmtCapacity, fmtDate, fmtSize } from "../format";
 import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor, mediaUrlForPath, shellThumbEligible } from "../fs";
 import { groupOf } from "../grouping";
-import { DriveIcon, FileIcon, G, GoogleDriveIcon, Icon, isGoogleDriveItem } from "../icons";
+import { DriveIcon, FileIcon, G, GoogleDriveIcon, Icon, brandKindOf, isGoogleDriveItem } from "../icons";
 import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
 import type { GroupBy, SearchDate, SearchKind, SearchSize, SortKey, ViewMode } from "../types";
 import { LabelBadge, TagChip, TagDot } from "./Chip";
@@ -321,6 +321,11 @@ export function DocThumbImage(props: {
   height?: number;
   iconSize: number;
 }) {
+  // Types with their own app/brand icon always use it instead of the generic
+  // Windows thumbnail (which renders a dull placeholder for most documents).
+  if (brandKindOf(props.item.ext)) {
+    return <FileIcon item={props.item} size={props.iconSize} />;
+  }
   if ((props.item.ext ?? "").toUpperCase() === "PDF") {
     return <PdfThumbImage item={props.item} className={props.className} iconSize={props.iconSize} />;
   }

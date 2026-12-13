@@ -110,8 +110,9 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
 - **Filter pencarian lanjutan**: selain chip jenis, saring hasil pencarian berdasarkan tanggal diubah
   (Hari ini / 7 / 30 hari terakhir / Tahun ini) dan ukuran file (Kosong s.d. Besar) dari dropdown di
   baris filter; filter bertahan selama kueri diedit dan diatur ulang saat berpindah folder.
-- **Thumbnail shell untuk PDF/dokumen**: tile dan panel Detail menampilkan gambar dari handler thumbnail
-  Windows untuk PDF & dokumen Office (diekstrak dan di-cache di `userData/shell-thumbs`).
+- **Ikon aplikasi per jenis file**: dokumen populer tampil dengan ikon aplikasinya sendiri (Acrobat untuk
+  PDF, Word/Excel/PowerPoint untuk DOCX/XLSX/PPTX) alih-alih thumbnail generik; gambar dan video tetap
+  memakai pratinjau aslinya.
 - **Pratinjau jendela saat tear-off**: saat tab diseret keluar strip tab, kerangka jendela baru
   ditampilkan pada posisi targetnya.
 - **Memori jendela per monitor**: posisi dan ukuran jendela disimpan beserta identitas monitornya dan
@@ -132,8 +133,6 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
 - **Tulis metadata ke file (IPTC)**: menu konteks **Tulis metadata ke file…** menanam tag sebagai IPTC
   Keywords dan komentar sebagai Caption langsung ke JPEG (APP13 Photoshop) dan PNG (tEXt) asli — kata
   kunci ikut terbawa saat berkas diunggah ke situs stok. Penulisan ulang mengganti blok lama dengan bersih.
-- **Halaman pertama PDF asli**: tile dan panel Detail me-render halaman pertama PDF dengan pdf.js
-  (bundel lokal) sebagai thumbnail; bila gagal, otomatis turun ke ikon shell Windows.
 - **Impor IPTC dari file**: JPEG/PNG yang sudah memuat IPTC Keywords/Caption (dari kamera, Lightroom,
   editor lain, atau tulisan Mikrostock Explorer sendiri) dapat diimpor menjadi tag & komentar lewat menu
   konteks — kata kunci yang belum ada tagnya dibuatkan otomatis, komentar terisi bila masih kosong.
@@ -173,8 +172,9 @@ et view;
   di `userData/thumbs` supaya Galeri ratusan gambar tetap ringan; preview selalu memakai file asli penuh.
   Folder cepat (Desktop, Dokumen, Gambar, dst.)
   mengikuti lokasi shell Windows — termasuk yang diredirect ke OneDrive. Di browser murni, aplikasi memakai data dummy.
-- **Ikon gaya Windows 11**: folder kuning berpita biru, ikon file per jenis (gambar, video film-strip, musik,
-  ZIP folder-resleting, aplikasi berjendela, kode `</>`), dan drive perak — digambar ulang mengikuti bahasa
+- **Ikon gaya Windows 11**: folder kuning modern dengan sudut membulat, panel depan glossy, dan bayangan
+  lembut; ikon berkas memakai markah aplikasinya (buku WinRAR, Ps/Ai Adobe, A Acrobat, W/X/P Office,
+  kerucut VLC, notepad, kode `</>`), dan drive perak — digambar ulang mengikuti bahasa
   visual Fluent Explorer (bukan aset Microsoft).
 - **Tab** seperti Explorer 22H2: buka (`+` / `Ctrl+T`), tutup (`Ctrl+W`), tiap tab punya riwayat sendiri.
 - **Title bar frameless** dengan tombol minimize / maximize / close kustom (IPC ke proses main Electron).
@@ -239,6 +239,11 @@ et view;
   Opsi Folder → Tampilan; pilihan tersimpan.
 - **Ikon resmi OneDrive & Google Drive**: navigasi dan ubin drive kini memakai markah resmi masing-masing
   (awan biru OneDrive dan segitiga tiga warna Google Drive) yang digambar ulang sebagai SVG.
+- **Ikon folder baru ala Flaticon/Google**: folder gradasi kuning dengan tab membulat, kilau di panel
+  depan, sudut lembut, dan bayangan tipis; versi tema Fill lebih pekat. Berlaku di semua tampilan.
+- **Ikon aplikasi untuk tiap jenis berkas**: `.rar`/`.zip` memakai buku WinRAR, `.psd` Ps Photoshop,
+  `.ai` Ai Illustrator, `.pdf` Acrobat, Office huruf W/X/P, video kerucut VLC, audio nada musik, teks
+  notepad, executable ikon aplikasinya sendiri, dan kode `</>`; ikon ini konsisten di kedua tema.
   (`Ctrl+Shift+T`), siklus tab (`Ctrl+Tab`), klik tengah untuk menutup; tombol Back punya **riwayat** (klik kanan).
 - **Drag & drop**: seret item ke tile folder, kartu drive, baris navigasi, atau breadcrumb untuk memindahkan
   (drive sama) / menyalin (beda drive); tahan `Ctrl` untuk menyalin, `Shift` untuk memindahkan. File dari

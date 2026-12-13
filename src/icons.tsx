@@ -166,38 +166,54 @@ export function FolderIcon({ size = 48 }: { size?: number }) {
   const uid = raw.replace(/[^a-zA-Z0-9]/g, "");
   const back = `fb${uid}`;
   const front = `ff${uid}`;
-  const blue = `fbl${uid}`;
+  const gloss = `fg${uid}`;
+  const clip = `fc${uid}`;
   const frontPath =
-    "M5.5 20.8h37l-1.9 16.4a4.6 4.6 0 0 1-4.6 4H12a4.6 4.6 0 0 1-4.6-4z";
+    "M4.6 21.9a2.1 2.1 0 0 1 2.1-2.1h34.6a2.1 2.1 0 0 1 2.1 2.1v8.6a5.1 5.1 0 0 1-5.1 5.1H9.7a5.1 5.1 0 0 1-5.1-5.1z";
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id={back} x1="24" y1="9" x2="24" y2="26" gradientUnits="userSpaceOnUse">
-          <stop stopColor={isFill ? "#FBD37C" : "#F8C55A"} />
-          <stop offset="1" stopColor={isFill ? "#EE9B2E" : "#E9A436"} />
+        <linearGradient id={back} x1="24" y1="8.6" x2="24" y2="36" gradientUnits="userSpaceOnUse">
+          <stop stopColor={isFill ? "#F6B23C" : "#F7C55C"} />
+          <stop offset="1" stopColor={isFill ? "#D98206" : "#E9A82C"} />
         </linearGradient>
-        <linearGradient id={front} x1="24" y1="20" x2="24" y2="42" gradientUnits="userSpaceOnUse">
-          <stop stopColor={isFill ? "#FFECB3" : "#FFE08A"} />
-          <stop offset="0.55" stopColor={isFill ? "#FFD35C" : "#FFC93C"} />
-          <stop offset="1" stopColor={isFill ? "#FFB800" : "#F7B733"} />
+        <linearGradient id={front} x1="24" y1="19.8" x2="24" y2="38" gradientUnits="userSpaceOnUse">
+          <stop stopColor={isFill ? "#FFDF7E" : "#FFEBA4"} />
+          <stop offset="0.55" stopColor={isFill ? "#FFC22E" : "#FFD45E"} />
+          <stop offset="1" stopColor={isFill ? "#F09A00" : "#F7B733"} />
         </linearGradient>
-        <linearGradient id={blue} x1="24" y1="33" x2="24" y2="42" gradientUnits="userSpaceOnUse">
-          <stop stopColor={isFill ? "#4FB3FF" : "#3B9BE4"} />
-          <stop offset="1" stopColor="#0F6CBD" />
+        <linearGradient id={gloss} x1="24" y1="19.8" x2="24" y2="28.4" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFFFFF" stopOpacity={isFill ? "0.42" : "0.5"} />
+          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
         </linearGradient>
-        <clipPath id={`fc${uid}`}>
+        <clipPath id={clip}>
           <path d={frontPath} />
         </clipPath>
       </defs>
+      <ellipse
+        cx="24"
+        cy="42.1"
+        rx="16.2"
+        ry="2.1"
+        fill="#7A4B00"
+        fillOpacity={isFill ? "0.2" : "0.13"}
+      />
       <path
-        d="M5.5 20.8V14a4.5 4.5 0 0 1 4.5-4.5h9.2c1.2 0 2.4.5 3.3 1.4l2.3 2.3c.9.9 2 1.4 3.3 1.4h10.9a4.5 4.5 0 0 1 4.5 4.5v1.7z"
+        d="M4.6 13.9a4.6 4.6 0 0 1 4.6-4.6h9.7c1.2 0 2.3.5 3.2 1.3l2.4 2.3c.9.8 2 1.3 3.2 1.3h11.1a4.6 4.6 0 0 1 4.6 4.6v15.8a5 5 0 0 1-5 5H9.6a5 5 0 0 1-5-5z"
         fill={`url(#${back})`}
       />
       <path d={frontPath} fill={`url(#${front})`} />
-      <g clipPath={`url(#fc${uid})`}>
-        <rect x="4" y="33.2" width="40" height="8.5" fill={`url(#${blue})`} />
-        <rect x="4" y="20.8" width="40" height="3" fill="#FFFFFF" opacity="0.2" />
+      <g clipPath={`url(#${clip})`}>
+        <rect x="4" y="19.8" width="40" height="9.4" fill={`url(#${gloss})`} />
+        <rect x="4" y="33.4" width="40" height="6.4" fill="#8A4B00" fillOpacity={isFill ? "0.16" : "0.08"} />
       </g>
+      <path
+        d="M6.7 21.9a1.2 1.2 0 0 1 1.2-1.2h32.2a1.2 1.2 0 0 1 1.2 1.2"
+        stroke="#FFFFFF"
+        strokeOpacity={isFill ? "0.5" : "0.62"}
+        strokeWidth="1"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -530,6 +546,291 @@ function FillFileIcon({ item, size = 16 }: { item: FsItem; size?: number }) {
   );
 }
 
+type BrandKind =
+  | "winrar"
+  | "sevenzip"
+  | "photoshop"
+  | "illustrator"
+  | "acrobat"
+  | "word"
+  | "excel"
+  | "ppt"
+  | "vlc"
+  | "audio"
+  | "notepad"
+  | "app"
+  | "code";
+
+const BRAND_BY_EXT: Record<string, BrandKind> = {
+  RAR: "winrar",
+  ZIP: "winrar",
+  "7Z": "sevenzip",
+  PSD: "photoshop",
+  PSB: "photoshop",
+  AI: "illustrator",
+  EPS: "illustrator",
+  PDF: "acrobat",
+  DOC: "word",
+  DOCX: "word",
+  ODT: "word",
+  RTF: "word",
+  XLS: "excel",
+  XLSX: "excel",
+  ODS: "excel",
+  CSV: "excel",
+  PPT: "ppt",
+  PPTX: "ppt",
+  ODP: "ppt",
+  MP4: "vlc",
+  MKV: "vlc",
+  AVI: "vlc",
+  MOV: "vlc",
+  WEBM: "vlc",
+  M4V: "vlc",
+  WMV: "vlc",
+  MP3: "audio",
+  WAV: "audio",
+  FLAC: "audio",
+  AAC: "audio",
+  OGG: "audio",
+  OPUS: "audio",
+  M4A: "audio",
+  TXT: "notepad",
+  MD: "notepad",
+  LOG: "notepad",
+  EXE: "app",
+  MSI: "app",
+  COM: "app",
+  BAT: "app",
+  CMD: "app",
+  APK: "app",
+  APPX: "app",
+  MSIX: "app",
+  JS: "code",
+  TS: "code",
+  JSX: "code",
+  TSX: "code",
+  JSON: "code",
+  HTML: "code",
+  HTM: "code",
+  CSS: "code",
+  XML: "code",
+  PY: "code",
+  JAVA: "code",
+  C: "code",
+  CPP: "code",
+  CS: "code",
+  GO: "code",
+  RS: "code",
+  PHP: "code",
+  RB: "code",
+};
+
+export function brandKindOf(ext?: string): BrandKind | undefined {
+  return BRAND_BY_EXT[(ext ?? "").toUpperCase()];
+}
+
+const BRAND_TILE: Partial<Record<BrandKind, { base: string; border: string }>> = {
+  photoshop: { base: "#001E36", border: "#31A8FF" },
+  illustrator: { base: "#330000", border: "#FF9A00" },
+  acrobat: { base: "#B30B00", border: "#F87171" },
+  word: { base: "#185ABD", border: "#5B8DEF" },
+  excel: { base: "#107C41", border: "#4ADE80" },
+  ppt: { base: "#C43E1C", border: "#FB923C" },
+  audio: { base: "#7C3AED", border: "#C4B5FD" },
+  notepad: { base: "#F7FAFF", border: "#C7D6E6" },
+  app: { base: "#2B88D8", border: "#7CC0F0" },
+  code: { base: "#1F2937", border: "#475569" },
+  sevenzip: { base: "#FFFFFF", border: "#C9D2DD" },
+};
+
+function BrandGlyph({ kind }: { kind: BrandKind }) {
+  switch (kind) {
+    case "winrar":
+      return (
+        <g transform="skewX(11)">
+          <rect x="3.4" y="8.2" width="6.4" height="17.4" rx="1.3" fill="#1E88E5" />
+          <rect x="10.5" y="6.6" width="6.4" height="19" rx="1.3" fill="#43A047" />
+          <rect x="17.6" y="8.2" width="6.4" height="17.4" rx="1.3" fill="#F5A623" />
+          <rect x="4.3" y="10.4" width="4.6" height="1.5" rx="0.5" fill="#FFFFFF" fillOpacity="0.62" />
+          <rect x="11.4" y="8.8" width="4.6" height="1.5" rx="0.5" fill="#FFFFFF" fillOpacity="0.62" />
+          <rect x="18.5" y="10.4" width="4.6" height="1.5" rx="0.5" fill="#FFFFFF" fillOpacity="0.62" />
+          <rect x="4.3" y="23.7" width="4.6" height="1.3" rx="0.5" fill="#FFFFFF" fillOpacity="0.32" />
+          <rect x="11.4" y="23.7" width="4.6" height="1.3" rx="0.5" fill="#FFFFFF" fillOpacity="0.32" />
+          <rect x="18.5" y="23.7" width="4.6" height="1.3" rx="0.5" fill="#FFFFFF" fillOpacity="0.32" />
+        </g>
+      );
+    case "sevenzip":
+      return (
+        <text
+          x="16"
+          y="21.8"
+          textAnchor="middle"
+          fontSize="10.4"
+          fontFamily="Segoe UI, Arial, sans-serif"
+          fontWeight="700"
+          fill="#1F2937"
+        >
+          7z
+        </text>
+      );
+    case "photoshop":
+      return (
+        <text
+          x="16"
+          y="21.6"
+          textAnchor="middle"
+          fontSize="11.6"
+          fontFamily="Segoe UI, Arial, sans-serif"
+          fontWeight="600"
+          letterSpacing="-0.3"
+          fill="#31A8FF"
+        >
+          Ps
+        </text>
+      );
+    case "illustrator":
+      return (
+        <text
+          x="16"
+          y="21.6"
+          textAnchor="middle"
+          fontSize="11.6"
+          fontFamily="Segoe UI, Arial, sans-serif"
+          fontWeight="600"
+          letterSpacing="-0.3"
+          fill="#FF9A00"
+        >
+          Ai
+        </text>
+      );
+    case "acrobat":
+      return (
+        <>
+          <path
+            d="M10.6 23.8 15.1 9.1c.2-.7.8-1.1 1.5-1.1h.8c.7 0 1.3.4 1.5 1.1l4.5 14.7"
+            stroke="#FFFFFF"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path d="M12.7 18.4h6.6" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      );
+    case "word":
+    case "excel":
+    case "ppt": {
+      const letter = kind === "word" ? "W" : kind === "excel" ? "X" : "P";
+      return (
+        <text
+          x="16"
+          y="22.2"
+          textAnchor="middle"
+          fontSize="15"
+          fontFamily="Segoe UI, Arial, sans-serif"
+          fontWeight="700"
+          fill="#FFFFFF"
+        >
+          {letter}
+        </text>
+      );
+    }
+    case "vlc":
+      return (
+        <>
+          <rect x="14.4" y="4" width="3.2" height="2.6" rx="0.9" fill="#FFB74D" />
+          <path d="M13.6 6h4.8c.8 0 1.5.6 1.7 1.4l3.9 15.2H8l3.9-15.2c.2-.8.9-1.4 1.7-1.4z" fill="#FF8A00" />
+          <path d="M10.9 12.4h10.2l.6 2.6H10.3z" fill="#FFFFFF" fillOpacity="0.92" />
+          <path d="M9.9 18.4h12.2l.6 2.6H9.3z" fill="#FFFFFF" fillOpacity="0.92" />
+          <rect x="7" y="22.4" width="18" height="4" rx="1.6" fill="#F57C00" />
+        </>
+      );
+    case "audio":
+      return (
+        <>
+          <path
+            d="M18.4 20.6V9.5l5.2-1.3v9.6"
+            stroke="#FFFFFF"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <circle cx="14.4" cy="21.5" r="2.5" fill="#FFFFFF" />
+          <circle cx="19.6" cy="20.2" r="2.5" fill="#FFFFFF" />
+        </>
+      );
+    case "notepad":
+      return (
+        <>
+          <rect x="7" y="7.6" width="18" height="4.2" rx="1.5" fill="#4C8DFF" />
+          <rect x="7" y="14.4" width="13.4" height="1.9" rx="0.95" fill="#94A3B8" />
+          <rect x="7" y="18.4" width="10.6" height="1.9" rx="0.95" fill="#94A3B8" fillOpacity="0.82" />
+          <rect x="7" y="22.4" width="12.2" height="1.9" rx="0.95" fill="#94A3B8" fillOpacity="0.64" />
+        </>
+      );
+    case "app":
+      return (
+        <>
+          <rect x="9" y="9" width="6.2" height="6.2" rx="1.3" fill="#FFFFFF" />
+          <rect x="16.8" y="9" width="6.2" height="6.2" rx="1.3" fill="#FFFFFF" fillOpacity="0.86" />
+          <rect x="9" y="16.8" width="6.2" height="6.2" rx="1.3" fill="#FFFFFF" fillOpacity="0.86" />
+          <rect x="16.8" y="16.8" width="6.2" height="6.2" rx="1.3" fill="#FFFFFF" fillOpacity="0.7" />
+        </>
+      );
+    case "code":
+      return (
+        <>
+          <path d="M13.6 11.6 9.4 16l4.2 4.4" stroke="#5EEAD4" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M18.4 11.6 22.6 16l-4.2 4.4" stroke="#5EEAD4" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M17.8 10.4 14.2 21.6" stroke="#FBBF24" strokeWidth="2.1" strokeLinecap="round" />
+        </>
+      );
+  }
+}
+
+function BrandFileIcon({ kind, size = 16 }: { kind: BrandKind; size?: number }) {
+  const raw = useId();
+  const uid = raw.replace(/[^a-zA-Z0-9]/g, "");
+  const gloss = `bgl${uid}`;
+  const clip = `bcl${uid}`;
+  const tile = BRAND_TILE[kind];
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={gloss} x1="16" y1="3.2" x2="16" y2="20" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFFFFF" stopOpacity="0.28" />
+          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id={clip}>
+          <rect x="3.2" y="3.2" width="25.6" height="25.6" rx="5.6" />
+        </clipPath>
+      </defs>
+      {tile && (
+        <>
+          <rect x="3.2" y="3.2" width="25.6" height="25.6" rx="5.6" fill={tile.base} />
+          <g clipPath={`url(#${clip})`}>
+            <rect x="3.2" y="3.2" width="25.6" height="25.6" fill={`url(#${gloss})`} />
+          </g>
+        </>
+      )}
+      <BrandGlyph kind={kind} />
+      {tile && (
+        <rect
+          x="3.2"
+          y="3.2"
+          width="25.6"
+          height="25.6"
+          rx="5.6"
+          fill="none"
+          stroke={tile.border}
+          strokeWidth="0.9"
+        />
+      )}
+    </svg>
+  );
+}
+
 export function FileIcon({ item, size = 16 }: { item: FsItem; size?: number }) {
   const theme = useIconTheme();
   if (isGoogleDriveItem(item)) return <GoogleDriveIcon size={size} />;
@@ -537,9 +838,12 @@ export function FileIcon({ item, size = 16 }: { item: FsItem; size?: number }) {
   if (item.kind === "folder") return <FolderIcon size={size} />;
   if (item.kind === "drive") return <DriveIcon size={size} />;
   if (item.kind === "shortcut") return <ShortcutIcon size={size} />;
-  if (theme === "fill") return <FillFileIcon item={item} size={size} />;
 
   const ext = (item.ext ?? "").toUpperCase();
+  const brand = brandKindOf(ext);
+  if (brand) return <BrandFileIcon kind={brand} size={size} />;
+  if (theme === "fill") return <FillFileIcon item={item} size={size} />;
+
   const accent = ACCENT[ext] ?? "#5C6B7A";
   const badge = BADGE[ext];
 
