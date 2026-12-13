@@ -12,7 +12,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const zlib = require("node:zlib");
 const { once } = require("node:events");
-const { execFile } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 
 const IMAGE_EXTS = new Set([
   "jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "svg", "ico", "tif", "tiff",
@@ -1410,8 +1410,13 @@ async function listNetworkShares(host) {
   return shares;
 }
 
+/** PowerShell scripts live in app.asar.unpacked when packaged (see asarUnpack). */
+function ps1Script(name) {
+  return path.join(__dirname, name).replace(/app\.asar([\\/])/i, "app.asar.unpacked$1");
+}
+
 async function extractShellIcon(filePath, outPng) {
-  const script = path.join(__dirname, "extract-icon.ps1");
+  const script = ps1Script("extract-icon.ps1");
   await execFileP(
     "powershell.exe",
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", String(filePath), "-Out", String(outPng)],
@@ -1421,13 +1426,31 @@ async function extractShellIcon(filePath, outPng) {
 }
 
 async function extractShellThumb(filePath, outPng) {
-  const script = path.join(__dirname, "extract-thumb.ps1");
+  const script = ps1Script("extract-thumb.ps1");
   await execFileP(
     "powershell.exe",
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", String(filePath), "-Size", "256", "-Out", String(outPng)],
     { timeout: 20000 },
   );
   return outPng;
+}
+
+/** Opens the native Windows property sheet (shell verb) in a detached helper. */
+function openPropertiesNative(filePath) {
+  try {
+    const child = spawn(
+      "powershell.exe",
+      ["-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1Script("properties.ps1"), "-Path", String(filePath)],
+      // NOTE: no `detached: true` — a detached (console-less) child silently
+      // fails to show the shell property sheet. unref() is enough.
+      { stdio: "ignore", windowsHide: false },
+    );
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /* ---------------- "Open with" (default app + candidates) ---------------- */
@@ -1949,6 +1972,7 @@ module.exports = {
   listNetworkShares,
   extractShellIcon,
   extractShellThumb,
+  openPropertiesNative,
   getDefaultApp,
   openWithApps,
   writeImageMetadata,

@@ -104,6 +104,7 @@ declare global {
     readImageMetadata: (
       p: string,
     ) => Promise<{ title: string; caption: string; keywords: string[] }>;
+    openProperties: (p: string) => Promise<boolean>;
     getDriveLink: (p: string) => Promise<string | null>;
     isDrivePinned: (p: string) => Promise<boolean>;
     setDrivePinned: (p: string, on: boolean) => Promise<boolean>;

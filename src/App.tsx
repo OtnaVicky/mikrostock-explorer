@@ -2014,6 +2014,25 @@ export default function App() {
       action("Properti");
       return;
     }
+    // Single real file/folder/drive → native Windows property sheet.
+    const single = targets.length === 1 ? targets[0] : null;
+    const api = window.winApi?.fs;
+    if (
+      single &&
+      api?.openProperties &&
+      single.absPath &&
+      !single.originalPath &&
+      !single.zipPath &&
+      (single.kind === "file" || single.kind === "folder" || single.kind === "drive")
+    ) {
+      void api
+        .openProperties(single.absPath)
+        .then((ok) => {
+          if (!ok) setPropsItems(targets);
+        })
+        .catch(() => setPropsItems(targets));
+      return;
+    }
     setPropsItems(targets);
   };
 

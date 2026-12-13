@@ -160,14 +160,14 @@ input {
 ::-webkit-scrollbar-thumb {
   background: var(--scroll);
   background-clip: content-box;
-  border: 3px solid transparent;
+  border: 2px solid transparent;
   border-radius: 8px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scroll);
   background-clip: content-box;
-  border-width: 2px;
+  border-width: 1px;
 }
 
 ::-webkit-scrollbar-corner {
@@ -517,6 +517,9 @@ input {
   left: 0;
   z-index: 60;
   min-width: 218px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   background: var(--flyout);
   border: 1px solid var(--stroke);
@@ -535,6 +538,9 @@ input {
   top: auto;
   left: auto;
   min-width: 232px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 120;
   animation: flyout-in 0.1s ease-out;
 }
@@ -849,8 +855,10 @@ input {
 
 .nav-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding-right: 2px;
 }
 
@@ -991,13 +999,16 @@ input {
 .content {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
 .content-scroll {
   flex: 1;
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 8px;
 }
 
@@ -1347,7 +1358,9 @@ input {
 
 .details-body {
   flex: 1;
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 4px 0;
 }
 
@@ -1549,7 +1562,9 @@ input {
 
 .tiles {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px 2px 12px;
 }
 

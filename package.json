@@ -1,6 +1,6 @@
 {
   "name": "mikrostock-explorer",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "Windows 11 Explorer-style file browser built with Electron + React",
   "main": "electron/main.cjs",
@@ -56,6 +56,9 @@
       "node_modules/semver/**",
       "node_modules/tiny-typed-emitter/**",
       "package.json"
+    ],
+    "asarUnpack": [
+      "electron/*.ps1"
     ],
     "directories": {
       "output": "release"

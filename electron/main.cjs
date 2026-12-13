@@ -492,6 +492,7 @@ ipcMain.handle("fs:write-image-metadata", (_e, p, meta) =>
   fsApi.writeImageMetadata(String(p), meta ?? {}),
 );
 ipcMain.handle("fs:read-image-metadata", (_e, p) => fsApi.readImageMetadata(String(p)));
+ipcMain.handle("fs:open-properties", (_e, p) => fsApi.openPropertiesNative(String(p)));
 ipcMain.handle("fs:get-drive-link", (_e, p) => fsApi.getDriveLink(String(p)));
 ipcMain.handle("fs:is-drive-pinned", (_e, p) => fsApi.isDrivePinned(String(p)));
 ipcMain.handle("fs:set-drive-pinned", (_e, p, on) => fsApi.setDrivePinned(String(p), !!on));

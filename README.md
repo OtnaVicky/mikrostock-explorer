@@ -211,6 +211,12 @@ et view;
 - **Aturan tag otomatis**: dari menu Opsi lainnya → Aturan tag otomatis… — pola nama mengandung,
   ekstensi, atau regex dipetakan ke tag tertentu; diterapkan otomatis saat folder dibuka atau manual
   ke folder aktif.
+- **Scroll layar & menu yang berfungsi**: area berkas, panel navigasi, panel detail, dan tampilan ubin
+  kini benar-benar dapat di-scroll dengan wheel/touchpad dua jari beserta indikator scrollbar yang
+  terlihat; menu konteks dan flyout yang panjang dibatasi tingginya dan dapat di-scroll.
+- **Properti bawaan Windows**: perintah Properti (menu konteks / Alt+Enter) untuk berkas, folder, dan
+  drive asli kini membuka lembar properti bawaan Windows; dialog Properti internal tetap dipakai untuk
+  banyak item sekaligus, entri di dalam ZIP, dan mode demo browser.
   (`Ctrl+Shift+T`), siklus tab (`Ctrl+Tab`), klik tengah untuk menutup; tombol Back punya **riwayat** (klik kanan).
 - **Drag & drop**: seret item ke tile folder, kartu drive, baris navigasi, atau breadcrumb untuk memindahkan
   (drive sama) / menyalin (beda drive); tahan `Ctrl` untuk menyalin, `Shift` untuk memindahkan. File dari

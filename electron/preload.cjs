@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld("winApi", {
     openWithApps: (p) => ipcRenderer.invoke("fs:open-with-apps", p),
     writeImageMetadata: (p, meta) => ipcRenderer.invoke("fs:write-image-metadata", p, meta),
     readImageMetadata: (p) => ipcRenderer.invoke("fs:read-image-metadata", p),
+    openProperties: (p) => ipcRenderer.invoke("fs:open-properties", p),
     getDriveLink: (p) => ipcRenderer.invoke("fs:get-drive-link", p),
     isDrivePinned: (p) => ipcRenderer.invoke("fs:is-drive-pinned", p),
     setDrivePinned: (p, on) => ipcRenderer.invoke("fs:set-drive-pinned", p, on),
