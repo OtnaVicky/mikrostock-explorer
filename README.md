@@ -134,6 +134,12 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   kunci ikut terbawa saat berkas diunggah ke situs stok. Penulisan ulang mengganti blok lama dengan bersih.
 - **Halaman pertama PDF asli**: tile dan panel Detail me-render halaman pertama PDF dengan pdf.js
   (bundel lokal) sebagai thumbnail; bila gagal, otomatis turun ke ikon shell Windows.
+- **Impor IPTC dari file**: JPEG/PNG yang sudah memuat IPTC Keywords/Caption (dari kamera, Lightroom,
+  editor lain, atau tulisan Mikrostock Explorer sendiri) dapat diimpor menjadi tag & komentar lewat menu
+  konteks — kata kunci yang belum ada tagnya dibuatkan otomatis, komentar terisi bila masih kosong.
+- **Buka berkas dengan aplikasi bawaan Windows**: klik dua kali foto/video kini membukanya di aplikasi
+  default Windows (Photos/Media Player) seperti Explorer asli; pratinjau internal tetap tersedia lewat
+  menu konteks **Pratinjau**.
 - **Jaringan (SMB) sungguhan**: folder **Jaringan** mendaftar komputer di jaringan lokal via `net view`;
   membuka komputer menampilkan share-nya (share IPC disembunyikan), dan share ditelusuri sebagai folder
   UNC biasa (`\\HOST\share\…`) — termasuk mengetik alamat UNC langsung di address bar. Bila tidak ada

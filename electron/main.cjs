@@ -491,6 +491,7 @@ ipcMain.handle("fs:open-with-apps", (_e, p) => fsApi.openWithApps(String(p)));
 ipcMain.handle("fs:write-image-metadata", (_e, p, meta) =>
   fsApi.writeImageMetadata(String(p), meta ?? {}),
 );
+ipcMain.handle("fs:read-image-metadata", (_e, p) => fsApi.readImageMetadata(String(p)));
 ipcMain.handle("fs:open-terminal", (_e, dir) => fsApi.openTerminalIn(String(dir)));
 ipcMain.handle("window:bounds", (e) => {
   const w = senderWindow(e);

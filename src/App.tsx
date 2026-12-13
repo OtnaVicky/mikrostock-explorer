@@ -1116,10 +1116,6 @@ export default function App() {
       navigate(zipLoc(item.absPath, ""));
       return;
     }
-    if (item.absPath && (isImageItem(item) || isVideoItem(item))) {
-      setPreviewId(item.id);
-      return;
-    }
     if (item.absPath) {
       openRealFile(item);
       return;
@@ -2308,6 +2304,65 @@ export default function App() {
     return pathOfLoc(loc) ?? titleOfLoc(loc, sys);
   };
 
+  const importIptcFor = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    const targets = targetsOf(item).filter(
+      (t) =>
+        t.absPath &&
+        !t.zipPath &&
+        ["JPG", "JPEG", "PNG"].includes((t.ext ?? "").toUpperCase()),
+    );
+    if (!api?.readImageMetadata || !targets.length) return;
+    const idByName = new Map(store.tags.map((t) => [t.name.toLowerCase(), t.id]));
+    let colorIdx = store.tags.filter((t) => t.custom).length;
+    let importedFiles = 0;
+    let importedKeywords = 0;
+    for (const t of targets) {
+      let meta: { title: string; caption: string; keywords: string[] };
+      try {
+        meta = await api.readImageMetadata(t.absPath!);
+      } catch {
+        continue;
+      }
+      if (!meta.keywords.length && !meta.caption && !meta.title) continue;
+      for (const kw of meta.keywords) {
+        const key = kw.toLowerCase();
+        if (!idByName.has(key)) {
+          const tag: TagDef = {
+            id: `custom-${crypto.randomUUID()}`,
+            name: kw,
+            icon: "sell",
+            color: TAG_COLORS[colorIdx++ % TAG_COLORS.length],
+            custom: true,
+          };
+          store.addTag(tag);
+          idByName.set(key, tag.id);
+        }
+      }
+      const existing = getMetaFor(t);
+      const mergedTags = [
+        ...new Set([
+          ...existing.tags,
+          ...meta.keywords
+            .map((k) => idByName.get(k.toLowerCase()))
+            .filter((x): x is string => !!x),
+        ]),
+      ];
+      const captionText = meta.caption || (!existing.comment ? meta.title : "");
+      store.applyMeta(metaKeyOf(t, active.loc), {
+        tags: mergedTags,
+        ...(captionText ? { comment: captionText } : {}),
+      });
+      importedFiles++;
+      importedKeywords += meta.keywords.length;
+    }
+    showToast(
+      importedFiles
+        ? `Metadata diimpor dari ${importedFiles} file (${importedKeywords} kata kunci).`
+        : "Tidak ditemukan IPTC pada file terpilih.",
+    );
+  };
+
   const openNewWindow = (
     loc: string,
     inherit?: { view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy },
@@ -2597,6 +2652,16 @@ export default function App() {
         : [];
       return [
         { type: "item", label: "Buka", bold: true, onClick: () => openItem(item) },
+        ...(item.absPath && (isImageItem(item) || isVideoItem(item))
+          ? [
+              {
+                type: "item" as const,
+                label: "Pratinjau",
+                icon: G.view,
+                onClick: () => setPreviewId(item.id),
+              },
+            ]
+          : []),
         {
           type: "item",
           label: "Buka di jendela baru",
@@ -2642,6 +2707,11 @@ export default function App() {
                 type: "item" as const,
                 label: "Tulis metadata ke file (IPTC)…",
                 onClick: () => void writeMetadataToFiles(item),
+              },
+              {
+                type: "item" as const,
+                label: "Impor metadata dari file (IPTC)…",
+                onClick: () => void importIptcFor(item),
               },
             ]
           : []),

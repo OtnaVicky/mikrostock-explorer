@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld("winApi", {
     getDefaultApp: (ext) => ipcRenderer.invoke("fs:get-default-app", ext),
     openWithApps: (p) => ipcRenderer.invoke("fs:open-with-apps", p),
     writeImageMetadata: (p, meta) => ipcRenderer.invoke("fs:write-image-metadata", p, meta),
+    readImageMetadata: (p) => ipcRenderer.invoke("fs:read-image-metadata", p),
     openTerminalIn: (dir) => ipcRenderer.invoke("fs:open-terminal", dir),
   },
   store: {

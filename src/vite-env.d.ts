@@ -101,6 +101,9 @@ declare global {
       p: string,
       meta: { keywords: string[]; caption: string; title?: string },
     ) => Promise<number>;
+    readImageMetadata: (
+      p: string,
+    ) => Promise<{ title: string; caption: string; keywords: string[] }>;
   }
 
   interface DupGroup {

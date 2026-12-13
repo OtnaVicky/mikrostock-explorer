@@ -1716,6 +1716,172 @@ async function writeImageMetadata(filePath, meta) {
   throw e;
 }
 
+/* ---------------- read IPTC metadata from JPEG/PNG ---------------- */
+
+function parseIptcDatasets(buf) {
+  const out = { title: "", caption: "", keywords: [] };
+  let p = 0;
+  while (p + 5 <= buf.length) {
+    if (buf[p] !== 0x1c) {
+      p++;
+      continue;
+    }
+    const rec = buf[p + 1];
+    const ds = buf[p + 2];
+    let len = buf.readUInt16BE(p + 3);
+    let dataStart = p + 5;
+    if (len & 0x8000) {
+      const lenBytes = len & 0x7fff;
+      if (lenBytes < 1 || lenBytes > 4 || dataStart + lenBytes > buf.length) break;
+      len = 0;
+      for (let i = 0; i < lenBytes; i++) len = len * 256 + buf[dataStart + i];
+      dataStart += lenBytes;
+    }
+    if (dataStart + len > buf.length) break;
+    const text = buf.toString("utf8", dataStart, dataStart + len).trim();
+    if (rec === 2 && ds === 5 && text) out.title = text;
+    else if (rec === 2 && ds === 120 && text) out.caption = text;
+    else if (rec === 2 && ds === 25 && text) {
+      for (const part of text.split(/[,;]/)) {
+        const t = part.trim();
+        if (t) out.keywords.push(t);
+      }
+    }
+    p = dataStart + len;
+  }
+  return out;
+}
+
+function extractPhotoshopIptc(psPayload) {
+  let p = 0;
+  while (p + 11 <= psPayload.length) {
+    if (psPayload.toString("ascii", p, p + 4) !== "8BIM") break;
+    const resId = psPayload.readUInt16BE(p + 4);
+    let q = p + 6;
+    const nameLen = psPayload[q];
+    q += 1 + nameLen;
+    if ((1 + nameLen) % 2 !== 0) q += 1;
+    if (q + 4 > psPayload.length) break;
+    const size = psPayload.readUInt32BE(q);
+    q += 4;
+    if (resId === 0x0404) return psPayload.subarray(q, q + size);
+    p = q + size + (size % 2);
+  }
+  return null;
+}
+
+function readJpegIptc(buf) {
+  const out = { title: "", caption: "", keywords: [] };
+  let p = 2;
+  while (p + 4 <= buf.length) {
+    if (buf[p] !== 0xff) break;
+    const marker = buf[p + 1];
+    if (marker === 0xda || marker === 0xd9) break;
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      p += 2;
+      continue;
+    }
+    const len = buf.readUInt16BE(p + 2);
+    if (len < 2 || p + 2 + len > buf.length) break;
+    if (marker === 0xed && buf.toString("ascii", p + 4, p + 4 + 14) === "Photoshop 3.0\0") {
+      const iptc = extractPhotoshopIptc(buf.subarray(p + 4 + 14, p + 2 + len));
+      if (iptc) {
+        const parsed = parseIptcDatasets(iptc);
+        out.title = parsed.title;
+        out.caption = parsed.caption;
+        out.keywords = parsed.keywords;
+      }
+    }
+    p += 2 + len;
+  }
+  return out;
+}
+
+function applyPngText(out, keyRaw, text) {
+  const key = String(keyRaw).toLowerCase();
+  const v = String(text).trim();
+  if (!v) return;
+  if (key === "title") out.title = v;
+  else if (key === "description" || key === "caption" || key === "comment") out.caption = v;
+  else if (key === "keywords") {
+    for (const part of v.split(/[,;]/)) {
+      const t = part.trim();
+      if (t) out.keywords.push(t);
+    }
+  }
+}
+
+function readPngTexts(buf) {
+  const out = { title: "", caption: "", keywords: [] };
+  let p = 8;
+  while (p + 12 <= buf.length) {
+    const len = buf.readUInt32BE(p);
+    const type = buf.toString("ascii", p + 4, p + 8);
+    const end = p + 12 + len;
+    if (end > buf.length) break;
+    const chunk = buf.subarray(p + 8, p + 8 + len);
+    if (type === "tEXt") {
+      const nul = chunk.indexOf(0);
+      if (nul > 0) applyPngText(out, chunk.toString("latin1", 0, nul), chunk.toString("utf8", nul + 1));
+    } else if (type === "zTXt") {
+      const nul = chunk.indexOf(0);
+      if (nul > 0 && chunk[nul + 1] === 0) {
+        try {
+          applyPngText(out, chunk.toString("latin1", 0, nul), zlib.inflateSync(chunk.subarray(nul + 2)).toString("utf8"));
+        } catch {}
+      }
+    } else if (type === "iTXt") {
+      const nul = chunk.indexOf(0);
+      if (nul > 0) {
+        const key = chunk.toString("latin1", 0, nul);
+        const compressed = chunk[nul + 1] === 1;
+        let q = nul + 3;
+        const langEnd = chunk.indexOf(0, q);
+        if (langEnd >= 0) {
+          const transEnd = chunk.indexOf(0, langEnd + 1);
+          if (transEnd >= 0) {
+            let data = chunk.subarray(transEnd + 1);
+            if (compressed) {
+              try {
+                data = zlib.inflateSync(data);
+              } catch {}
+            }
+            applyPngText(out, key, data.toString("utf8"));
+          }
+        }
+      }
+    }
+    if (type === "IEND") break;
+    p = end;
+  }
+  return out;
+}
+
+async function readImageMetadata(filePath) {
+  const p = String(filePath);
+  const lower = p.toLowerCase();
+  const buf = await fsp.readFile(p);
+  let result;
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) result = readJpegIptc(buf);
+  else if (lower.endsWith(".png")) result = readPngTexts(buf);
+  else {
+    const e = new Error("pembacaan metadata hanya mendukung JPEG dan PNG");
+    e.code = "EUNSUPPORTED";
+    throw e;
+  }
+  const seen = new Set();
+  const keywords = [];
+  for (const k of result.keywords) {
+    const t = String(k).trim();
+    const id = t.toLowerCase();
+    if (t && !seen.has(id)) {
+      seen.add(id);
+      keywords.push(t);
+    }
+  }
+  return { title: result.title || "", caption: result.caption || "", keywords };
+}
+
 module.exports = {
   listDir,
   statItem,
@@ -1754,6 +1920,7 @@ module.exports = {
   getDefaultApp,
   openWithApps,
   writeImageMetadata,
+  readImageMetadata,
   terminalLaunchFor,
   openTerminalIn,
   readJsonFile,
