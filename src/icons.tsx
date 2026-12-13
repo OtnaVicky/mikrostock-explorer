@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from "react";
+import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
 import type { FsItem } from "./data";
 
 /** Glyphs from the "Segoe Fluent Icons" font that ships with Windows 11. */
@@ -114,7 +114,54 @@ export function MSym({
 /*  Vector icons                                                       */
 /* ------------------------------------------------------------------ */
 
+/** File-icon theme: "stroke" = current light page style, "fill" = gradient-filled pages. */
+export type IconTheme = "stroke" | "fill";
+
+const IconThemeContext = createContext<IconTheme>("stroke");
+
+export function IconThemeProvider({ value, children }: { value: IconTheme; children: ReactNode }) {
+  return <IconThemeContext.Provider value={value}>{children}</IconThemeContext.Provider>;
+}
+
+export function useIconTheme(): IconTheme {
+  return useContext(IconThemeContext);
+}
+
+/** Official Google Drive mark (triangular three-band logo, redrawn geometrically). */
+export function GoogleDriveIcon({ size = 48 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <polygon points="24,4 5,38 15.5,32 24,20" fill="#34A853" />
+      <polygon points="24,4 24,20 32.5,32 43,38" fill="#FBBC04" />
+      <polygon points="5,38 15.5,32 32.5,32 43,38" fill="#4285F4" />
+    </svg>
+  );
+}
+
+/** Official OneDrive mark (blue cloud, redrawn). */
+export function OneDriveIcon({ size = 48 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        d="M36.7 21.5c-1.3-4.9-5.8-8.5-11.2-8.5-4.1 0-7.7 2.1-9.8 5.3C11.5 19 8.5 22.1 8.5 26c0 4.4 3.6 8 8 8h20.2c3.9 0 7-3.1 7-7 0-2.9-1.8-5.4-4.3-6.5z"
+        fill="#0364B8"
+        transform="translate(-1.5,2) scale(0.96)"
+      />
+      <path d="M14 34h24" stroke="#0364B8" strokeWidth={0} />
+    </svg>
+  );
+}
+
+export function isGoogleDriveItem(item: FsItem): boolean {
+  return item.kind === "drive" && /google drive/i.test(item.name);
+}
+
+export function isOneDriveItem(item: FsItem): boolean {
+  return item.kind === "folder" && /^onedrive/i.test(item.name.trim());
+}
+
 export function FolderIcon({ size = 48 }: { size?: number }) {
+  const isFill = useIconTheme() === "fill";
   const raw = useId();
   const uid = raw.replace(/[^a-zA-Z0-9]/g, "");
   const back = `fb${uid}`;
@@ -126,16 +173,16 @@ export function FolderIcon({ size = 48 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id={back} x1="24" y1="9" x2="24" y2="26" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#F8C55A" />
-          <stop offset="1" stopColor="#E9A436" />
+          <stop stopColor={isFill ? "#FBD37C" : "#F8C55A"} />
+          <stop offset="1" stopColor={isFill ? "#EE9B2E" : "#E9A436"} />
         </linearGradient>
         <linearGradient id={front} x1="24" y1="20" x2="24" y2="42" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FFE08A" />
-          <stop offset="0.55" stopColor="#FFC93C" />
-          <stop offset="1" stopColor="#F7B733" />
+          <stop stopColor={isFill ? "#FFECB3" : "#FFE08A"} />
+          <stop offset="0.55" stopColor={isFill ? "#FFD35C" : "#FFC93C"} />
+          <stop offset="1" stopColor={isFill ? "#FFB800" : "#F7B733"} />
         </linearGradient>
         <linearGradient id={blue} x1="24" y1="33" x2="24" y2="42" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#3B9BE4" />
+          <stop stopColor={isFill ? "#4FB3FF" : "#3B9BE4"} />
           <stop offset="1" stopColor="#0F6CBD" />
         </linearGradient>
         <clipPath id={`fc${uid}`}>
@@ -156,6 +203,7 @@ export function FolderIcon({ size = 48 }: { size?: number }) {
 }
 
 export function DriveIcon({ size = 48 }: { size?: number }) {
+  const isFill = useIconTheme() === "fill";
   const raw = useId();
   const uid = raw.replace(/[^a-zA-Z0-9]/g, "");
   const body = `db${uid}`;
@@ -164,9 +212,9 @@ export function DriveIcon({ size = 48 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id={body} x1="24" y1="18" x2="24" y2="39" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FFFFFF" />
-          <stop offset="0.5" stopColor="#E4E4E4" />
-          <stop offset="1" stopColor="#C6C6C6" />
+          <stop stopColor={isFill ? "#DBEEFF" : "#FFFFFF"} />
+          <stop offset="0.5" stopColor={isFill ? "#7FB8EC" : "#E4E4E4"} />
+          <stop offset="1" stopColor={isFill ? "#2F7FD0" : "#C6C6C6"} />
         </linearGradient>
         <linearGradient id={top} x1="24" y1="11" x2="24" y2="19" gradientUnits="userSpaceOnUse">
           <stop stopColor="#FFFFFF" />
@@ -186,7 +234,7 @@ export function DriveIcon({ size = 48 }: { size?: number }) {
         stroke="rgba(0,0,0,.3)"
         strokeWidth="1"
       />
-      <rect x="10" y="23.5" width="11" height="6.5" rx="1.6" fill="#2B88D8" />
+      <rect x="10" y="23.5" width="11" height="6.5" rx="1.6" fill={isFill ? "#FFFFFF" : "#2B88D8"} />
       <rect x="24" y="24.8" width="14" height="1.8" rx="0.9" fill="rgba(0,0,0,.18)" />
       <rect x="24" y="28.4" width="10" height="1.8" rx="0.9" fill="rgba(0,0,0,.12)" />
       <circle cx="37" cy="34" r="1.7" fill="#5C9A3C" fillOpacity="0.9" />
@@ -356,10 +404,140 @@ const ACCENT: Record<string, string> = {
   INI: "#9A9A9A",
 };
 
+type FillCategory = "image" | "video" | "audio" | "archive" | "app" | "code" | "pdf" | "doc" | "sheet" | "slides" | "text" | "default";
+
+const FILL_GRADIENTS: Record<FillCategory, [string, string]> = {
+  image: ["#34D399", "#0E9BB5"],
+  video: ["#8B7CFF", "#3B5BFF"],
+  audio: ["#F472B6", "#9333EA"],
+  archive: ["#FDBA4C", "#F97316"],
+  app: ["#38BDF8", "#2563EB"],
+  code: ["#2DD4BF", "#0F766E"],
+  pdf: ["#FB7185", "#DC2626"],
+  doc: ["#60A5FA", "#1D4ED8"],
+  sheet: ["#4ADE80", "#15803D"],
+  slides: ["#FB923C", "#EA580C"],
+  text: ["#A8B8C8", "#64748B"],
+  default: ["#9DB4C8", "#5B7A99"],
+};
+
+function fillCategoryOf(ext: string): FillCategory {
+  if (["JPG", "JPEG", "PNG", "GIF", "BMP", "WEBP", "AVIF", "TIF", "TIFF", "ICO", "HEIC", "PSD", "AI", "EPS", "SVG"].includes(ext)) return "image";
+  if (["MP4", "MKV", "AVI", "MOV", "WEBM", "M4V", "WMV"].includes(ext)) return "video";
+  if (["MP3", "WAV", "FLAC", "AAC", "OGG", "OPUS", "M4A"].includes(ext)) return "audio";
+  if (["ZIP", "RAR", "7Z", "TAR", "GZ", "BZ2", "XZ", "ISO", "IMG"].includes(ext)) return "archive";
+  if (["EXE", "MSI", "COM", "MSC", "BAT", "CMD", "SCR", "APK", "APPX", "MSIX"].includes(ext)) return "app";
+  if (["JS", "TS", "JSX", "TSX", "JSON", "HTML", "HTM", "CSS", "XML", "PY", "JAVA", "C", "CPP", "CS", "GO", "RS", "PHP", "RB"].includes(ext)) return "code";
+  if (ext === "PDF") return "pdf";
+  if (["DOC", "DOCX", "ODT", "RTF"].includes(ext)) return "doc";
+  if (["XLS", "XLSX", "ODS", "CSV"].includes(ext)) return "sheet";
+  if (["PPT", "PPTX", "ODP"].includes(ext)) return "slides";
+  if (["TXT", "MD", "LOG"].includes(ext)) return "text";
+  return "default";
+}
+
+function FillGlyph({ category }: { category: FillCategory }) {
+  switch (category) {
+    case "image":
+      return (
+        <>
+          <circle cx="20.2" cy="12.2" r="2.4" fill="#FFFFFF" />
+          <path d="M8.5 26.5 14 19l3.6 4.2 3-3.4L24.5 26.5z" fill="#FFFFFF" fillOpacity={0.95} />
+        </>
+      );
+    case "video":
+      return <path d="M14.2 13.4l6.6 3.6-6.6 3.6z" fill="#FFFFFF" />;
+    case "audio":
+      return (
+        <>
+          <path d="M18.6 20.4v-8.6l5-1.2v7.6" stroke="#FFFFFF" strokeWidth="1.9" strokeLinecap="round" fill="none" />
+          <circle cx="15" cy="21.4" r="2.4" fill="#FFFFFF" />
+          <circle cx="20.9" cy="19.4" r="2.4" fill="#FFFFFF" />
+        </>
+      );
+    case "archive":
+      return (
+        <>
+          <rect x="15.7" y="11.5" width="1.8" height="13" rx="0.6" fill="rgba(0,0,0,0.38)" />
+          <rect x="14.9" y="13.4" width="3.4" height="1.3" rx="0.4" fill="#FFFFFF" />
+          <rect x="14.9" y="16.6" width="3.4" height="1.3" rx="0.4" fill="#FFFFFF" />
+          <rect x="14.9" y="19.8" width="3.4" height="1.3" rx="0.4" fill="#FFFFFF" />
+        </>
+      );
+    case "app":
+      return (
+        <>
+          <rect x="10" y="10.8" width="13" height="12.4" rx="1.8" fill="none" stroke="#FFFFFF" strokeWidth="1.9" />
+          <path d="M10 14.6h13" stroke="#FFFFFF" strokeWidth="1.9" />
+          <circle cx="16.5" cy="19.4" r="2.6" fill="none" stroke="#FFFFFF" strokeWidth="1.8" />
+        </>
+      );
+    case "code":
+      return (
+        <>
+          <path d="M13.2 13.2 9.6 17.4l3.6 4.2" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M18.6 12.6l-2.7 9.4" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+          <path d="M19.8 13.2l3.6 4.2-3.6 4.2" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </>
+      );
+    default:
+      return (
+        <>
+          <rect x="11" y="13" width="11" height="1.9" rx="0.95" fill="#FFFFFF" fillOpacity={0.92} />
+          <rect x="11" y="17" width="8.6" height="1.9" rx="0.95" fill="#FFFFFF" fillOpacity={0.72} />
+          <rect x="11" y="21" width="10" height="1.9" rx="0.95" fill="#FFFFFF" fillOpacity={0.52} />
+        </>
+      );
+  }
+}
+
+function FillFileIcon({ item, size = 16 }: { item: FsItem; size?: number }) {
+  const raw = useId();
+  const uid = raw.replace(/[^a-zA-Z0-9]/g, "");
+  const gid = `fg${uid}`;
+  const ext = (item.ext ?? "").toUpperCase();
+  const category = fillCategoryOf(ext);
+  const [c1, c2] = FILL_GRADIENTS[category];
+  const badge = BADGE[ext];
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={gid} x1="16" y1="2" x2="16" y2="30" gradientUnits="userSpaceOnUse">
+          <stop stopColor={c1} />
+          <stop offset="1" stopColor={c2} />
+        </linearGradient>
+      </defs>
+      <path d={PAGE} fill={`url(#${gid})`} />
+      <path d="M18.3 2.6 25.4 9.7h-5.2a1.9 1.9 0 0 1-1.9-1.9z" fill="#FFFFFF" fillOpacity={0.45} />
+      <FillGlyph category={category} />
+      {badge && (
+        <>
+          <rect x="9.4" y="18.4" width="13.2" height="8.2" rx="1.6" fill="#FFFFFF" fillOpacity={0.95} />
+          <text
+            x="16"
+            y="24.9"
+            textAnchor="middle"
+            fontSize={badge.label.length > 1 ? 5.2 : 6.6}
+            fontFamily="Segoe UI, sans-serif"
+            fontWeight="700"
+            fill={badge.bg}
+          >
+            {badge.label}
+          </text>
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function FileIcon({ item, size = 16 }: { item: FsItem; size?: number }) {
+  const theme = useIconTheme();
+  if (isGoogleDriveItem(item)) return <GoogleDriveIcon size={size} />;
+  if (isOneDriveItem(item)) return <OneDriveIcon size={size} />;
   if (item.kind === "folder") return <FolderIcon size={size} />;
   if (item.kind === "drive") return <DriveIcon size={size} />;
   if (item.kind === "shortcut") return <ShortcutIcon size={size} />;
+  if (theme === "fill") return <FillFileIcon item={item} size={size} />;
 
   const ext = (item.ext ?? "").toUpperCase();
   const accent = ACCENT[ext] ?? "#5C6B7A";

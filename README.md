@@ -231,6 +231,14 @@ et view;
 - **Pencarian isi file**: dengan toggle Isi file pada bar pencarian, pencarian juga menyisir isi berkas
   teks (≤2 MB) secara rekursif dan menampilkan cuplikan dengan kata kunci yang disorot; klik hasil
   membukanya di aplikasi bawaan.
+- **Urutan Jenis ala Windows**: saat menaik, folder selalu pertama; sortir/pengelompokan Jenis mengikuti
+  Folder → Aplikasi (EXE) → Arsip (ZIP/RAR) → Dokumen (PDF dkk.) → File desain (PSD dkk.) → Video →
+  Foto → Audio → Lainnya, sama seperti susunan di Explorer.
+- **Dua tema ikon berkas**: gaya Garis (Stroke) seperti selama ini, atau Isi gradasi (Fill) dengan halaman
+  bergradasi warna elegan per kategori — dapat diganti dari menu Opsi lainnya → Tema ikon gradasi atau
+  Opsi Folder → Tampilan; pilihan tersimpan.
+- **Ikon resmi OneDrive & Google Drive**: navigasi dan ubin drive kini memakai markah resmi masing-masing
+  (awan biru OneDrive dan segitiga tiga warna Google Drive) yang digambar ulang sebagai SVG.
   (`Ctrl+Shift+T`), siklus tab (`Ctrl+Tab`), klik tengah untuk menutup; tombol Back punya **riwayat** (klik kanan).
 - **Drag & drop**: seret item ke tile folder, kartu drive, baris navigasi, atau breadcrumb untuk memindahkan
   (drive sama) / menyalin (beda drive); tahan `Ctrl` untuk menyalin, `Shift` untuk memindahkan. File dari

@@ -1,6 +1,6 @@
 import { useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
 import { dirLoc, driveLabel, isDirLoc, isUnderPath, pathOfLoc, type DriveInfo } from "../fs";
-import { DriveIcon, G, Icon } from "../icons";
+import { DriveIcon, G, GoogleDriveIcon, Icon, OneDriveIcon } from "../icons";
 
 interface NavRowProps {
   icon: ReactNode;
@@ -98,7 +98,7 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
               onDragLeave={() => onDragOverDest(null)}
               onDrop={(e) => onDropDest(resolveLoc("OneDrive"), e)}
             >
-              <Icon g={G.cloud} size={14} className="nav-header-icon" />
+              <OneDriveIcon size={16} />
               <span>OneDrive</span>
             </button>
             <button
@@ -110,7 +110,7 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
               <Icon g={G.chevronDown} size={10} className={"nav-header-chevron" + (onedriveOpen ? "" : " closed")} />
             </button>
           </div>
-          {onedriveOpen && folderRow("OneDrive", <Icon g={G.cloud} size={16} />, "OneDrive - Personal", 1)}
+          {onedriveOpen && folderRow("OneDrive", <OneDriveIcon size={16} />, "OneDrive - Personal", 1)}
         </div>
 
         <div className="nav-group">
@@ -149,7 +149,13 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
                 drives.map((d) => (
                   <NavRow
                     key={d.letter}
-                    icon={<DriveIcon size={16} />}
+                    icon={
+                      /google drive/i.test(d.label) ? (
+                        <GoogleDriveIcon size={16} />
+                      ) : (
+                        <DriveIcon size={16} />
+                      )
+                    }
                     label={driveLabel(d)}
                     active={locActive(dirLoc(d.path))}
                     depth={1}

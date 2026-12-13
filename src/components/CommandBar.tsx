@@ -29,6 +29,8 @@ interface Props {
   onDuplicates: () => void;
   onTagRules: () => void;
   onMapNetworkDrive: () => void;
+  iconThemeFilled: boolean;
+  onToggleIconTheme: () => void;
   duplicatesDisabled?: boolean;
   onUndo: () => void;
   onRedo: () => void;
@@ -77,6 +79,8 @@ export function CommandBar({
   onDuplicates,
   onTagRules,
   onMapNetworkDrive,
+  iconThemeFilled,
+  onToggleIconTheme,
   duplicatesDisabled,
   onUndo,
   onRedo,
@@ -551,6 +555,15 @@ export function CommandBar({
               }}
             />
             <MenuItem
+              label="Tema ikon gradasi"
+              iconNode={<Icon g={G.picture} size={16} />}
+              checked={iconThemeFilled}
+              onClick={() => {
+                close();
+                onToggleIconTheme();
+              }}
+            />
+            <MenuItem
               label="Opsi"
               iconNode={<MSym name="tune" size={16} />}
               onClick={() => {
@@ -608,7 +621,7 @@ export function CommandBar({
               icon={G.info}
               onClick={() => {
                 close();
-                onAction("Mikrostock Explorer 0.16.0 — tiruan UI, bukan bagian dari Microsoft.");
+                onAction("Mikrostock Explorer 0.17.0 — tiruan UI, bukan bagian dari Microsoft.");
               }}
             />
           </>

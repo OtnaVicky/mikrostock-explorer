@@ -1,14 +1,16 @@
 import { useState } from "react";
 import type { FolderOpts } from "../types";
-import { G, Icon, MSym } from "../icons";
+import { G, Icon, MSym, type IconTheme } from "../icons";
 
 interface Props {
   opts: FolderOpts;
   onChange: (patch: Partial<FolderOpts>) => void;
+  iconTheme?: IconTheme;
+  onIconTheme?: (t: IconTheme) => void;
   onClose: () => void;
 }
 
-export function FolderOptionsDialog({ opts, onChange, onClose }: Props) {
+export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIconTheme, onClose }: Props) {
   const [tab, setTab] = useState<"umum" | "tampilan" | "pencarian">("tampilan");
 
   return (
@@ -114,6 +116,28 @@ export function FolderOptionsDialog({ opts, onChange, onClose }: Props) {
               File tersembunyi adalah file yang namanya diawali titik atau memiliki atribut Tersembunyi.
               Pengaturan ini langsung berlaku.
             </p>
+            <div className="fopt-label" style={{ marginTop: 14 }}>
+              Tema ikon file
+            </div>
+            <label className="fopt-row">
+              <input
+                type="radio"
+                name="fopt-icon-theme"
+                checked={iconTheme === "stroke"}
+                onChange={() => onIconTheme?.("stroke")}
+              />
+              Garis (Stroke) — gaya terang seperti sekarang
+            </label>
+            <label className="fopt-row">
+              <input
+                type="radio"
+                name="fopt-icon-theme"
+                checked={iconTheme === "fill"}
+                onChange={() => onIconTheme?.("fill")}
+              />
+              Isi gradasi (Fill) — warna gradasi penuh ala ikon Windows 11
+            </label>
+            <p className="fopt-note">Berlaku langsung untuk semua ikon berkas, folder, dan drive.</p>
           </div>
         )}
 

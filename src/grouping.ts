@@ -46,6 +46,42 @@ function sizeGroup(item: FsItem): GroupInfo {
   return { key: "gt1g", label: "Lebih dari 1 GB", ord: 4 };
 }
 
+const TYPE_CATEGORY_DEFS: { label: string; exts: string[] }[] = [
+  { label: "Aplikasi", exts: ["EXE", "COM", "MSC", "BAT", "CMD", "SCR", "MSI", "APPX", "APPXBUNDLE", "MSIX", "APK"] },
+  { label: "Arsip", exts: ["ZIP", "RAR", "7Z", "TAR", "GZ", "BZ2", "XZ", "ISO", "IMG", "DMG", "CAB", "JAR", "WAR"] },
+  {
+    label: "Dokumen",
+    exts: ["PDF", "DOC", "DOCX", "XLS", "XLSX", "PPT", "PPTX", "ODT", "ODS", "ODP", "RTF", "TXT", "MD", "CSV"],
+  },
+  {
+    label: "File desain",
+    exts: [
+      "PSD", "AI", "EPS", "SVG", "SKETCH", "FIG", "XD", "INDD", "CR2", "NEF", "ARW", "DNG", "ORF", "RW2", "RAF",
+    ],
+  },
+  { label: "Video", exts: ["MP4", "MKV", "AVI", "MOV", "WEBM", "M4V", "WMV", "MPG", "MPEG", "FLV", "3GP", "TS", "M2TS"] },
+  {
+    label: "Foto",
+    exts: ["JPG", "JPEG", "PNG", "GIF", "WEBP", "BMP", "AVIF", "TIF", "TIFF", "HEIC", "HEIF", "ICO", "CUR"],
+  },
+  { label: "Audio", exts: ["MP3", "WAV", "FLAC", "AAC", "OGG", "OPUS", "M4A", "WMA", "AIF", "AIFF"] },
+];
+
+const TYPE_CATEGORY_BY_EXT = new Map<string, number>();
+TYPE_CATEGORY_DEFS.forEach((c, i) => c.exts.forEach((e) => TYPE_CATEGORY_BY_EXT.set(e, i + 1)));
+
+/**
+ * Windows-style ascending type ordering:
+ * Folder → Aplikasi (EXE) → Arsip (ZIP/RAR) → Dokumen (PDF dkk.) →
+ * File desain (PSD dkk.) → Video → Foto → Audio → Lainnya.
+ */
+export function typeCategoryOf(item: FsItem): { rank: number; label: string } {
+  if (item.kind === "folder" || item.kind === "drive") return { rank: 0, label: "Folder" };
+  const rank = TYPE_CATEGORY_BY_EXT.get((item.ext ?? "").toUpperCase());
+  if (rank) return { rank, label: TYPE_CATEGORY_DEFS[rank - 1].label };
+  return { rank: TYPE_CATEGORY_DEFS.length + 1, label: "Lainnya" };
+}
+
 /** Bucket an item for "Kelompokkan menurut" (group-by headers). */
 export function groupOf(item: FsItem, groupBy: GroupBy): GroupInfo {
   switch (groupBy) {
@@ -54,8 +90,8 @@ export function groupOf(item: FsItem, groupBy: GroupBy): GroupInfo {
     case "size":
       return sizeGroup(item);
     case "type": {
-      const label = item.type ?? "File";
-      return { key: `t:${label.toLowerCase()}`, label, ord: 0 };
+      const c = typeCategoryOf(item);
+      return { key: `cat:${c.rank}`, label: c.label, ord: c.rank };
     }
     case "name": {
       const ch = (item.name.match(/^[A-Za-z]/)?.[0] ?? "").toUpperCase();

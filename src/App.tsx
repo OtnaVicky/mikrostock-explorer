@@ -69,9 +69,9 @@ import {
   type SysInfo,
 } from "./fs";
 import type { ConflictItem, CopyDecision } from "./fs";
-import { groupOf } from "./grouping";
+import { groupOf, typeCategoryOf } from "./grouping";
 import type { ExportRow, ImportPlan } from "./fs";
-import { G, Icon } from "./icons";
+import { G, Icon, IconThemeProvider, type IconTheme } from "./icons";
 import { fmtSize } from "./format";
 import { LABELS, TAG_COLORS, type TagDef } from "./meta";
 import { metaKeyOf, useMetaStore } from "./store";
@@ -574,6 +574,14 @@ export default function App() {
       localStorage.setItem("mse-tag-rules-auto", tagRulesAuto ? "1" : "0");
     } catch {}
   }, [tagRulesAuto]);
+  const [iconTheme, setIconTheme] = useState<IconTheme>(() =>
+    localStorage.getItem("mse-icon-theme") === "fill" ? "fill" : "stroke",
+  );
+  useEffect(() => {
+    try {
+      localStorage.setItem("mse-icon-theme", iconTheme);
+    } catch {}
+  }, [iconTheme]);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const manualCheckRef = useRef(false);
   const closedTabsRef = useRef<{ loc: string; view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy }[]>([]);
@@ -840,12 +848,24 @@ export default function App() {
       case "date":
         result = (a.ts ?? 0) - (b.ts ?? 0);
         break;
-      case "type":
-        result = (a.type ?? "").localeCompare(b.type ?? "", "id") || a.name.localeCompare(b.name, "id");
+      case "type": {
+        const ca = typeCategoryOf(a);
+        const cb = typeCategoryOf(b);
+        result =
+          ca.rank - cb.rank ||
+          (a.ext ?? "").localeCompare(b.ext ?? "", "id") ||
+          a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" });
         break;
+      }
       case "size":
         result = (a.bytes ?? 0) - (b.bytes ?? 0);
         break;
+    }
+    if (active.sortKey !== "type") {
+      // Windows-style: folders first when ascending (all files last), reversed when descending.
+      const fa = a.kind === "folder" || a.kind === "drive" ? 0 : 1;
+      const fb = b.kind === "folder" || b.kind === "drive" ? 0 : 1;
+      if (fa !== fb) result = fa - fb;
     }
     return result * active.sortDir;
   });
@@ -3468,6 +3488,7 @@ export default function App() {
   });
 
   return (
+    <IconThemeProvider value={iconTheme}>
     <div
       className="app"
       onDragOver={(e) => {
@@ -3527,6 +3548,10 @@ export default function App() {
         onDuplicates={() => setShowDuplicates(true)}
               onTagRules={() => setShowTagRules(true)}
               onMapNetworkDrive={() => setShowNetDrive(true)}
+              iconThemeFilled={iconTheme === "fill"}
+              onToggleIconTheme={() =>
+                setIconTheme((t) => (t === "fill" ? "stroke" : "fill"))
+              }
         onUndo={() => void runUndo()}
         onRedo={() => void runRedo()}
         canUndo={undoStack.length > 0}
@@ -3758,6 +3783,8 @@ export default function App() {
         <FolderOptionsDialog
           opts={folderOpts}
           onChange={updateFolderOpts}
+          iconTheme={iconTheme}
+          onIconTheme={setIconTheme}
           onClose={() => setShowFolderOpts(false)}
         />
       )}
@@ -3890,5 +3917,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </IconThemeProvider>
   );
 }

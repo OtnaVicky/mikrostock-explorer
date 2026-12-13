@@ -3,7 +3,7 @@ import type { FsItem, FolderView } from "../data";
 import { fmtCapacity, fmtDate, fmtSize } from "../format";
 import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor, mediaUrlForPath, shellThumbEligible } from "../fs";
 import { groupOf } from "../grouping";
-import { DriveIcon, FileIcon, G, Icon } from "../icons";
+import { DriveIcon, FileIcon, G, GoogleDriveIcon, Icon, isGoogleDriveItem } from "../icons";
 import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
 import type { GroupBy, SearchDate, SearchKind, SearchSize, SortKey, ViewMode } from "../types";
 import { LabelBadge, TagChip, TagDot } from "./Chip";
@@ -1150,7 +1150,11 @@ function TilesList({
                   ) : isVideoItem(item) && item.absPath ? (
                     <VideoPoster item={item} className="tile-row-thumb" iconSize={40} />
                   ) : isDrive ? (
-                    <DriveIcon size={40} />
+                    isGoogleDriveItem(item) ? (
+                      <GoogleDriveIcon size={40} />
+                    ) : (
+                      <DriveIcon size={40} />
+                    )
                   ) : shellThumbEligible(item) ? (
                     <DocThumbImage item={item} className="tile-row-thumb shell-thumb-img" iconSize={40} />
                   ) : eligibleShellIcon(item) ? (
