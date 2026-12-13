@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FsItem } from "../data";
 import { G, Icon, MSym } from "../icons";
 
@@ -25,7 +25,37 @@ const splitName = (item: FsItem): { base: string; ext: string } => {
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function BatchRenameDialog({ items, onApply, onClose }: Props) {
-  const [mode, setMode] = useState<"replace" | "enumerate">("replace");
+  const [mode, setMode] = useState<"replace" | "enumerate" | "exifdate">("replace");
+  const [exifTemplate, setExifTemplate] = useState("{YYYY}-{MM}-{DD}_{hh}{mm}{ss}_{original}");
+  const [exifTs, setExifTs] = useState<Record<string, number>>({});
+  const [exifLoading, setExifLoading] = useState(false);
+
+  // Fetch EXIF capture dates for the "Tanggal EXIF" mode (JPEG/TIFF).
+  useEffect(() => {
+    if (mode !== "exifdate") return;
+    const api = window.winApi?.fs;
+    const targets = items.filter((i) => i.absPath && i.kind === "file");
+    if (!api?.getExif || !targets.length) return;
+    let cancelled = false;
+    setExifLoading(true);
+    void (async () => {
+      const found: Record<string, number> = {};
+      for (const t of targets) {
+        try {
+          const ex = await api.getExif(t.absPath!);
+          const ts = (ex as { dateTakenTs?: number } | null)?.dateTakenTs;
+          if (typeof ts === "number" && ts > 0) found[t.id] = ts;
+        } catch {}
+      }
+      if (!cancelled) {
+        setExifTs((prev) => ({ ...prev, ...found }));
+        setExifLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, items]);
   const [find, setFind] = useState("");
   const [replace, setReplace] = useState("");
   const [useRegex, setUseRegex] = useState(false);
@@ -57,9 +87,24 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
         if (regex) {
           newBase = base.replace(regex, useRegex ? replace : replace.replace(/\$/g, "$$$$"));
         }
-      } else {
+      } else if (mode === "enumerate") {
         const num = String(startNum + idx).padStart(pad, "0");
         newBase = template.replace(/\{n\}/g, num).replace(/\{original\}/g, base);
+      } else {
+        // "exifdate": name built from EXIF capture date (fallback: modified time).
+        const ts = exifTs[item.id] ?? item.ts ?? 0;
+        const d = new Date(ts);
+        const p2 = (n: number) => String(n).padStart(2, "0");
+        const num = String(startNum + idx).padStart(pad, "0");
+        newBase = exifTemplate
+          .replace(/\{YYYY\}/g, String(d.getFullYear()))
+          .replace(/\{MM\}/g, p2(d.getMonth() + 1))
+          .replace(/\{DD\}/g, p2(d.getDate()))
+          .replace(/\{hh\}/g, p2(d.getHours()))
+          .replace(/\{mm\}/g, p2(d.getMinutes()))
+          .replace(/\{ss\}/g, p2(d.getSeconds()))
+          .replace(/\{original\}/g, base)
+          .replace(/\{n\}/g, num);
       }
       const newName = ext ? `${newBase}.${ext}` : newBase;
       const changed = changedOf(item, newName);
@@ -74,7 +119,7 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
       return { item, newName, changed, error: err };
     });
     return { rows: out, regexError: regErr };
-  }, [items, mode, find, replace, useRegex, caseSensitive, template, startNum, pad]);
+  }, [items, mode, find, replace, useRegex, caseSensitive, template, startNum, pad, exifTemplate, exifTs]);
 
   const applyPairs = rows.filter((r) => checked.has(r.item.id) && r.changed && !r.error);
   const blockingError = rows.some((r) => checked.has(r.item.id) && r.changed && r.error);
@@ -134,6 +179,10 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
             <input type="radio" name="batch-mode" checked={mode === "enumerate"} onChange={() => setMode("enumerate")} />
             Beri nomor berurutan dari templat
           </label>
+          <label className="fopt-row">
+            <input type="radio" name="batch-mode" checked={mode === "exifdate"} onChange={() => setMode("exifdate")} />
+            Berdasarkan tanggal EXIF foto
+          </label>
         </div>
 
         {mode === "replace" ? (
@@ -155,7 +204,7 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
               Bedakan huruf besar/kecil
             </label>
           </>
-        ) : (
+        ) : mode === "enumerate" ? (
           <>
             <div className="dialog-field">
               <span>Templat nama:</span>
@@ -184,6 +233,57 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
                 </select>
               </label>
             </div>
+          </>
+        ) : (
+          <>
+            <div className="dialog-field">
+              <span>Templat tanggal:</span>
+              <input value={exifTemplate} spellCheck={false} onChange={(e) => setExifTemplate(e.target.value)} />
+              <p className="fopt-note" style={{ marginLeft: 0 }}>
+                Token: {"{YYYY} {MM} {DD} {hh} {mm} {ss}"} dari EXIF DateTimeOriginal, {"{original}"} = nama lama,{" "}
+                {"{n}"} = nomor urut.
+                {exifLoading ? " Membaca EXIF…" : ""}
+              </p>
+            </div>
+            <div className="dialog-field">
+              <span>Preset:</span>
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) setExifTemplate(e.target.value);
+                }}
+              >
+                <option value="">Pilih preset…</option>
+                <option value="{YYYY}-{MM}-{DD}_{hh}{mm}{ss}_{original}">2026-12-13_143022_asli</option>
+                <option value="IMG_{YYYY}{MM}{DD}_{hh}{mm}{ss}_{n}">IMG_20261213_143022_1</option>
+                <option value="{YYYY}{MM}{DD} - {original}">{`20261213 - asli`}</option>
+                <option value="{YYYY}-{MM}-{DD}">{`2026-12-13 (tanggal saja)`}</option>
+              </select>
+            </div>
+            <div className="wizard-loc-row">
+              <label className="batch-num-label">
+                Mulai dari
+                <input
+                  type="number"
+                  value={startNum}
+                  min={0}
+                  onChange={(e) => setStartNum(Number(e.target.value) || 0)}
+                />
+              </label>
+              <label className="batch-num-label">
+                Nol di depan
+                <select value={pad} onChange={(e) => setPad(Number(e.target.value))}>
+                  <option value={0}>Tidak ada</option>
+                  <option value={2}>2 digit (01)</option>
+                  <option value={3}>3 digit (001)</option>
+                  <option value={4}>4 digit (0001)</option>
+                </select>
+              </label>
+            </div>
+            <p className="fopt-note" style={{ marginLeft: 0 }}>
+              Foto tanpa EXIF memakai tanggal modifikasi file. Gabungkan {"{original}"} atau {"{n}"} bila beberapa foto
+              berbagi detik yang sama agar tidak bentrok.
+            </p>
           </>
         )}
 

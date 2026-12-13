@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("winApi", {
   toggleMaximize: () => ipcRenderer.send("window:toggle-maximize"),
   close: () => ipcRenderer.send("window:close"),
   getWindowBounds: () => ipcRenderer.invoke("window:bounds"),
+  copyText: (text) => ipcRenderer.invoke("app:copy-text", text),
   newWindow: (opts) => ipcRenderer.invoke("window:new", opts),
   isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
   onMaximizeChange: (cb) => {
@@ -60,6 +61,9 @@ contextBridge.exposeInMainWorld("winApi", {
     openWithApps: (p) => ipcRenderer.invoke("fs:open-with-apps", p),
     writeImageMetadata: (p, meta) => ipcRenderer.invoke("fs:write-image-metadata", p, meta),
     readImageMetadata: (p) => ipcRenderer.invoke("fs:read-image-metadata", p),
+    getDriveLink: (p) => ipcRenderer.invoke("fs:get-drive-link", p),
+    isDrivePinned: (p) => ipcRenderer.invoke("fs:is-drive-pinned", p),
+    setDrivePinned: (p, on) => ipcRenderer.invoke("fs:set-drive-pinned", p, on),
     openTerminalIn: (dir) => ipcRenderer.invoke("fs:open-terminal", dir),
   },
   store: {

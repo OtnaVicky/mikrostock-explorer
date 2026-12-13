@@ -257,6 +257,19 @@ export function isComputerRootPath(p: string): boolean {
   return /^\\\\[^\\]+\\?$/.test(p);
 }
 
+/** True when a path lives on Google Drive (DriveFS folder or a Google Drive mount). */
+export function isGoogleDrivePath(p: string, sys?: SysInfo | null): boolean {
+  if (/\\Google\\DriveFS\\/i.test(p) || /\\Google Drive\\/i.test(p)) return true;
+  if (sys) {
+    const m = p.match(/^([a-zA-Z]):\\/);
+    if (m) {
+      const d = sys.drives.find((d) => d.letter.toLowerCase() === m[1].toLowerCase());
+      if (d && /google drive/i.test(d.label)) return true;
+    }
+  }
+  return false;
+}
+
 export async function fetchNetworkComputers(): Promise<FsItem[]> {
   const api = window.winApi?.fs;
   if (!api) return [];

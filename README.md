@@ -202,6 +202,15 @@ et view;
 - **Opsi folder** (menu `…` → **Opsi**): sembunyikan ekstensi file yang dikenal (default Explorer), tampilkan
   file tersembunyi, pencarian rekursif on/off, dan folder awal saat aplikasi dibuka.
 - **Tab lengkap**: menu konteks tab (Segarkan, Duplikat, Tutup lainnya/kanan), buka lagi tab tertutup
+- **Menu Google Drive**: berkas yang berada di Google Drive (folder DriveFS atau drive berlabel
+  Google Drive) kini punya grup menu konteks Open with Google Drive, Copy link to clipboard,
+  Share with Google Drive, Add shortcut to Google Drive, dan Offline access (pin/unpin berkas).
+- **Rename batch berbasis tanggal EXIF**: mode ketiga pada dialog Ganti nama banyak item — nama baru
+  dibentuk dari DateTimeOriginal EXIF (token {YYYY} {MM} {DD} {hh} {mm} {ss} {original} {n} + preset);
+  foto tanpa EXIF memakai tanggal modifikasi file.
+- **Aturan tag otomatis**: dari menu Opsi lainnya → Aturan tag otomatis… — pola nama mengandung,
+  ekstensi, atau regex dipetakan ke tag tertentu; diterapkan otomatis saat folder dibuka atau manual
+  ke folder aktif.
   (`Ctrl+Shift+T`), siklus tab (`Ctrl+Tab`), klik tengah untuk menutup; tombol Back punya **riwayat** (klik kanan).
 - **Drag & drop**: seret item ke tile folder, kartu drive, baris navigasi, atau breadcrumb untuk memindahkan
   (drive sama) / menyalin (beda drive); tahan `Ctrl` untuk menyalin, `Shift` untuk memindahkan. File dari

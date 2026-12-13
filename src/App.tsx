@@ -14,6 +14,7 @@ import { ShortcutWizard } from "./components/ShortcutWizard";
 import { ExportDialog, type ExportOptions } from "./components/ExportDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { BatchRenameDialog } from "./components/BatchRenameDialog";
+import { TagRulesDialog, type TagRule } from "./components/TagRulesDialog";
 import { DuplicateDialog } from "./components/DuplicateDialog";
 import { UpdateDialog, type UpdateState } from "./components/UpdateDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -34,6 +35,7 @@ import {
   fetchNetworkComputers,
   fetchNetworkShares,
   isComputerRootPath,
+  isGoogleDrivePath,
   buildZipView,
   isZipLoc,
   zipChildrenOf,
@@ -396,6 +398,7 @@ export default function App() {
   const [redoStack, setRedoStack] = useState<UndoEntry[]>([]);
   const [defaultAppByExt, setDefaultAppByExt] = useState<Record<string, { name: string } | null>>({});
   const [appsByPath, setAppsByPath] = useState<Record<string, { label: string; exe: string }[]>>({});
+  const [drivePinnedByPath, setDrivePinnedByPath] = useState<Record<string, boolean>>({});
 
   const pushUndo = (entry: UndoEntry) => {
     setUndoStack((s) => [...s.slice(-49), entry]);
@@ -538,6 +541,29 @@ export default function App() {
   const [showImport, setShowImport] = useState(false);
   const [batchItems, setBatchItems] = useState<FsItem[] | null>(null);
   const [showDuplicates, setShowDuplicates] = useState(false);
+  const [tagRules, setTagRules] = useState<TagRule[]>(() => {
+    try {
+      const raw = localStorage.getItem("mse-tag-rules");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [tagRulesAuto, setTagRulesAuto] = useState<boolean>(
+    () => localStorage.getItem("mse-tag-rules-auto") !== "0",
+  );
+  const [showTagRules, setShowTagRules] = useState(false);
+  useEffect(() => {
+    try {
+      localStorage.setItem("mse-tag-rules", JSON.stringify(tagRules));
+    } catch {}
+  }, [tagRules]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("mse-tag-rules-auto", tagRulesAuto ? "1" : "0");
+    } catch {}
+  }, [tagRulesAuto]);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const manualCheckRef = useRef(false);
   const closedTabsRef = useRef<{ loc: string; view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy }[]>([]);
@@ -614,6 +640,20 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx?.item?.id]);
+
+  // Prefetch Google Drive offline/pinned state for the context-menu item.
+  useEffect(() => {
+    const it = ctx?.item;
+    const api = window.winApi?.fs;
+    if (!it?.absPath || !api?.isDrivePinned || !isGoogleDrivePath(it.absPath, sys)) return;
+    if (it.absPath in drivePinnedByPath) return;
+    const p = it.absPath;
+    api
+      .isDrivePinned(p)
+      .then((v) => setDrivePinnedByPath((m) => ({ ...m, [p]: v })))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx?.item?.id]);
   const viewData: FolderView = useMemo(() => {
     const loc = active.loc;
     if (!HAS_FS || !sys) return getView(loc);
@@ -685,6 +725,60 @@ export default function App() {
   }, [active.loc, sys, dirCache, pinned, active.search, folderOpts, zipEntries]);
 
   const getMetaFor = (item: FsItem) => store.get(metaKeyOf(item, active.loc));
+
+  const tagRuleMatches = (rule: TagRule, item: FsItem): boolean => {
+    const pattern = rule.pattern.trim();
+    if (!pattern) return false;
+    if (rule.kind === "contains") return item.name.toLowerCase().includes(pattern.toLowerCase());
+    if (rule.kind === "ext") {
+      if (item.kind === "folder" || item.kind === "drive") return false;
+      const exts = pattern
+        .split(",")
+        .map((s) => s.trim().replace(/^\./, "").toLowerCase())
+        .filter(Boolean);
+      return !!item.ext && exts.includes(item.ext.toLowerCase());
+    }
+    try {
+      return new RegExp(pattern, "i").test(item.name);
+    } catch {
+      return false;
+    }
+  };
+
+  /** Adds tags per enabled rules to real-path items; returns touched file count. */
+  const applyTagRulesTo = (list: FsItem[], loc: string): number => {
+    const enabled = tagRules.filter((r) => r.enabled && store.tags.some((t) => t.id === r.tagId));
+    if (!enabled.length) return 0;
+    let touched = 0;
+    for (const item of list) {
+      if (!item.absPath) continue;
+      const hits = enabled.filter((r) => tagRuleMatches(r, item));
+      if (!hits.length) continue;
+      const key = metaKeyOf(item, loc);
+      const existing = store.get(key);
+      const merged = [...new Set([...(existing?.tags ?? []), ...hits.map((h) => h.tagId)])];
+      if (merged.length === (existing?.tags?.length ?? 0)) continue;
+      store.applyMeta(key, { tags: merged });
+      touched++;
+    }
+    return touched;
+  };
+
+  const tagRuleSigRef = useRef("");
+  useEffect(() => {
+    if (!tagRulesAuto || !tagRules.some((r) => r.enabled)) return;
+    if (isZipLoc(active.loc)) return;
+    const list = viewData.items;
+    if (!list.length) return;
+    const sig = `${active.loc}|${tagRules
+      .map((r) => `${r.id}:${r.kind}:${r.pattern}:${r.tagId}:${r.enabled ? 1 : 0}`)
+      .join(";")}|${list.map((i) => i.absPath ?? i.id).join(",")}`;
+    if (tagRuleSigRef.current === sig) return;
+    tagRuleSigRef.current = sig;
+    const n = applyTagRulesTo(list, active.loc);
+    if (n > 0) showToast(`Aturan tag otomatis: tag ditambahkan ke ${n} item.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active.loc, viewData, tagRules, tagRulesAuto]);
 
   const query = active.search.trim().toLowerCase();
   const filtered = !query
@@ -2226,13 +2320,24 @@ export default function App() {
     return [...seen];
   };
 
+  const copyTextToClipboard = async (text: string): Promise<boolean> => {
+    try {
+      if (window.winApi?.copyText) return await window.winApi.copyText(text);
+    } catch {}
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const copyKeywordsFor = async (item: FsItem) => {
     const kws = keywordsForTargets(item);
     if (!kws.length) return;
-    try {
-      await navigator.clipboard.writeText(kws.join(", "));
+    if (await copyTextToClipboard(kws.join(", "))) {
       showToast(`Kata kunci disalin: ${kws.join(", ")}`);
-    } catch {
+    } else {
       showToast("Tidak dapat menyalin ke clipboard.");
     }
   };
@@ -2246,6 +2351,50 @@ export default function App() {
       store.setComment(metaKeyOf(t, active.loc), text);
     }
     showToast(`Kata kunci disimpan sebagai komentar (${kws.length} kata).`);
+  };
+
+  const driveCopyLink = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!item.absPath) return;
+    let link: string | null = null;
+    try {
+      link = (await api?.getDriveLink(item.absPath)) ?? null;
+    } catch {}
+    const copied = await copyTextToClipboard(link ?? item.absPath);
+    if (copied) {
+      showToast(
+        link
+          ? "Tautan Google Drive disalin."
+          : "ID Drive tidak ditemukan — jalur lokal disalin.",
+      );
+    } else {
+      showToast("Tidak dapat menyalin ke clipboard.");
+    }
+  };
+
+  const driveAddShortcut = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api?.createShortcut || !item.absPath) return;
+    try {
+      const p = await api.createShortcut(item.absPath, parentDir(item.absPath));
+      showToast(`Pintasan dibuat: ${lastSegment(p)}`);
+      reloadCurrent();
+    } catch {
+      showToast("Gagal membuat pintasan.");
+    }
+  };
+
+  const driveToggleOffline = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api?.setDrivePinned || !item.absPath) return;
+    const next = !drivePinnedByPath[item.absPath];
+    const ok = await api.setDrivePinned(item.absPath, next).catch(() => false);
+    if (ok) {
+      setDrivePinnedByPath((m) => ({ ...m, [item.absPath!]: next }));
+      showToast(next ? "File ditandai tersedia offline." : "File dilepas dari offline.");
+    } else {
+      showToast("Tidak dapat mengubah status offline berkas ini.");
+    }
   };
 
   const openTerminalFor = async (dirPath: string) => {
@@ -2715,6 +2864,43 @@ export default function App() {
               },
             ]
           : []),
+        ...(item.absPath && isGoogleDrivePath(item.absPath, sys)
+          ? [
+              { type: "sep" as const },
+              {
+                type: "item" as const,
+                label: "Open with Google Drive",
+                onClick: () => {
+                  if (item.kind === "folder" || item.kind === "drive") {
+                    window.open("https://drive.google.com", "_blank");
+                  } else {
+                    openRealFile(item);
+                  }
+                },
+              },
+              {
+                type: "item" as const,
+                label: "Copy link to clipboard",
+                onClick: () => void driveCopyLink(item),
+              },
+              {
+                type: "item" as const,
+                label: "Share with Google Drive",
+                onClick: () => window.open("https://drive.google.com", "_blank"),
+              },
+              {
+                type: "item" as const,
+                label: "Add shortcut to Google Drive",
+                onClick: () => void driveAddShortcut(item),
+              },
+              {
+                type: "item" as const,
+                label: `Offline access: ${drivePinnedByPath[item.absPath] ? "Aktif" : "Nonaktif"}`,
+                onClick: () => void driveToggleOffline(item),
+              },
+              { type: "sep" as const },
+            ]
+          : []),
         { type: "item", label: "Potong", icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
         { type: "item", label: "Salin", icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
         {
@@ -3001,6 +3187,7 @@ export default function App() {
         showImport ||
         batchItems ||
         showDuplicates ||
+        showTagRules ||
         updateState ||
         confirmState
       );
@@ -3011,12 +3198,13 @@ export default function App() {
         setPropsItems(null);
         return;
       }
-      if (e.key === "Escape" && (batchItems || showDuplicates || showExport || showImport)) {
+      if (e.key === "Escape" && (batchItems || showDuplicates || showExport || showImport || showTagRules)) {
         e.preventDefault();
         setBatchItems(null);
         setShowDuplicates(false);
         setShowExport(false);
         setShowImport(false);
+        setShowTagRules(false);
         return;
       }
       if (e.key === "F5") {
@@ -3203,6 +3391,7 @@ export default function App() {
         onExportMeta={() => setShowExport(true)}
         onImportMeta={() => setShowImport(true)}
         onDuplicates={() => setShowDuplicates(true)}
+              onTagRules={() => setShowTagRules(true)}
         onUndo={() => void runUndo()}
         onRedo={() => void runRedo()}
         canUndo={undoStack.length > 0}
@@ -3438,6 +3627,25 @@ export default function App() {
           onScan={scanDuplicates}
           onTrash={trashDuplicates}
           onClose={() => setShowDuplicates(false)}
+        />
+      )}
+
+      {showTagRules && (
+        <TagRulesDialog
+          rules={tagRules}
+          tags={store.tags}
+          autoApply={tagRulesAuto}
+          onAutoApply={setTagRulesAuto}
+          onChange={setTagRules}
+          onApplyNow={() => {
+            const n = applyTagRulesTo(viewData.items, active.loc);
+            showToast(
+              n > 0
+                ? `Aturan tag diterapkan: tag ditambahkan ke ${n} item.`
+                : "Tidak ada item baru yang cocok dengan aturan.",
+            );
+          }}
+          onClose={() => setShowTagRules(false)}
         />
       )}
 

@@ -27,6 +27,7 @@ interface Props {
   onExportMeta: () => void;
   onImportMeta: () => void;
   onDuplicates: () => void;
+  onTagRules: () => void;
   duplicatesDisabled?: boolean;
   onUndo: () => void;
   onRedo: () => void;
@@ -73,6 +74,7 @@ export function CommandBar({
   onExportMeta,
   onImportMeta,
   onDuplicates,
+  onTagRules,
   duplicatesDisabled,
   onUndo,
   onRedo,
@@ -531,6 +533,14 @@ export function CommandBar({
               }}
             />
             <MenuItem
+              label="Aturan tag otomatis…"
+              iconNode={<MSym name="sell" size={16} />}
+              onClick={() => {
+                close();
+                onTagRules();
+              }}
+            />
+            <MenuItem
               label="Opsi"
               iconNode={<MSym name="tune" size={16} />}
               onClick={() => {
@@ -588,7 +598,7 @@ export function CommandBar({
               icon={G.info}
               onClick={() => {
                 close();
-                onAction("Mikrostock Explorer 0.12.0 — tiruan UI, bukan bagian dari Microsoft.");
+                onAction("Mikrostock Explorer 0.13.0 — tiruan UI, bukan bagian dari Microsoft.");
               }}
             />
           </>

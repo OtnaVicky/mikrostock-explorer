@@ -3497,6 +3497,35 @@ input {
   background: var(--hover);
 }
 
+.tagrules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.tagrules-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tagrules-row select,
+.tagrules-row input {
+  height: 28px;
+  border-radius: 6px;
+  padding: 0 6px;
+}
+
+.tagrules-pattern {
+  flex: 1;
+  min-width: 120px;
+}
+
+.tagrules-arrow {
+  color: var(--text-3, var(--text-2));
+}
+
 .batch-old {
   color: var(--text-2);
   white-space: nowrap;

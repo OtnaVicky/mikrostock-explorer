@@ -1716,6 +1716,38 @@ async function writeImageMetadata(filePath, meta) {
   throw e;
 }
 
+/* ---------------- Google Drive helpers ---------------- */
+
+async function getDriveLink(filePath) {
+  const p = String(filePath);
+  try {
+    const txt = (await fsp.readFile(`${p}.id`, "utf8")).trim();
+    if (/^[\w-]{10,}$/.test(txt)) return `https://drive.google.com/file/d/${txt}/view`;
+  } catch {}
+  return null;
+}
+
+async function isDrivePinned(filePath) {
+  try {
+    const out = await execFileP("attrib.exe", [String(filePath)], { timeout: 8000 });
+    const line = out.split(/\r?\n/).find((l) => l.includes(String(filePath)));
+    if (!line) return false;
+    const flags = line.slice(0, line.indexOf(String(filePath)));
+    return /(^|\s)P(?=\s|$)/.test(flags);
+  } catch {
+    return false;
+  }
+}
+
+async function setDrivePinned(filePath, on) {
+  try {
+    await execFileP("attrib.exe", [on ? "+P" : "-P", String(filePath)], { timeout: 8000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /* ---------------- read IPTC metadata from JPEG/PNG ---------------- */
 
 function parseIptcDatasets(buf) {
@@ -1921,6 +1953,9 @@ module.exports = {
   openWithApps,
   writeImageMetadata,
   readImageMetadata,
+  getDriveLink,
+  isDrivePinned,
+  setDrivePinned,
   terminalLaunchFor,
   openTerminalIn,
   readJsonFile,

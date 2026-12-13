@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, protocol, net, nativeImage, dialog, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, protocol, net, nativeImage, dialog, screen, clipboard } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -492,10 +492,17 @@ ipcMain.handle("fs:write-image-metadata", (_e, p, meta) =>
   fsApi.writeImageMetadata(String(p), meta ?? {}),
 );
 ipcMain.handle("fs:read-image-metadata", (_e, p) => fsApi.readImageMetadata(String(p)));
+ipcMain.handle("fs:get-drive-link", (_e, p) => fsApi.getDriveLink(String(p)));
+ipcMain.handle("fs:is-drive-pinned", (_e, p) => fsApi.isDrivePinned(String(p)));
+ipcMain.handle("fs:set-drive-pinned", (_e, p, on) => fsApi.setDrivePinned(String(p), !!on));
 ipcMain.handle("fs:open-terminal", (_e, dir) => fsApi.openTerminalIn(String(dir)));
 ipcMain.handle("window:bounds", (e) => {
   const w = senderWindow(e);
   return w && !w.isDestroyed() ? w.getBounds() : null;
+});
+ipcMain.handle("app:copy-text", (_e, text) => {
+  clipboard.writeText(String(text ?? ""));
+  return true;
 });
 ipcMain.handle("update:check", async () => {
   if (!autoUpdater || !app.isPackaged) return false;

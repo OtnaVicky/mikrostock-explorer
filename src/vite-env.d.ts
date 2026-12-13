@@ -104,6 +104,9 @@ declare global {
     readImageMetadata: (
       p: string,
     ) => Promise<{ title: string; caption: string; keywords: string[] }>;
+    getDriveLink: (p: string) => Promise<string | null>;
+    isDrivePinned: (p: string) => Promise<boolean>;
+    setDrivePinned: (p: string, on: boolean) => Promise<boolean>;
   }
 
   interface DupGroup {
@@ -164,6 +167,7 @@ declare global {
     toggleMaximize: () => void;
     close: () => void;
     getWindowBounds: () => Promise<{ x: number; y: number; width: number; height: number } | null>;
+    copyText: (text: string) => Promise<boolean>;
     newWindow: (opts: {
       loc?: string;
       view?: string;
