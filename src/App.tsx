@@ -58,6 +58,7 @@ import {
   matchesSearchSize,
   lastSegment,
   locFor,
+  mediaUrlForPath,
   parentDir,
   pathOfLoc,
   quickAccessItems,
@@ -122,6 +123,7 @@ interface Ctx {
   x: number;
   y: number;
   item?: FsItem;
+  legacy?: boolean;
 }
 
 const DEFAULT_FOLDER_OPTS: FolderOpts = {
@@ -403,8 +405,12 @@ export default function App() {
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [redoStack, setRedoStack] = useState<UndoEntry[]>([]);
-  const [defaultAppByExt, setDefaultAppByExt] = useState<Record<string, { name: string } | null>>({});
-  const [appsByPath, setAppsByPath] = useState<Record<string, { label: string; exe: string }[]>>({});
+  const [defaultAppByExt, setDefaultAppByExt] = useState<
+    Record<string, { name: string; progId?: string } | null>
+  >({});
+  const [appsByPath, setAppsByPath] = useState<Record<string, OpenWithAppEntry[]>>({});
+  const [winrarExe, setWinrarExe] = useState<string | null>(null);
+  const [winrarIcon, setWinrarIcon] = useState<string | null>(null);
   const [drivePinnedByPath, setDrivePinnedByPath] = useState<Record<string, boolean>>({});
 
   const pushUndo = (entry: UndoEntry) => {
@@ -512,7 +518,7 @@ export default function App() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [dragPaths, setDragPaths] = useState<string[] | null>(null);
   const [dropLoc, setDropLoc] = useState<string | null>(null);
-  const [pinned, setPinned] = useState<{ path: string; name: string }[]>(() => {
+  const [pinned, setPinned] = useState<{ path: string; name: string; kind?: "folder" | "file" }[]>(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem("mse-pinned") || "[]");
       return Array.isArray(parsed) ? parsed : [];
@@ -639,8 +645,8 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [tabs, activeId, folderOpts.restoreSession]);
 
-  // Prefetch "Open with" data (default app name + candidate apps) for the
-  // file whose context menu is opening, so menu entries render synchronously.
+  // Prefetch installed "Open with" candidates + shell icons for the file whose
+  // context menu is opening, so the flyout can render fully populated.
   useEffect(() => {
     const it = ctx?.item;
     const api = window.winApi?.fs;
@@ -656,11 +662,51 @@ export default function App() {
       const p = it.absPath;
       api
         .openWithApps(p)
-        .then((r) => setAppsByPath((m) => ({ ...m, [p]: r })))
+        .then(async (r) => {
+          const enriched = api.getFileIcon
+            ? await Promise.all(
+                r.map(async (a) => {
+                  if (!a.icon) return a;
+                  try {
+                    const iconPath = await api.getFileIcon!(a.icon);
+                    return { ...a, iconUrl: iconPath ? mediaUrlForPath(iconPath) : undefined };
+                  } catch {
+                    return a;
+                  }
+                }),
+              )
+            : r;
+          setAppsByPath((m) => ({ ...m, [p]: enriched }));
+        })
         .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx?.item?.id]);
+
+  // Detect optional shell integrations (WinRAR context menu).
+  useEffect(() => {
+    const api = window.winApi?.fs;
+    if (!api?.getArchiveTools) return;
+    let cancelled = false;
+    api
+      .getArchiveTools()
+      .then((r) => {
+        if (cancelled) return;
+        setWinrarExe(r?.winrar ?? null);
+        if (r?.winrar && api.getFileIcon) {
+          api
+            .getFileIcon(r.winrar)
+            .then((iconPath) => {
+              if (!cancelled && iconPath) setWinrarIcon(mediaUrlForPath(iconPath));
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Prefetch Google Drive offline/pinned state for the context-menu item.
   useEffect(() => {
@@ -699,20 +745,21 @@ export default function App() {
       if (searching) {
         return { ...getView("Home"), kind: "folder", items: dirCache[`search:${loc}`] ?? [] };
       }
-      const pinnedItems: FsItem[] = pinned.flatMap((p) =>
-        Object.values(sys.folders).some((f) => samePath(f, p.path))
-          ? []
-          : [
-              {
-                id: `pin:${p.path}`,
-                name: p.name,
-                kind: "folder" as const,
-                type: "Folder File",
-                absPath: p.path,
-                target: dirLoc(p.path),
-              },
-            ],
-      );
+      const pinnedItems: FsItem[] = pinned.flatMap((p) => {
+        if (Object.values(sys.folders).some((f) => samePath(f, p.path))) return [];
+        const isFile = p.kind === "file";
+        return [
+          {
+            id: `pin:${p.path}`,
+            name: p.name,
+            kind: isFile ? ("file" as const) : ("folder" as const),
+            type: isFile ? "File" : "Folder File",
+            ext: isFile ? p.name.split(".").pop()?.toUpperCase() : undefined,
+            absPath: p.path,
+            target: isFile ? undefined : dirLoc(p.path),
+          },
+        ];
+      });
       return {
         ...getView("Home"),
         items: [...quickAccessItems(sys), ...pinnedItems, ...(dirCache["Home"] ?? [])],
@@ -2256,19 +2303,43 @@ export default function App() {
   /* ---------------- pin to quick access ---------------- */
 
   const togglePin = (item: FsItem) => {
-    if (!item.absPath || item.kind !== "folder") return;
+    if (!item.absPath || (item.kind !== "folder" && item.kind !== "file")) return;
     const existing = pinned.find((p) => samePath(p.path, item.absPath!));
     if (existing) {
       setPinned((ps) => ps.filter((p) => p !== existing));
-      showToast(`“${item.name}” dilepaskan dari Akses cepat.`);
+      showToast(`"${item.name}" dihapus dari Favorit.`);
     } else {
-      setPinned((ps) => [...ps, { path: item.absPath!, name: item.name }]);
-      showToast(`“${item.name}” disematkan ke Akses cepat.`);
+      setPinned((ps) => [
+        ...ps,
+        { path: item.absPath!, name: item.name, kind: item.kind === "file" ? "file" : "folder" },
+      ]);
+      showToast(`"${item.name}" ditambahkan ke Favorit.`);
     }
   };
 
-  const updateFolderOpts = (patchOpts: Partial<FolderOpts>) => {
-    const next = { ...folderOpts, ...patchOpts };
+  const sendToFolder = async (item: FsItem, folderKey: "desktop" | "documents" | "downloads") => {
+    const api = window.winApi?.fs;
+    const dest = sys?.folders[folderKey];
+    const targets = targetsOf(item)
+      .filter((t) => t.absPath && !t.zipPath)
+      .map((t) => t.absPath!);
+    if (!api?.copyItems || !dest || !targets.length) {
+      demoToast("Kirim ke");
+      return;
+    }
+    try {
+      const created = await api.copyItems(targets, dest, "copy");
+      showToast(
+        created.length > 1
+          ? `${created.length} item dikirim ke "${lastSegment(dest)}".`
+          : `"${item.name}" dikirim ke "${lastSegment(dest)}".`,
+      );
+    } catch {
+      showToast("Gagal mengirim item.");
+    }
+  };
+
+  const updateFolderOpts = (patchOpts: Partial<FolderOpts>) => {    const next = { ...folderOpts, ...patchOpts };
     setFolderOpts(next);
     if (next.showHidden !== folderOpts.showHidden) {
       loadedTickRef.current = {};
@@ -2449,6 +2520,54 @@ export default function App() {
     if (!api?.pickApp || !item.absPath) return;
     const app = await api.pickApp().catch(() => null);
     if (app) await openWithAppPath(item, app);
+  };
+
+  const openWithEntryApp = async (item: FsItem, app: OpenWithAppEntry) => {
+    const api = window.winApi?.fs;
+    if (!api?.openWithEntry || !item.absPath) return;
+    const ok = await api.openWithEntry(app, item.absPath).catch(() => false);
+    if (!ok) showToast(`Tidak dapat membuka "${item.name}" dengan ${app.label}.`);
+  };
+
+  const openStoreForExtension = (ext: string) => {
+    const api = window.winApi?.fs;
+    const query = ext ? `${ext} file` : "file viewer";
+    if (api?.openStoreSearch) {
+      void api.openStoreSearch(query);
+      return;
+    }
+    window.open(`ms-windows-store://search/?query=${encodeURIComponent(query)}`, "_blank");
+  };
+
+  const winrarRunFromMenu = async (
+    item: FsItem,
+    mode: "open" | "extract-dialog" | "extract-to" | "extract-here",
+  ) => {
+    const api = window.winApi?.fs;
+    if (!api?.winrar || !item.absPath) return;
+    const ok = await api.winrar(item.absPath, mode).catch(() => false);
+    if (!ok) {
+      showToast("WinRAR tidak ditemukan.");
+      return;
+    }
+    const stem = item.name.replace(/\.[^.]+$/, "");
+    if (mode === "extract-to") showToast(`Mengekstrak ke folder "${stem}"…`);
+    else if (mode === "extract-here") showToast(`Mengekstrak "${item.name}" di folder ini…`);
+    else if (mode === "extract-dialog") showToast("Membuka dialog ekstrak WinRAR…");
+    if (mode !== "open") {
+      window.setTimeout(() => refreshAfterExternalChange(item.absPath!), 2500);
+    }
+  };
+
+  const appMenuGlyph = (app: OpenWithAppEntry): string => {
+    const id = `${app.appId ?? ""} ${app.progId ?? ""} ${app.exe ?? ""} ${app.label}`.toLowerCase();
+    if (id.includes("zunevideo") || id.includes("movies & tv")) return "m:movie";
+    if (id.includes("zunemusic") || id.includes("media player")) return "m:play_circle";
+    if (id.includes("photos") || id.includes("photo viewer")) return "m:photo_library";
+    if (id.includes("msedge") || id.includes("chrome") || id.includes("firefox")) return "m:public";
+    if (id.includes("notepad") || id.includes("text")) return "m:description";
+    if (id.includes("winrar") || id.includes("7-zip") || id.includes("7z")) return "m:folder_zip";
+    return "m:apps";
   };
 
   const keywordsForTargets = (item: FsItem): string[] => {
@@ -2853,7 +2972,7 @@ export default function App() {
     ];
   };
 
-  const makeEntries = (item?: FsItem): CtxEntry[] => {
+  const makeEntries = (item?: FsItem, legacy = false): CtxEntry[] => {
     if (item) {
       if (item.originalPath) {
         return [
@@ -2939,6 +3058,89 @@ export default function App() {
             { type: "sep" },
           ]
         : [];
+      const archiveExts = new Set([
+        "ZIP", "RAR", "7Z", "TAR", "GZ", "BZ2", "XZ", "CAB", "ISO", "IMG", "Z", "LZH",
+      ]);
+      const isArchive = item.kind === "file" && archiveExts.has(extKey);
+      const hasDefaultApp =
+        !!rawDefaultName && !/value not set/i.test(rawDefaultName) && !rawDefaultName.startsWith("AppX");
+      const appList = item.absPath ? appsByPath[item.absPath] ?? [] : [];
+      const defaultProgId = (extKey ? defaultAppByExt[extKey]?.progId : "") ?? "";
+      const matchingDefault = defaultProgId
+        ? appList.find((a) => a.progId?.toLowerCase() === defaultProgId.toLowerCase())
+        : undefined;
+      const resolvedDefaultName = matchingDefault?.label ?? defaultAppName;
+      const otherApps = appList.filter(
+        (a) =>
+          !(defaultProgId && a.progId && a.progId.toLowerCase() === defaultProgId.toLowerCase()),
+      );
+      const isFavorite = !!item.absPath && pinned.some((p) => samePath(p.path, item.absPath!));
+      const openWithChildren: CtxEntry[] = [
+        {
+          type: "item",
+          label: resolvedDefaultName,
+          bold: true,
+          checked: hasDefaultApp,
+          image: matchingDefault?.iconUrl,
+          icon: matchingDefault?.iconUrl
+            ? undefined
+            : matchingDefault
+              ? appMenuGlyph(matchingDefault)
+              : "m:apps",
+          onClick: () => openRealFile(item),
+        },
+        ...otherApps.map((a) => ({
+          type: "item" as const,
+          label: a.label,
+          image: a.iconUrl,
+          icon: a.iconUrl ? undefined : appMenuGlyph(a),
+          onClick: () => void openWithEntryApp(item, a),
+        })),
+        { type: "sep" },
+        {
+          type: "item",
+          label: "Cari di Microsoft Store",
+          icon: "m:storefront",
+          onClick: () => openStoreForExtension(extKey.toLowerCase()),
+        },
+        {
+          type: "item",
+          label: "Pilih aplikasi lain…",
+          icon: "m:apps",
+          onClick: () => void pickAndOpenWith(item),
+        },
+      ];
+      const archiveStem = item.name.replace(/\.[^.]+$/, "");
+      const winrarChildren: CtxEntry[] =
+        isArchive && winrarExe
+          ? [
+              {
+                type: "item",
+                label: "Buka dengan WinRAR",
+                image: winrarIcon ?? undefined,
+                icon: winrarIcon ? undefined : "m:folder_zip",
+                onClick: () => void winrarRunFromMenu(item, "open"),
+              },
+              {
+                type: "item",
+                label: "Ekstrak file…",
+                icon: G.folderOpen,
+                onClick: () => void winrarRunFromMenu(item, "extract-dialog"),
+              },
+              {
+                type: "item",
+                label: `Ekstrak ke "${archiveStem}\\"`,
+                icon: G.newFolder,
+                onClick: () => void winrarRunFromMenu(item, "extract-to"),
+              },
+              {
+                type: "item",
+                label: "Ekstrak di Sini",
+                icon: G.download,
+                onClick: () => void winrarRunFromMenu(item, "extract-here"),
+              },
+            ]
+          : [];
       return [
         { type: "item", label: "Buka", bold: true, onClick: () => openItem(item) },
         ...(item.kind === "drive" &&
@@ -2984,19 +3186,9 @@ export default function App() {
           ? [
               {
                 type: "item" as const,
-                label: `Buka dengan ${defaultAppName}`,
-                icon: G.folderOpen,
-                onClick: () => openRealFile(item),
-              },
-              ...(appsByPath[item.absPath] ?? []).map((a) => ({
-                type: "item" as const,
-                label: `Buka dengan ${a.label}`,
-                onClick: () => void openWithAppPath(item, a.exe),
-              })),
-              {
-                type: "item" as const,
-                label: "Pilih aplikasi lain…",
-                onClick: () => void pickAndOpenWith(item),
+                label: "Buka dengan",
+                icon: "m:open_in_new",
+                children: openWithChildren,
               },
               { type: "sep" as const },
             ]
@@ -3070,6 +3262,16 @@ export default function App() {
         },
         { type: "sep" },
         { type: "item", label: "Buat pintasan", onClick: () => void doCreateShortcut(item) },
+        ...(item.absPath && (item.kind === "folder" || item.kind === "file")
+          ? [
+              {
+                type: "item" as const,
+                label: isFavorite ? "Hapus dari Favorit" : "Tambahkan ke Favorit",
+                icon: isFavorite ? "m:star" : "m:star_border",
+                onClick: () => togglePin(item),
+              },
+            ]
+          : []),
         ...(item.absPath && item.kind === "folder"
           ? [
               {
@@ -3104,6 +3306,17 @@ export default function App() {
                   },
             ]
           : []),
+        ...(winrarChildren.length
+          ? [
+              {
+                type: "item" as const,
+                label: "WinRAR",
+                image: winrarIcon ?? undefined,
+                icon: winrarIcon ? undefined : "m:folder_zip",
+                children: winrarChildren,
+              },
+            ]
+          : []),
         { type: "item", label: "Ganti nama", icon: G.rename, shortcut: "F2", onClick: () => doRename(item) },
         { type: "item", label: "Bagikan", icon: G.share, onClick: () => openShare(item) },
         { type: "item", label: "Hapus", icon: G.delete, shortcut: "Del", onClick: () => void doDelete(item) },
@@ -3120,8 +3333,56 @@ export default function App() {
           icon: "m:comment",
           onClick: () => setPanelOpen(true),
         },
+        ...(legacy
+          ? [
+              { type: "sep" as const },
+              {
+                type: "item" as const,
+                label: "Kirim ke",
+                icon: G.share,
+                children: [
+                  {
+                    type: "item" as const,
+                    label: "Desktop",
+                    icon: G.desktop,
+                    onClick: () => void sendToFolder(item, "desktop"),
+                  },
+                  {
+                    type: "item" as const,
+                    label: "Dokumen",
+                    icon: G.document,
+                    onClick: () => void sendToFolder(item, "documents"),
+                  },
+                  {
+                    type: "item" as const,
+                    label: "Unduhan",
+                    icon: G.download,
+                    onClick: () => void sendToFolder(item, "downloads"),
+                  },
+                  {
+                    type: "item" as const,
+                    label: "Folder terkompresi (ZIP)",
+                    icon: "m:folder_zip",
+                    onClick: () => void doZip(item),
+                  },
+                ],
+              },
+            ]
+          : []),
         { type: "sep" },
         { type: "item", label: "Properti", icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties(item) },
+        ...(legacy
+          ? []
+          : [
+              { type: "sep" as const },
+              {
+                type: "item" as const,
+                label: "Tampilkan opsi lainnya",
+                icon: "m:more_horiz",
+                keepOpen: true,
+                onClick: () => setCtx((c) => (c ? { ...c, legacy: true } : c)),
+              },
+            ]),
       ];
     }
     return [
@@ -3186,6 +3447,18 @@ export default function App() {
         onClick: () => void doNew("text"),
       },
       { type: "item", label: "Properti", icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties() },
+      ...(legacy
+        ? []
+        : [
+            { type: "sep" as const },
+            {
+              type: "item" as const,
+              label: "Tampilkan opsi lainnya",
+              icon: "m:more_horiz",
+              keepOpen: true,
+              onClick: () => setCtx((c) => (c ? { ...c, legacy: true } : c)),
+            },
+          ]),
     ];
   };
 
@@ -3712,7 +3985,14 @@ export default function App() {
         onMode={(mode) => patch({ view: mode })}
       />
 
-      {ctx && <ContextMenu x={ctx.x} y={ctx.y} entries={makeEntries(ctx.item)} onClose={() => setCtx(null)} />}
+      {ctx && (
+        <ContextMenu
+          x={ctx.x}
+          y={ctx.y}
+          entries={makeEntries(ctx.item, ctx.legacy)}
+          onClose={() => setCtx(null)}
+        />
+      )}
 
       {tabCtx && (
         <ContextMenu x={tabCtx.x} y={tabCtx.y} entries={makeTabEntries(tabCtx.id)} onClose={() => setTabCtx(null)} />

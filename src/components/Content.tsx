@@ -1282,20 +1282,49 @@ function DriveCard({
 
 function HomeView({
   quickAccess,
+  favorites,
   recent,
   hideExtensions,
   onOpen,
   onContext,
 }: {
   quickAccess: FsItem[];
+  favorites: FsItem[];
   recent: FsItem[];
   hideExtensions?: boolean;
   onOpen: (item: FsItem) => void;
   onContext: (e: MouseEvent, item?: FsItem) => void;
 }) {
+  const card = (item: FsItem) => (
+    <button
+      type="button"
+      key={item.id}
+      className="qa-card"
+      onDoubleClick={() => onOpen(item)}
+      onClick={() => onOpen(item)}
+      onContextMenu={(e) => onContext(e, item)}
+      title={item.path ?? item.absPath}
+    >
+      <FileIcon item={item} size={32} />
+      <span className="qa-text">
+        <span className="qa-name">{displayName(item, !!hideExtensions)}</span>
+        <span className="qa-path">{item.path ?? item.absPath}</span>
+      </span>
+    </button>
+  );
+
   return (
     <div className="home">
       <h1 className="page-title">Beranda</h1>
+
+      {favorites.length > 0 && (
+        <>
+          <div className="section-head">
+            <h2>Favorit</h2>
+          </div>
+          <div className="qa-grid">{favorites.map(card)}</div>
+        </>
+      )}
 
       <div className="section-head">
         <h2>Akses cepat</h2>
@@ -1304,24 +1333,9 @@ function HomeView({
         </button>
       </div>
       <div className="qa-grid">
-        {quickAccess.map((item) => (
-          <button
-            type="button"
-            key={item.id}
-            className="qa-card"
-            onDoubleClick={() => onOpen(item)}
-            onClick={() => onOpen(item)}
-            onContextMenu={(e) => onContext(e, item)}
-            title={item.path}
-          >
-            <FileIcon item={item} size={32} />
-            <span className="qa-text">
-              <span className="qa-name">{displayName(item, !!hideExtensions)}</span>
-              <span className="qa-path">{item.path}</span>
-            </span>
-          </button>
-        ))}
+        {quickAccess.map(card)}
       </div>
+
 
       <div className="section-head">
         <h2>Terbaru</h2>
@@ -1819,8 +1833,9 @@ export function Content({
     return (
       <div className="content-scroll" onContextMenu={(e) => onContext(e)}>
         <HomeView
-          quickAccess={items.filter((i) => i.kind === "folder")}
-          recent={items.filter((i) => i.kind !== "folder")}
+          quickAccess={items.filter((i) => i.kind === "folder" && !i.id.startsWith("pin:"))}
+          favorites={items.filter((i) => i.id.startsWith("pin:"))}
+          recent={items.filter((i) => i.kind !== "folder" && !i.id.startsWith("pin:"))}
           hideExtensions={hideExtensions}
           onOpen={onOpen}
           onContext={onContext}

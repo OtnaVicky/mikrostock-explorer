@@ -709,6 +709,16 @@ if (autoUpdater) {
 ipcMain.handle("fs:open-with", (_e, appPath, filePath) =>
   fsApi.openWithApp(String(appPath), String(filePath)),
 );
+ipcMain.handle("fs:open-with-entry", (_e, entry, filePath) =>
+  fsApi.openWithEntry(entry, String(filePath)),
+);
+ipcMain.handle("fs:archive-tools", () => fsApi.getArchiveTools());
+ipcMain.handle("fs:winrar", (_e, p, mode) => fsApi.winrarRun(String(p), String(mode)));
+ipcMain.handle("fs:open-store", (_e, query) => {
+  const q = encodeURIComponent(String(query || "").trim());
+  const url = `ms-windows-store://search/?query=${q}`;
+  return shell.openExternal(url).then(() => true).catch(() => false);
+});
 ipcMain.handle("fs:pick-app", async () => {
   const focused = BrowserWindow.getFocusedWindow();
   const res = await dialog.showOpenDialog(focused ?? [...windows][0] ?? null, {

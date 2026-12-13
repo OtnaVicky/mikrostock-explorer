@@ -8,30 +8,57 @@ export type CtxEntry =
       type: "item";
       label: string;
       icon?: string;
+      /** Cached shell icon URL (media://) for an application. */
+      image?: string;
       shortcut?: string;
       disabled?: boolean;
       danger?: boolean;
       bold?: boolean;
-      onClick: () => void;
+      checked?: boolean;
+      /** Keep the menu open after activating this entry. */
+      keepOpen?: boolean;
+      /** Rendering a non-empty children list turns this into a flyout. */
+      children?: CtxEntry[];
+      onClick?: () => void;
     };
 
-export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; entries: CtxEntry[]; onClose: () => void }) {
+type ItemEntry = Extract<CtxEntry, { type: "item" }>;
+
+function MenuPanel({
+  x,
+  y,
+  entries,
+  onClose,
+  side = "right",
+}: {
+  x: number;
+  y: number;
+  entries: CtxEntry[];
+  onClose: () => void;
+  side?: "right" | "left";
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
+  const [sub, setSub] = useState<{ index: number; x: number; y: number; side: "right" | "left" } | null>(
+    null,
+  );
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const { offsetWidth: w, offsetHeight: h } = el;
-    setPos({
-      x: Math.min(x, window.innerWidth - w - 8),
-      y: Math.min(y, window.innerHeight - h - 8),
-    });
-  }, [x, y]);
+    const maxX = window.innerWidth - w - 8;
+    let nx = side === "left" ? Math.min(x - w + 2, maxX) : Math.min(x, maxX);
+    let ny = Math.min(y, window.innerHeight - h - 8);
+    nx = Math.max(8, nx);
+    ny = Math.max(8, ny);
+    setPos({ x: nx, y: ny });
+  }, [x, y, side, entries]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
+      const target = e.target as Element | null;
+      if (!target?.closest?.(".context-menu")) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -46,38 +73,97 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
     };
   }, [onClose]);
 
-  return createPortal(
-    <div ref={ref} className="flyout context-menu" style={{ left: pos.x, top: pos.y }} role="menu">
-      {entries.map((entry, i) =>
-        entry.type === "sep" ? (
-          <div className="menu-sep" key={i} role="separator" />
-        ) : (
-          <button
-            key={i}
-            type="button"
-            role="menuitem"
-            className={"menu-item" + (entry.danger ? " danger" : "") + (entry.bold ? " bold" : "")}
-            disabled={entry.disabled}
-            onClick={() => {
-              entry.onClick();
-              onClose();
-            }}
-          >
-            <span className="menu-item-icon">
-              {entry.icon ? (
-                entry.icon.startsWith("m:") ? (
-                  <MSym name={entry.icon.slice(2)} size={16} />
-                ) : (
-                  <Icon g={entry.icon} size={16} />
-                )
-              ) : null}
-            </span>
-            <span className="menu-item-label">{entry.label}</span>
-            {entry.shortcut && <span className="menu-item-shortcut">{entry.shortcut}</span>}
-          </button>
-        ),
+  const openSubmenu = (index: number, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const flip = r.right + 260 > window.innerWidth;
+    setSub({
+      index,
+      x: flip ? r.left : r.right - 2,
+      y: r.top - 4,
+      side: flip ? "left" : "right",
+    });
+  };
+
+  const active = sub ? entries[sub.index] : undefined;
+  const activeChildren = active && active.type === "item" ? active.children : undefined;
+
+  return (
+    <>
+      <div ref={ref} className="flyout context-menu" style={{ left: pos.x, top: pos.y }} role="menu">
+        {entries.map((entry, i) => {
+          if (entry.type === "sep") return <div className="menu-sep" key={i} role="separator" />;
+          const item = entry as ItemEntry;
+          const hasChildren = !!item.children?.length;
+          return (
+            <button
+              key={i}
+              type="button"
+              role="menuitem"
+              aria-haspopup={hasChildren ? "menu" : undefined}
+              className={
+                "menu-item" +
+                (item.danger ? " danger" : "") +
+                (item.bold ? " bold" : "") +
+                (hasChildren ? " has-submenu" : "")
+              }
+              title={item.label}
+              disabled={item.disabled}
+              onMouseEnter={(e) => {
+                if (hasChildren) openSubmenu(i, e.currentTarget);
+                else if (sub) setSub(null);
+              }}
+              onClick={(e) => {
+                if (hasChildren) {
+                  openSubmenu(i, e.currentTarget);
+                  return;
+                }
+                item.onClick?.();
+                if (!item.keepOpen) onClose();
+              }}
+            >
+              <span className="menu-item-icon">
+                {item.image ? (
+                  <img className="menu-item-image" src={item.image} alt="" draggable={false} />
+                ) : item.icon ? (
+                  item.icon.startsWith("m:") ? (
+                    <MSym name={item.icon.slice(2)} size={16} />
+                  ) : (
+                    <Icon g={item.icon} size={16} />
+                  )
+                ) : null}
+              </span>
+              <span className="menu-item-label">{item.label}</span>
+              {item.shortcut && <span className="menu-item-shortcut">{item.shortcut}</span>}
+              {item.checked && <Icon g={"\uE73E"} size={12} className="menu-item-check" />}
+              {hasChildren && <Icon g={"\uE76C"} size={10} className="menu-item-arrow" />}
+            </button>
+          );
+        })}
+      </div>
+      {sub && activeChildren && (
+        <MenuPanel
+          key={`sub-${sub.index}`}
+          x={sub.x}
+          y={sub.y}
+          side={sub.side}
+          entries={activeChildren}
+          onClose={onClose}
+        />
       )}
-    </div>,
-    document.body,
+    </>
   );
+}
+
+export function ContextMenu({
+  x,
+  y,
+  entries,
+  onClose,
+}: {
+  x: number;
+  y: number;
+  entries: CtxEntry[];
+  onClose: () => void;
+}) {
+  return createPortal(<MenuPanel x={x} y={y} entries={entries} onClose={onClose} />, document.body);
 }

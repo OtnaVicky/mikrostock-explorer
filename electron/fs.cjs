@@ -12,7 +12,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const zlib = require("node:zlib");
 const { once } = require("node:events");
-const { execFile, spawn } = require("node:child_process");
+const { exec, execFile, execFileSync, spawn } = require("node:child_process");
 
 const IMAGE_EXTS = new Set([
   "jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "svg", "ico", "tif", "tiff",
@@ -1551,6 +1551,34 @@ async function getDefaultApp(ext) {
 async function openWithApps(filePath) {
   const p = String(filePath);
   const ext = path.extname(p).slice(1).toLowerCase();
+  const script = ps1Script("open-with.ps1");
+  if (fs.existsSync(script)) {
+    try {
+      const out = await execFileP(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", p],
+        { timeout: 20000, maxBuffer: 1024 * 1024 },
+      );
+      const text = String(out || "").trim();
+      if (text) {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map((a) => ({
+              label: String(a?.label || "").trim(),
+              exe: String(a?.exe || ""),
+              progId: String(a?.progId || ""),
+              appId: String(a?.appId || ""),
+              command: String(a?.command || ""),
+              icon: String(a?.exe || ""),
+            }))
+            .filter((a) => a.label && (a.exe || a.progId || a.appId));
+        }
+      }
+    } catch {}
+  }
+
+  // Fallback when the registry probe is unavailable.
   let candidates = [];
   if (isImagePath(p)) candidates = [["Paint", "mspaint.exe"]];
   else if (isVideoPath(p) || AUDIO_EXTS_SET.has(ext)) candidates = [["Media Player", "wmplayer.exe"]];
@@ -1561,10 +1589,127 @@ async function openWithApps(filePath) {
   for (const [label, exe] of candidates) {
     try {
       await execFileP("where.exe", [exe], { timeout: 5000 });
-      out.push({ label, exe });
+      out.push({ label, exe, progId: "", appId: "", command: "", icon: exe });
     } catch {}
   }
   return out;
+}
+
+function expandAssocCommand(command, filePath) {
+  const file = String(filePath);
+  let out = String(command || "").trim();
+  if (!out) return "";
+  out = out.replace(/"%(?:1|l|L)"/g, () => `"${file}"`);
+  out = out.replace(/%(?:1|l|L|\*)/g, () => `"${file}"`);
+  return out;
+}
+
+/** Launch a specific "Open with" candidate returned by openWithApps(). */
+function openWithEntry(entry, filePath) {
+  const e = entry && typeof entry === "object" ? entry : {};
+  const file = String(filePath);
+  const exe = String(e.exe || "");
+  const command = String(e.command || "");
+  const progId = String(e.progId || "");
+  const appId = String(e.appId || "");
+
+  try {
+    const packaged = appId.includes("!");
+    if (packaged && fs.existsSync(ps1Script("open-app.ps1"))) {
+      const script = ps1Script("open-app.ps1");
+      const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", file, "-AppId", appId];
+      const child = spawn("powershell.exe", args, { stdio: "ignore", windowsHide: true });
+      child.on("error", () => {});
+      child.unref();
+      return true;
+    }
+    if (command) {
+      const line = expandAssocCommand(command, file);
+      if (line) {
+        const child = exec(line, { windowsHide: false }, () => {});
+        child.unref();
+        return true;
+      }
+    }
+    if (exe) return openWithApp(exe, file);
+    if (appId || progId) {
+      const script = ps1Script("open-app.ps1");
+      if (fs.existsSync(script)) {
+        const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", file];
+        if (appId) args.push("-AppId", appId);
+        else args.push("-ProgId", progId);
+        const child = spawn("powershell.exe", args, { stdio: "ignore", windowsHide: true });
+        child.on("error", () => {});
+        child.unref();
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/* ---------------- WinRAR integration ---------------- */
+
+function findWinRAR() {
+  const candidates = [
+    path.join(process.env.ProgramFiles || "C:\\Program Files", "WinRAR", "WinRAR.exe"),
+    path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "WinRAR", "WinRAR.exe"),
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return c;
+    } catch {}
+  }
+  for (const key of ["HKLM\\SOFTWARE\\WinRAR", "HKLM\\SOFTWARE\\WOW6432Node\\WinRAR", "HKCU\\SOFTWARE\\WinRAR"]) {
+    try {
+      const out = execFileSync(
+        "reg.exe",
+        ["query", key, "/v", "exe64"],
+        { encoding: "utf8", timeout: 4000, windowsHide: true },
+      );
+      const m = String(out).match(/exe64\s+REG_SZ\s+(.+)/i);
+      if (m && fs.existsSync(m[1].trim())) return m[1].trim();
+    } catch {}
+  }
+  return null;
+}
+
+function getArchiveTools() {
+  return { winrar: findWinRAR() };
+}
+
+function winrarRun(archive, mode) {
+  const exe = findWinRAR();
+  if (!exe) return false;
+  const src = path.resolve(String(archive));
+  const dir = path.dirname(src);
+  const stem = path.basename(src, path.extname(src));
+  let args;
+  switch (String(mode)) {
+    case "open":
+      args = [src];
+      break;
+    case "extract-dialog":
+      args = ["x", src];
+      break;
+    case "extract-to":
+      args = ["x", "-y", src, path.join(dir, stem) + path.sep];
+      break;
+    case "extract-here":
+    default:
+      args = ["x", "-y", src];
+      break;
+  }
+  try {
+    const child = spawn(exe, args, { cwd: dir, stdio: "ignore", windowsHide: false });
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /* ---------------- open terminal in folder ---------------- */
@@ -2168,6 +2313,9 @@ module.exports = {
   openPropertiesNative,
   getDefaultApp,
   openWithApps,
+  openWithEntry,
+  getArchiveTools,
+  winrarRun,
   writeImageMetadata,
   readImageMetadata,
   getDriveLink,

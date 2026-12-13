@@ -101,10 +101,24 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
   zip-temp lalu dibuka dengan aplikasi bawaan). Menu konteks entri punya **Ekstrak ke…**, dan menu latar
   arsip punya **Ekstrak Semua…**; ekstraksi diimplementasikan murni di proses main (parser central
   directory + inflate zlib, mendukung ZIP64).
-- **Buka dengan**: klik kanan berkas kini punya grup **Buka dengan …** berisi aplikasi bawaan menurut
-  registry Windows (mis. WPS PIC untuk gambar, Chrome untuk PDF), kandidat aplikasi klasik yang terpasang
-  (Paint, Notepad, Media Player, Edge, File Explorer untuk ZIP), dan **Pilih aplikasi lain…**. Mengklik
-  pratinjau di panel Detail juga membuka aplikasi bawaan Windows.
+- **Buka dengan**: klik kanan berkas kini punya submenu **Buka dengan** yang disusun dari registry Windows —
+  aplikasi default untuk ekstensi itu ditandai centang, diikuti aplikasi lain yang terdaftar di
+  `OpenWithList`/`OpenWithProgids` (Media Player, Movies & TV, MPC-HC, Photo Viewer, QuickTime, Windows
+  Media Player Legacy, dll.) lengkap dengan ikon aslinya, plus **Cari di Microsoft Store** dan
+  **Pilih aplikasi lain…**. Aplikasi klasik diluncurkan lewat perintah asosiasi (`%1`/`%L`), sedangkan
+  aplikasi paket (AppX) dijalankan dengan `IApplicationActivationManager.ActivateForFile` sehingga berkas
+  benar-benar terbuka di aplikasi Store. Mengklik pratinjau di panel Detail juga membuka aplikasi default
+  Windows.
+- **Tambahkan ke Favorit**: berkas maupun folder bisa ditandai favorit dari menu konteks; item favorit
+  muncul di kartu **Favorit** pada halaman Beranda (terpisah dari **Akses cepat** dan **Terbaru**) dan
+  dapat dilepas lewat **Hapus dari Favorit**.
+- **Integrasi WinRAR**: saat WinRAR terpasang, berkas arsip (ZIP/RAR/7Z/…) mendapat submenu **WinRAR**
+  berisi **Buka dengan WinRAR**, **Ekstrak file…**, **Ekstrak ke "<nama folder>\"**, dan
+  **Ekstrak di Sini** — semua menjalankan `WinRAR.exe` dengan opsi `x -y` yang sesuai. Path WinRAR dideteksi
+  dari Program Files dan kunci registry `WinRAR`.
+- **Tampilkan opsi lainnya**: menu konteks punya mode klasik (menu lama Windows 10) dengan entri tambahan
+  seperti submenu **Kirim ke** (Desktop, Dokumen, Unduhan, ZIP) dan tanpa footer modern — persis seperti
+  tombol Shift+F10 di Explorer Windows 11.
 - **Susun ulang tab dengan seret**: seret tab secara horizontal di dalam strip tab untuk mengubah
   urutannya (tab terpin selalu tetap di kiri).
 - **Filter pencarian lanjutan**: selain chip jenis, saring hasil pencarian berdasarkan tanggal diubah

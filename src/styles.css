@@ -538,6 +538,7 @@ input {
   top: auto;
   left: auto;
   min-width: 232px;
+  max-width: 380px;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -621,6 +622,23 @@ input {
 .menu-item-check {
   color: var(--accent);
   margin-left: 12px;
+}
+
+.menu-item-arrow {
+  color: var(--text-3);
+  margin-left: 10px;
+}
+
+.menu-item-image {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  display: block;
+}
+
+.menu-item.has-submenu.open,
+.menu-item.has-submenu:hover:not(:disabled) {
+  background: var(--hover);
 }
 
 .menu-sep {

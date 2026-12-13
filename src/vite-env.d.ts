@@ -99,6 +99,10 @@ declare global {
     createShortcutNamed: (targetPath: string, destDir: string, linkName: string) => Promise<string>;
     pickFile: () => Promise<string | null>;
     openWith: (appPath: string, filePath: string) => Promise<boolean>;
+    openWithEntry: (entry: OpenWithAppEntry, filePath: string) => Promise<boolean>;
+    getArchiveTools: () => Promise<{ winrar: string | null }>;
+    winrar: (p: string, mode: "open" | "extract-dialog" | "extract-to" | "extract-here") => Promise<boolean>;
+    openStoreSearch: (query: string) => Promise<boolean>;
     pickApp: () => Promise<string | null>;
     listRecycleBin: () => Promise<FsRawItem[]>;
     restoreRecycle: (infoPaths: string[]) => Promise<string[]>;
@@ -123,7 +127,7 @@ declare global {
     getShellThumb: (p: string) => Promise<string | null>;
     openTerminalIn: (dir: string) => Promise<boolean>;
     getDefaultApp: (ext: string) => Promise<{ progId: string; name: string } | null>;
-    openWithApps: (p: string) => Promise<{ label: string; exe: string }[]>;
+    openWithApps: (p: string) => Promise<OpenWithAppEntry[]>;
     writeImageMetadata: (
       p: string,
       meta: { keywords: string[]; caption: string; title?: string },
@@ -180,6 +184,16 @@ declare global {
     dest: string;
     conflict: boolean;
     isDirectory: boolean;
+  }
+
+  interface OpenWithAppEntry {
+    label: string;
+    exe?: string;
+    progId?: string;
+    appId?: string;
+    command?: string;
+    icon?: string;
+    iconUrl?: string;
   }
 
   interface StoreData {
