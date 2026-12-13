@@ -217,6 +217,10 @@ et view;
 - **Properti bawaan Windows**: perintah Properti (menu konteks / Alt+Enter) untuk berkas, folder, dan
   drive asli kini membuka lembar properti bawaan Windows; dialog Properti internal tetap dipakai untuk
   banyak item sekaligus, entri di dalam ZIP, dan mode demo browser.
+- **Deteksi duplikat gambar mirip**: dialog Cari file duplikat kini punya mode perceptual hash (dHash) —
+  foto yang mirip meski beda kompresi/ukuran/eksposur dikelompokkan dengan ambang jarak yang dapat
+  dipilih (≤5/≤10/≤16); mode persis SHA-256 tetap tersedia. Kelompok terpilih dapat dibuang ke
+  Recycle Bin seperti biasa.
   (`Ctrl+Shift+T`), siklus tab (`Ctrl+Tab`), klik tengah untuk menutup; tombol Back punya **riwayat** (klik kanan).
 - **Drag & drop**: seret item ke tile folder, kartu drive, baris navigasi, atau breadcrumb untuk memindahkan
   (drive sama) / menyalin (beda drive); tahan `Ctrl` untuk menyalin, `Shift` untuk memindahkan. File dari

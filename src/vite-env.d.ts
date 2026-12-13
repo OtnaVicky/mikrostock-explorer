@@ -86,6 +86,10 @@ declare global {
     readText: (file: string) => Promise<string>;
     renameMany: (pairs: { src: string; name: string }[]) => Promise<string[]>;
     findDuplicates: (root: string) => Promise<{ groups: DupGroup[]; scanned: number }>;
+    findSimilarImages: (
+      root: string,
+      maxDist: number,
+    ) => Promise<{ groups: DupGroup[]; scanned: number }>;
     zipList: (zipPath: string) => Promise<ZipEntry[]>;
     zipExtract: (zipPath: string, targets: string[], destDir: string) => Promise<string[]>;
     zipOpen: (zipPath: string, entryName: string) => Promise<string | null>;
@@ -114,6 +118,8 @@ declare global {
     hash: string;
     size: number;
     files: string[];
+    /** Similar-image mode only: largest perceptual distance inside the group. */
+    maxDist?: number;
   }
 
   interface ZipEntry {

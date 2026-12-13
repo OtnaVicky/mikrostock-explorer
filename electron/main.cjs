@@ -407,6 +407,104 @@ ipcMain.handle("fs:rename-many", (_e, pairs) =>
   fsApi.renameMany(Array.isArray(pairs) ? pairs : []),
 );
 ipcMain.handle("fs:find-duplicates", (_e, root) => fsApi.findDuplicates(String(root)));
+
+/* ---- perceptual (dHash) similar-image finder ---- */
+const PHASH_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp", "bmp", "gif", "avif", "tif", "tiff"]);
+
+function dHashOf(img) {
+  const small = img.resize({ width: 9, height: 8 });
+  const bmp = small.getBitmap();
+  const gray = new Float32Array(72);
+  for (let i = 0; i < 72; i++) {
+    const o = i * 4;
+    gray[i] = 0.299 * bmp[o] + 0.587 * bmp[o + 1] + 0.114 * bmp[o + 2];
+  }
+  let bits = 0n;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      bits = (bits << 1n) | (gray[y * 9 + x] > gray[y * 9 + x + 1] ? 1n : 0n);
+    }
+  }
+  return bits;
+}
+
+function hamming64(a, b) {
+  let x = a ^ b;
+  let c = 0;
+  while (x) {
+    x &= x - 1n;
+    c++;
+  }
+  return c;
+}
+
+async function findSimilarImages(root, maxDist) {
+  const n = Number(maxDist);
+  const limit = Number.isFinite(n) ? Math.max(0, Math.min(32, Math.round(n))) : 10;
+  const { items } = await fsApi.searchRecursive(String(root), 30000, false);
+  const files = items.filter(
+    (i) => !i.isDirectory && PHASH_IMAGE_EXTS.has(String(i.path).split(".").pop().toLowerCase()),
+  );
+  const entries = [];
+  for (const f of files) {
+    try {
+      const img = nativeImage.createFromPath(f.path);
+      if (!img || img.isEmpty()) continue;
+      entries.push({ path: f.path, size: f.size ?? 0, h: dHashOf(img) });
+    } catch {}
+    if (entries.length % 25 === 0) await new Promise((r) => setImmediate(r));
+  }
+  const parent = entries.map((_, i) => i);
+  const find = (x) => {
+    let r = x;
+    while (parent[r] !== r) r = parent[r];
+    while (parent[x] !== r) {
+      const nx = parent[x];
+      parent[x] = r;
+      x = nx;
+    }
+    return r;
+  };
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      if (hamming64(entries[i].h, entries[j].h) <= limit) {
+        const ra = find(i);
+        const rb = find(j);
+        if (ra !== rb) parent[rb] = ra;
+      }
+    }
+  }
+  const byRoot = new Map();
+  entries.forEach((e, i) => {
+    const r = find(i);
+    const arr = byRoot.get(r) ?? [];
+    arr.push(e);
+    byRoot.set(r, arr);
+  });
+  const groups = [];
+  for (const members of byRoot.values()) {
+    if (members.length < 2) continue;
+    let maxPair = 0;
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        maxPair = Math.max(maxPair, hamming64(members[i].h, members[j].h));
+      }
+    }
+    const size = Math.round(members.reduce((s, m) => s + m.size, 0) / members.length);
+    groups.push({
+      hash: "ph-" + members[0].h.toString(16).padStart(14, "0"),
+      size,
+      files: members.map((m) => m.path).sort(),
+      maxDist: maxPair,
+    });
+  }
+  groups.sort((a, b) => b.size * (b.files.length - 1) - a.size * (a.files.length - 1));
+  return { groups, scanned: files.length };
+}
+
+ipcMain.handle("fs:find-similar-images", (_e, root, maxDist) =>
+  findSimilarImages(String(root), maxDist),
+);
 ipcMain.handle("fs:zip-list", (_e, zipPath) => fsApi.listZipEntries(String(zipPath)));
 ipcMain.handle("fs:zip-extract", (_e, zipPath, targets, destDir) =>
   fsApi.extractZipEntries(String(zipPath), Array.isArray(targets) ? targets.map(String) : [], String(destDir)),

@@ -1901,6 +1901,13 @@ export default function App() {
     return api.findDuplicates(root);
   };
 
+  const scanSimilarDuplicates = async (maxDist: number) => {
+    const api = window.winApi?.fs;
+    const root = dupRootNow();
+    if (!api || !root) throw new Error("Tidak ada folder yang dapat dipindai dari lokasi ini.");
+    return api.findSimilarImages(root, maxDist);
+  };
+
   const trashDuplicates = async (paths: string[]) => {
     const api = window.winApi?.fs;
     if (!api || !paths.length) return;
@@ -3644,6 +3651,7 @@ export default function App() {
         <DuplicateDialog
           rootLabel={dupRootNow() ?? "—"}
           onScan={scanDuplicates}
+          onScanSimilar={scanSimilarDuplicates}
           onTrash={trashDuplicates}
           onClose={() => setShowDuplicates(false)}
         />

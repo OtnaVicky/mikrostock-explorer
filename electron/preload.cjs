@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld("winApi", {
     readText: (file) => ipcRenderer.invoke("fs:read-text", file),
     renameMany: (pairs) => ipcRenderer.invoke("fs:rename-many", pairs),
     findDuplicates: (root) => ipcRenderer.invoke("fs:find-duplicates", root),
+    findSimilarImages: (root, maxDist) => ipcRenderer.invoke("fs:find-similar-images", root, maxDist),
     zipList: (zipPath) => ipcRenderer.invoke("fs:zip-list", zipPath),
     zipExtract: (zipPath, targets, destDir) =>
       ipcRenderer.invoke("fs:zip-extract", zipPath, targets, destDir),

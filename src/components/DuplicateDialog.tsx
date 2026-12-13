@@ -4,6 +4,7 @@ import { G, Icon, MSym } from "../icons";
 interface Props {
   rootLabel: string;
   onScan: () => Promise<{ groups: DupGroup[]; scanned: number }>;
+  onScanSimilar: (maxDist: number) => Promise<{ groups: DupGroup[]; scanned: number }>;
   onTrash: (paths: string[]) => Promise<void>;
   onClose: () => void;
 }
@@ -21,7 +22,9 @@ const parentDir = (p: string) => {
   return idx > 0 ? p.slice(0, idx) : p;
 };
 
-export function DuplicateDialog({ rootLabel, onScan, onTrash, onClose }: Props) {
+export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onClose }: Props) {
+  const [mode, setMode] = useState<"exact" | "similar">("exact");
+  const [threshold, setThreshold] = useState(10);
   const [phase, setPhase] = useState<"scanning" | "done" | "error">("scanning");
   const [groups, setGroups] = useState<DupGroup[]>([]);
   const [scanned, setScanned] = useState(0);
@@ -33,7 +36,7 @@ export function DuplicateDialog({ rootLabel, onScan, onTrash, onClose }: Props) 
     setPhase("scanning");
     setError("");
     try {
-      const r = await onScan();
+      const r = mode === "similar" ? await onScanSimilar(threshold) : await onScan();
       setGroups(r.groups);
       setScanned(r.scanned);
       setChecked(new Set(r.groups.flatMap((g) => g.files.slice(1))));
@@ -42,7 +45,7 @@ export function DuplicateDialog({ rootLabel, onScan, onTrash, onClose }: Props) 
       setError(e instanceof Error ? e.message : "Pemindaian gagal.");
       setPhase("error");
     }
-  }, [onScan]);
+  }, [onScan, onScanSimilar, mode, threshold]);
 
   useEffect(() => {
     void scan();
@@ -111,9 +114,41 @@ export function DuplicateDialog({ rootLabel, onScan, onTrash, onClose }: Props) 
           </button>
         </div>
 
+        <div className="fopt-group" role="tablist" aria-label="Mode pemindaian duplikat">
+          <label className="fopt-row" style={{ marginTop: 0 }}>
+            <input
+              type="radio"
+              name="dup-mode"
+              checked={mode === "exact"}
+              onChange={() => setMode("exact")}
+            />
+            Duplikat persis (hash SHA-256)
+          </label>
+          <label className="fopt-row">
+            <input
+              type="radio"
+              name="dup-mode"
+              checked={mode === "similar"}
+              onChange={() => setMode("similar")}
+            />
+            Gambar mirip (perceptual hash)
+          </label>
+          {mode === "similar" && (
+            <label className="fopt-row">
+              Kemiripan:
+              <select value={threshold} onChange={(e) => setThreshold(Number(e.target.value))}>
+                <option value={5}>Sangat mirip (jarak ≤ 5)</option>
+                <option value={10}>Mirip (jarak ≤ 10)</option>
+                <option value={16}>Longgar (jarak ≤ 16)</option>
+              </select>
+            </label>
+          )}
+        </div>
+
         {phase === "scanning" && (
           <div className="dup-status">
-            <MSym name="progress_activity" size={18} /> Memindai file dan menghitung hash isi…
+            <MSym name="progress_activity" size={18} />{" "}
+            {mode === "similar" ? "Memindai gambar dan menghitung perceptual hash…" : "Memindai file dan menghitung hash isi…"}
           </div>
         )}
 
@@ -157,6 +192,7 @@ export function DuplicateDialog({ rootLabel, onScan, onTrash, onClose }: Props) 
                   <div key={g.hash} className="dup-group">
                     <div className="dup-group-head">
                       <span className="dup-hash">#{g.hash.slice(0, 8)}</span>
+                      {g.maxDist != null && <span className="dup-hash">jarak ≤ {g.maxDist}</span>}
                       <span>
                         {fmtBytes(g.size)} × {g.files.length} salinan — terbuang{" "}
                         {fmtBytes(g.size * (g.files.length - 1))}
