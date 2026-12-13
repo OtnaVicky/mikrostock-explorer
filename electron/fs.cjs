@@ -1438,9 +1438,11 @@ async function extractShellThumb(filePath, outPng) {
 /** Opens the native Windows property sheet (shell verb) in a detached helper. */
 function openPropertiesNative(filePath) {
   try {
+    const script = ps1Script("properties.ps1");
+    if (!fs.existsSync(script)) return false;
     const child = spawn(
       "powershell.exe",
-      ["-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1Script("properties.ps1"), "-Path", String(filePath)],
+      ["-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", String(filePath)],
       // NOTE: no `detached: true` — a detached (console-less) child silently
       // fails to show the shell property sheet. unref() is enough.
       { stdio: "ignore", windowsHide: false },
