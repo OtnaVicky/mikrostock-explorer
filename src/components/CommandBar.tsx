@@ -28,6 +28,7 @@ interface Props {
   onImportMeta: () => void;
   onDuplicates: () => void;
   onTagRules: () => void;
+  onMapNetworkDrive: () => void;
   duplicatesDisabled?: boolean;
   onUndo: () => void;
   onRedo: () => void;
@@ -75,6 +76,7 @@ export function CommandBar({
   onImportMeta,
   onDuplicates,
   onTagRules,
+  onMapNetworkDrive,
   duplicatesDisabled,
   onUndo,
   onRedo,
@@ -541,6 +543,14 @@ export function CommandBar({
               }}
             />
             <MenuItem
+              label="Petakan drive jaringan…"
+              iconNode={<Icon g={G.folderOpen} size={16} />}
+              onClick={() => {
+                close();
+                onMapNetworkDrive();
+              }}
+            />
+            <MenuItem
               label="Opsi"
               iconNode={<MSym name="tune" size={16} />}
               onClick={() => {
@@ -598,7 +608,7 @@ export function CommandBar({
               icon={G.info}
               onClick={() => {
                 close();
-                onAction("Mikrostock Explorer 0.15.0 — tiruan UI, bukan bagian dari Microsoft.");
+                onAction("Mikrostock Explorer 0.16.0 — tiruan UI, bukan bagian dari Microsoft.");
               }}
             />
           </>

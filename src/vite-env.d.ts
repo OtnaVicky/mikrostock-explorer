@@ -14,6 +14,15 @@ declare global {
     birthtime?: number;
     atime?: number;
     ext: string;
+    cloud?: "pinned" | "online";
+  }
+
+  interface ContentHit {
+    path: string;
+    name: string;
+    snippet: string;
+    size: number;
+    mtime: number;
   }
 
   interface FsDriveInfo {
@@ -42,7 +51,21 @@ declare global {
   }
 
   interface WinApiFs {
-    listDir: (dir: string, includeHidden?: boolean) => Promise<FsRawItem[]>;
+    listDir: (dir: string, includeHidden?: boolean, cloudHint?: boolean) => Promise<FsRawItem[]>;
+    listMappedDrives: () => Promise<{ letter: string; unc: string }[]>;
+    mapNetworkDrive: (opts: {
+      letter: string;
+      unc: string;
+      user?: string;
+      password?: string;
+      persistent?: boolean;
+    }) => Promise<{ ok: boolean; output: string }>;
+    disconnectNetworkDrive: (letter: string) => Promise<{ ok: boolean }>;
+    searchContent: (
+      root: string,
+      query: string,
+      recursive?: boolean,
+    ) => Promise<{ results: ContentHit[]; scanned: number }>;
     listImages: (dir: string) => Promise<FsRawItem[]>;
     stat: (p: string) => Promise<FsRawItem | null>;
     systemInfo: () => Promise<FsSystemInfo>;

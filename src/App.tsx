@@ -15,6 +15,7 @@ import { ExportDialog, type ExportOptions } from "./components/ExportDialog";
 import { ImportDialog } from "./components/ImportDialog";
 import { BatchRenameDialog } from "./components/BatchRenameDialog";
 import { TagRulesDialog, type TagRule } from "./components/TagRulesDialog";
+import { NetworkDriveDialog, type MappedDrive } from "./components/NetworkDriveDialog";
 import { DuplicateDialog } from "./components/DuplicateDialog";
 import { UpdateDialog, type UpdateState } from "./components/UpdateDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -88,6 +89,7 @@ interface Tab {
   searchKind: SearchKind;
   searchDate: SearchDate;
   searchSize: SearchSize;
+  searchContent: boolean;
   focusId: string | null;
   sel: string[];
   search: string;
@@ -107,6 +109,7 @@ function makeTab(loc: string, base?: Tab): Tab {
     searchKind: base?.searchKind ?? "all",
     searchDate: base?.searchDate ?? "all",
     searchSize: base?.searchSize ?? "all",
+    searchContent: base?.searchContent ?? false,
     focusId: base?.focusId ?? null,
     sel: [],
     search: "",
@@ -242,6 +245,7 @@ interface SavedTab {
   searchKind: SearchKind;
   searchDate?: SearchDate;
   searchSize?: SearchSize;
+  searchContent?: boolean;
   hist: string[];
   hi: number;
   pinned?: boolean;
@@ -297,6 +301,7 @@ function initialTabsState(): { tabs: Tab[]; activeId: string } {
             )
               ? (s.searchSize as SearchSize)
               : "all",
+          searchContent: !!s.searchContent,
           focusId: null,
           sel: [],
           search: "",
@@ -554,6 +559,11 @@ export default function App() {
     () => localStorage.getItem("mse-tag-rules-auto") !== "0",
   );
   const [showTagRules, setShowTagRules] = useState(false);
+  const [showNetDrive, setShowNetDrive] = useState(false);
+  const [mappedDrives, setMappedDrives] = useState<MappedDrive[]>([]);
+  const [contentHits, setContentHits] = useState<ContentHit[]>([]);
+  const [contentScanned, setContentScanned] = useState(0);
+  const [contentLoading, setContentLoading] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem("mse-tag-rules", JSON.stringify(tagRules));
@@ -606,6 +616,7 @@ export default function App() {
             searchKind: t.searchKind,
             searchDate: t.searchDate,
             searchSize: t.searchSize,
+            searchContent: t.searchContent,
             hist: t.hist,
             hi: t.hi,
             pinned: t.pinned,
@@ -922,21 +933,31 @@ export default function App() {
     return () => offs.forEach((f) => f?.());
   }, []);
 
-  // Load real shell folders + drives from the main process (Electron only).
-  useEffect(() => {
-    if (!HAS_FS) return;
-    let alive = true;
+  const refreshSys = () => {
     window.winApi?.fs
       ?.systemInfo()
-      .then((info) => {
-        if (alive) setSys(info);
-      })
+      .then((info) => setSys(info))
       .catch(() => {
         /* stay in dummy mode */
       });
-    return () => {
-      alive = false;
-    };
+  };
+
+  const refreshMappedDrives = async (): Promise<MappedDrive[]> => {
+    try {
+      const m = (await window.winApi?.fs?.listMappedDrives()) ?? [];
+      setMappedDrives(m);
+      return m;
+    } catch {
+      return [];
+    }
+  };
+
+  // Load real shell folders + drives from the main process (Electron only).
+  useEffect(() => {
+    if (!HAS_FS) return;
+    refreshSys();
+    void refreshMappedDrives();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Lazily load real directory contents (cached per location until refreshed).
@@ -969,7 +990,7 @@ export default function App() {
           items = await fetchNetworkShares(compRoot);
         } else if (isNetwork) {
           items = await fetchNetworkComputers();
-        } else if (p) items = await fetchDir(p, folderOpts.showHidden);
+        } else if (p) items = await fetchDir(p, folderOpts.showHidden, isGoogleDrivePath(p, sys));
         else if (isGallery) items = await fetchGalleryImages(sys.folders.pictures);
         else if (isRecycle) items = await fetchRecycleBin();
         else items = await loadRecent(sys, folderOpts.showHidden);
@@ -1033,6 +1054,40 @@ export default function App() {
       cancelled = true;
     };
   }, [active.loc, active.search, sys, refreshTick]);
+
+  // Full-text search inside text files (Electron): debounced, per-tab toggle.
+  useEffect(() => {
+    if (!HAS_FS || !sys) return;
+    const q = active.search.trim();
+    if (!active.searchContent || q.length < 2) return;
+    const root = searchRootOf(active.loc, sys);
+    if (!root) return;
+    let cancelled = false;
+    setContentLoading(true);
+    const t = window.setTimeout(() => {
+      window.winApi?.fs
+        ?.searchContent(root, q, folderOpts.recursiveSearch)
+        .then((r) => {
+          if (!cancelled) {
+            setContentHits(r.results);
+            setContentScanned(r.scanned);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setContentHits([]);
+            setContentScanned(0);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setContentLoading(false);
+        });
+    }, 450);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [active.loc, active.search, active.searchContent, sys, folderOpts.recursiveSearch]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", resolvedTheme);
@@ -1906,6 +1961,40 @@ export default function App() {
     const root = dupRootNow();
     if (!api || !root) throw new Error("Tidak ada folder yang dapat dipindai dari lokasi ini.");
     return api.findSimilarImages(root, maxDist);
+  };
+
+  const freeNetLetters = ((): string[] => {
+    const used = new Set((sys?.drives ?? []).map((d) => d.letter.toUpperCase()));
+    const all = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    const pref = ["Z", "Y", "X"];
+    return [
+      ...pref.filter((l) => !used.has(l)),
+      ...all.filter((l) => !used.has(l) && !pref.includes(l)),
+    ];
+  })();
+
+  const handleMapNetworkDrive = async (opts: {
+    letter: string;
+    unc: string;
+    user?: string;
+    password?: string;
+    persistent?: boolean;
+  }) => {
+    const api = window.winApi?.fs;
+    if (!api) throw new Error("Pemetaan drive hanya tersedia di aplikasi Electron.");
+    await api.mapNetworkDrive(opts);
+    refreshSys();
+    await refreshMappedDrives();
+    showToast(`Drive ${opts.letter}: terhubung ke ${opts.unc}`);
+  };
+
+  const handleDisconnectDrive = async (letter: string) => {
+    const api = window.winApi?.fs;
+    if (!api) throw new Error("Pemutusan drive hanya tersedia di aplikasi Electron.");
+    await api.disconnectNetworkDrive(letter);
+    refreshSys();
+    await refreshMappedDrives();
+    showToast(`Drive ${letter}: diputuskan.`);
   };
 
   const trashDuplicates = async (paths: string[]) => {
@@ -2827,6 +2916,23 @@ export default function App() {
         : [];
       return [
         { type: "item", label: "Buka", bold: true, onClick: () => openItem(item) },
+        ...(item.kind === "drive" &&
+        item.absPath &&
+        mappedDrives.some((d) => d.letter.toLowerCase() === item.absPath![0].toLowerCase())
+          ? [
+              {
+                type: "item" as const,
+                label: "Putuskan drive jaringan",
+                danger: true,
+                onClick: () => {
+                  const l = item.absPath![0].toUpperCase();
+                  void handleDisconnectDrive(l).catch((e) =>
+                    showToast(e instanceof Error ? e.message : "Gagal memutuskan drive."),
+                  );
+                },
+              },
+            ]
+          : []),
         ...(item.absPath && (isImageItem(item) || isVideoItem(item))
           ? [
               {
@@ -3214,6 +3320,7 @@ export default function App() {
         batchItems ||
         showDuplicates ||
         showTagRules ||
+        showNetDrive ||
         updateState ||
         confirmState
       );
@@ -3224,13 +3331,14 @@ export default function App() {
         setPropsItems(null);
         return;
       }
-      if (e.key === "Escape" && (batchItems || showDuplicates || showExport || showImport || showTagRules)) {
+      if (e.key === "Escape" && (batchItems || showDuplicates || showExport || showImport || showTagRules || showNetDrive)) {
         e.preventDefault();
         setBatchItems(null);
         setShowDuplicates(false);
         setShowExport(false);
         setShowImport(false);
         setShowTagRules(false);
+        setShowNetDrive(false);
         return;
       }
       if (e.key === "F5") {
@@ -3418,6 +3526,7 @@ export default function App() {
         onImportMeta={() => setShowImport(true)}
         onDuplicates={() => setShowDuplicates(true)}
               onTagRules={() => setShowTagRules(true)}
+              onMapNetworkDrive={() => setShowNetDrive(true)}
         onUndo={() => void runUndo()}
         onRedo={() => void runRedo()}
         canUndo={undoStack.length > 0}
@@ -3511,6 +3620,20 @@ export default function App() {
               searchDate={active.searchDate}
               onSearchDate={(d) => patch({ searchDate: d })}
               searchSize={active.searchSize}
+              searchContentOn={active.searchContent && !!active.search.trim()}
+              onToggleSearchContent={(v) => patch({ searchContent: v })}
+              contentHits={contentHits}
+              contentScanned={contentScanned}
+              contentLoading={contentLoading}
+              onOpenHit={(hit) =>
+                openItem({
+                  id: hit.path,
+                  name: hit.name,
+                  kind: "file",
+                  ext: hit.name.split(".").pop()?.toUpperCase(),
+                  absPath: hit.path,
+                })
+              }
               onSearchSize={(s) => patch({ searchSize: s })}
               onRestoreSelected={() => void doRestore(selectedItems)}
               onDeleteForeverSelected={() => void doDeleteForever(selectedItems)}
@@ -3673,6 +3796,17 @@ export default function App() {
             );
           }}
           onClose={() => setShowTagRules(false)}
+        />
+      )}
+
+      {showNetDrive && (
+        <NetworkDriveDialog
+          freeLetters={freeNetLetters}
+          initialMapped={mappedDrives}
+          onLoadMapped={refreshMappedDrives}
+          onMap={handleMapNetworkDrive}
+          onDisconnect={handleDisconnectDrive}
+          onClose={() => setShowNetDrive(false)}
         />
       )}
 

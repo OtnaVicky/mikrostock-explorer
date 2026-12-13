@@ -374,6 +374,7 @@ export function rawToFsItem(raw: FsRawItem): FsItem {
     accessed: raw.atime || undefined,
     type: raw.isDirectory ? "Folder File" : typeOf(raw.ext || undefined),
     absPath: raw.path,
+    cloud: raw.cloud === "pinned" || raw.cloud === "online" ? raw.cloud : undefined,
     target: raw.isDirectory ? dirLoc(raw.path) : undefined,
   };
 }
@@ -482,8 +483,12 @@ export function shellThumbEligible(item: FsItem): boolean {
 /*  IPC wrappers                                                       */
 /* ------------------------------------------------------------------ */
 
-export async function fetchDir(absPath: string, includeHidden = false): Promise<FsItem[]> {
-  const raw = await window.winApi!.fs!.listDir(absPath, includeHidden);
+export async function fetchDir(
+  absPath: string,
+  includeHidden = false,
+  cloudHint = false,
+): Promise<FsItem[]> {
+  const raw = await window.winApi!.fs!.listDir(absPath, includeHidden, cloudHint);
   return raw.map(rawToFsItem);
 }
 

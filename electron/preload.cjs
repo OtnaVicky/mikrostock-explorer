@@ -14,7 +14,13 @@ contextBridge.exposeInMainWorld("winApi", {
     return () => ipcRenderer.removeListener("window:state", listener);
   },
   fs: {
-    listDir: (dir, includeHidden) => ipcRenderer.invoke("fs:list-dir", dir, includeHidden),
+    listDir: (dir, includeHidden, cloudHint) =>
+      ipcRenderer.invoke("fs:list-dir", dir, includeHidden, cloudHint),
+    listMappedDrives: () => ipcRenderer.invoke("fs:list-mapped-drives"),
+    mapNetworkDrive: (opts) => ipcRenderer.invoke("fs:map-drive", opts),
+    disconnectNetworkDrive: (letter) => ipcRenderer.invoke("fs:disconnect-drive", letter),
+    searchContent: (root, query, recursive) =>
+      ipcRenderer.invoke("fs:search-content", root, query, recursive),
     listImages: (dir) => ipcRenderer.invoke("fs:list-images", dir),
     stat: (p) => ipcRenderer.invoke("fs:stat", p),
     systemInfo: () => ipcRenderer.invoke("fs:system-info"),

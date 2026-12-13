@@ -28,6 +28,8 @@ export interface FsItem {
   path?: string;
   totalBytes?: number;
   freeBytes?: number;
+  /** cloud sync state: pinned = selalu di perangkat, online = hanya di cloud */
+  cloud?: "pinned" | "online";
   /** archive the item lives in (virtual ZIP entries only) */
   zipPath?: string;
   /** full entry name / folder prefix inside the archive */

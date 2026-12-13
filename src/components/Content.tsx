@@ -47,6 +47,13 @@ interface ContentProps {
   onSearchDate?: (d: SearchDate) => void;
   searchSize?: SearchSize;
   onSearchSize?: (s: SearchSize) => void;
+  /** Full-text search mode: show content hits instead of name-filtered items. */
+  searchContentOn?: boolean;
+  onToggleSearchContent?: (v: boolean) => void;
+  contentHits?: ContentHit[];
+  contentScanned?: number;
+  contentLoading?: boolean;
+  onOpenHit?: (hit: ContentHit) => void;
   onRestoreSelected?: () => void;
   onDeleteForeverSelected?: () => void;
   onEmptyRecycle?: () => void;
@@ -374,6 +381,27 @@ function RenameInput({
   );
 }
 
+/** Cloud sync badge: pinned = selalu di perangkat, online = hanya di cloud. */
+function CloudBadge({ state }: { state: "pinned" | "online" }) {
+  return (
+    <span
+      className={`cloud-badge ${state}`}
+      title={state === "pinned" ? "Selalu tersedia di perangkat (offline)" : "Hanya di cloud (online)"}
+    >
+      {state === "pinned" ? (
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3v10m0 0l-4-4m4 4l4-4" />
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </svg>
+      ) : (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5b5fc7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M17.5 18.5a4.5 4.5 0 0 0 .42-8.98 6 6 0 0 0-11.7 1.62A4 4 0 0 0 7 18.5h10.5z" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 function Tile({
   item,
   selected,
@@ -451,6 +479,7 @@ function Tile({
         ) : (
           <FileIcon item={item} size={56} />
         )}
+        {item.cloud && <CloudBadge state={item.cloud} />}
       </div>
       {renamingId === item.id && onCommitRename ? (
         <RenameInput
@@ -1129,6 +1158,7 @@ function TilesList({
                   ) : (
                     <FileIcon item={item} size={40} />
                   )}
+                  {item.cloud && <CloudBadge state={item.cloud} />}
                 </div>
                 <div className="tile-row-text">
                   <div className="tile-row-name">
@@ -1436,6 +1466,8 @@ function SearchChips({
   onDate,
   size,
   onSize,
+  contentOn,
+  onToggleContent,
 }: {
   kind: SearchKind;
   onKind?: (k: SearchKind) => void;
@@ -1443,6 +1475,8 @@ function SearchChips({
   onDate?: (d: SearchDate) => void;
   size?: SearchSize;
   onSize?: (s: SearchSize) => void;
+  contentOn?: boolean;
+  onToggleContent?: (v: boolean) => void;
 }) {
   const defs: { key: SearchKind; label: string }[] = [
     { key: "all", label: "Semua" },
@@ -1526,6 +1560,72 @@ function SearchChips({
         <span>Ukuran: {sizeDefs.find((d) => d.key === curSize)?.label}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
+      {onToggleContent && (
+        <button
+          type="button"
+          className={"search-chip" + (contentOn ? " active" : "")}
+          title="Sertakan pencarian di dalam isi file teks"
+          onClick={() => onToggleContent(!contentOn)}
+        >
+          Isi file
+        </button>
+      )}
+    </div>
+  );
+}
+
+function highlightSnippet(text: string, query: string) {
+  const q = query.trim();
+  if (!q) return text;
+  const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig");
+  const parts = text.split(re);
+  return parts.map((p, i) =>
+    p.toLowerCase() === q.toLowerCase() ? <mark key={i}>{p}</mark> : <span key={i}>{p}</span>,
+  );
+}
+
+function ContentHitsList({
+  hits,
+  scanned,
+  loading,
+  query,
+  onOpenHit,
+}: {
+  hits: ContentHit[];
+  scanned: number;
+  loading: boolean;
+  query: string;
+  onOpenHit?: (hit: ContentHit) => void;
+}) {
+  return (
+    <div className="content-scroll">
+      <div className="content-hits">
+        <div className="content-hit-path">
+          {loading
+            ? "Mencari di dalam isi file…"
+            : `${hits.length} hasil dalam isi file · dipindai ${scanned} file teks`}
+        </div>
+        {hits.map((h) => {
+          const ext = h.name.split(".").pop()?.toUpperCase();
+          const item: FsItem = { id: h.path, name: h.name, kind: "file", ext, absPath: h.path };
+          const idx = Math.max(h.path.lastIndexOf("\\"), h.path.lastIndexOf("/"));
+          return (
+            <button key={h.path} type="button" className="content-hit" onClick={() => onOpenHit?.(h)}>
+              <FileIcon item={item} size={32} />
+              <span className="content-hit-main">
+                <span className="content-hit-name">{h.name}</span>
+                <div className="content-hit-path">{idx > 0 ? h.path.slice(0, idx) : ""}</div>
+                <div className="content-hit-snippet">{highlightSnippet(h.snippet, query)}</div>
+              </span>
+            </button>
+          );
+        })}
+        {!loading && hits.length === 0 && (
+          <p className="fopt-note" style={{ marginLeft: 0, marginTop: 8 }}>
+            Tidak ada file teks yang berisi “{query}”.
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -1565,6 +1665,12 @@ export function Content({
   onSearchDate,
   searchSize,
   onSearchSize,
+  searchContentOn = false,
+  onToggleSearchContent,
+  contentHits,
+  contentScanned = 0,
+  contentLoading = false,
+  onOpenHit,
   onRestoreSelected,
   onDeleteForeverSelected,
   onEmptyRecycle,
@@ -1734,6 +1840,8 @@ export function Content({
           onDate={onSearchDate}
           size={searchSize}
           onSize={onSearchSize}
+          contentOn={searchContentOn}
+          onToggleContent={onToggleSearchContent}
         />
       )}
       {view.kind === "recycle" && (
@@ -1761,7 +1869,15 @@ export function Content({
           </button>
         </div>
       )}
-      {mode === "tiles" ? (
+      {searchContentOn && query ? (
+        <ContentHitsList
+          hits={contentHits ?? []}
+          scanned={contentScanned}
+          loading={contentLoading}
+          query={query}
+          onOpenHit={onOpenHit}
+        />
+      ) : mode === "tiles" ? (
         <TilesList
           items={items}
           selected={selected}

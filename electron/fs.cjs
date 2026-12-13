@@ -65,13 +65,52 @@ function toRawItem(absPath, name, stat) {
   };
 }
 
+/** True for folders backed by Google Drive or OneDrive sync. */
+function isCloudPathInternal(p) {
+  const s = String(p);
+  if (/\\Google\\DriveFS\\/i.test(s) || /\\Google Drive\\/i.test(s)) return true;
+  const lower = s.toLowerCase();
+  for (const key of ["OneDriveCommercial", "OneDrive", "OneDriveConsumer"]) {
+    const root = process.env[key];
+    if (root && lower.startsWith(path.resolve(root).toLowerCase())) return true;
+  }
+  return false;
+}
+
+/** Parse `attrib` output into name(lower) -> "pinned" | "online". */
+function parseAttribCloud(text) {
+  const map = new Map();
+  for (const line of String(text).split(/\r?\n/)) {
+    // Attribute letters come first (one per column), then the full path.
+    const pm = /(?:^|\s)([A-Za-z]:[\\/]|\\\\[^\s\\]+)(.*)$/.exec(line);
+    if (!pm) continue;
+    const flags = line
+      .slice(0, pm.index)
+      .split(/\s+/)
+      .filter((t) => /^[A-Z]$/.test(t));
+    const full = `${pm[1]}${pm[2]}`.trim();
+    const name = full.split(/[\\/]/).filter(Boolean).pop();
+    if (!name) continue;
+    let state = null;
+    if (flags.includes("P")) state = "pinned";
+    else if (flags.includes("U")) state = "online";
+    if (state) map.set(name.toLowerCase(), state);
+  }
+  return map;
+}
+
+async function cloudStatesOf(dir) {
+  const out = await execFileP("attrib.exe", [`${dir}\\*`], { timeout: 15000 });
+  return parseAttribCloud(out);
+}
+
 /**
  * List a directory. Returns RawItem[]:
  * { name, path (absolute), isDirectory, size, mtime (ms), ext (uppercase, "" for folders) }
  * Dot-prefixed names and shell artefacts (desktop.ini, Thumbs.db) are skipped,
  * matching Explorer's default "hide hidden/system" behaviour.
  */
-async function listDir(dir, includeHidden = false) {
+async function listDir(dir, includeHidden = false, cloudHint = false) {
   const abs = path.resolve(String(dir));
   const entries = await fsp.readdir(abs, { withFileTypes: true });
   const items = await Promise.all(
@@ -99,10 +138,20 @@ async function listDir(dir, includeHidden = false) {
       };
     }),
   );
-  return items.filter(
+  const filtered = items.filter(
     (item) =>
       (includeHidden || !item.name.startsWith(".")) && !SKIP_NAMES.has(item.name.toLowerCase()),
   );
+  if (cloudHint || isCloudPathInternal(abs)) {
+    try {
+      const states = await cloudStatesOf(abs);
+      for (const item of filtered) {
+        const st = states.get(item.name.toLowerCase());
+        if (st) item.cloud = st;
+      }
+    } catch {}
+  }
+  return filtered;
 }
 
 /** Stat a single path. RawItem shape, or null when it does not exist. */
@@ -288,7 +337,18 @@ async function listDrives() {
       };
     }),
   );
-  return found.filter(Boolean);
+  const drives = found.filter(Boolean);
+  try {
+    const mapped = await listMappedDrives();
+    for (const d of drives) {
+      const m = mapped.find((x) => x.letter === d.letter);
+      if (m) {
+        d.type = 4; // DRIVE_REMOTE
+        if (!d.label) d.label = m.unc.split(/[\\/]/).filter(Boolean).pop() ?? "";
+      }
+    }
+  } catch {}
+  return drives;
 }
 
 let infoPromise = null;
@@ -423,6 +483,7 @@ function execFileP(file, args, opts = {}) {
   return new Promise((resolve, reject) => {
     execFile(file, args, { windowsHide: true, ...opts }, (err, stdout, stderr) => {
       if (err) {
+        err.stdout = stdout;
         err.stderr = stderr;
         reject(err);
       } else {
@@ -1741,6 +1802,129 @@ async function writeImageMetadata(filePath, meta) {
   throw e;
 }
 
+/* ---------------- mapped network drives (net use) ---------------- */
+
+function parseNetUse(text) {
+  const drives = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = /(?:^|\s)([A-Za-z]):\s{2,}(\\\\\S+)/.exec(line);
+    if (m) drives.push({ letter: m[1].toUpperCase(), unc: m[2] });
+  }
+  return drives;
+}
+
+function friendlyNetError(output) {
+  const t = String(output || "");
+  const sysErr = /System error\s+(\d+)/i.exec(t);
+  const code = sysErr ? sysErr[1] : "";
+  const known = {
+    "53": "Jaringan tidak ditemukan — periksa alamat server dan bagikan (share).",
+    "67": "Nama jaringan tidak ditemukan — periksa nama server dan share.",
+    "85": "Huruf drive tersebut sudah dipakai. Pilih huruf lain.",
+    "86": "Kata sandi salah untuk drive jaringan ini.",
+    "1219": "Sesi yang ada dengan kredensial berbeda sudah terhubung ke server yang sama. Putuskan sambungan lain dulu.",
+    "1326": "Nama pengguna atau kata sandi tidak dikenal di server.",
+  };
+  if (known[code]) return known[code];
+  if (/already been used|already exists/i.test(t)) return known["85"];
+  if (/access is denied/i.test(t)) return "Akses ditolak oleh server jaringan.";
+  return t.trim() || "Operasi drive jaringan gagal.";
+}
+
+async function listMappedDrives() {
+  const stdout = await execFileP("net.exe", ["use"], { timeout: 15000 });
+  return parseNetUse(stdout);
+}
+
+async function mapNetworkDrive(opts) {
+  const letter = String(opts?.letter || "").replace(/[^A-Za-z]/g, "").toUpperCase();
+  const unc = String(opts?.unc || "").trim();
+  if (!letter) throw new Error("Huruf drive tidak valid.");
+  if (!/^\\\\[^\\]+\\[^\\]+/.test(unc)) {
+    throw new Error("Alamat jaringan harus berbentuk \\\\server\\share.");
+  }
+  const args = ["use", `${letter}:`, unc];
+  if (opts?.user) args.push(`/user:${opts.user}`);
+  if (opts?.user && opts?.password) args.push(String(opts.password));
+  args.push(opts?.persistent === false ? "/persistent:no" : "/persistent:yes");
+  try {
+    const stdout = await execFileP("net.exe", args, { timeout: 45000 });
+    infoPromise = null; // drives changed — refresh system info
+    return { ok: true, output: String(stdout).trim() };
+  } catch (e) {
+    throw new Error(friendlyNetError(`${e.stdout || ""}\n${e.stderr || ""}\n${e.message || ""}`));
+  }
+}
+
+async function disconnectNetworkDrive(letter) {
+  const l = String(letter || "").replace(/[^A-Za-z]/g, "").toUpperCase();
+  if (!l) throw new Error("Huruf drive tidak valid.");
+  try {
+    await execFileP("net.exe", ["use", `${l}:`, "/delete", "/y"], { timeout: 30000 });
+    infoPromise = null;
+    return { ok: true };
+  } catch (e) {
+    throw new Error(friendlyNetError(`${e.stdout || ""}\n${e.stderr || ""}\n${e.message || ""}`));
+  }
+}
+
+/* ---------------- full-text search inside text files ---------------- */
+
+const CONTENT_TEXT_EXTS = new Set([
+  "txt", "md", "log", "json", "csv", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rb", "go", "rs",
+  "java", "c", "h", "cpp", "hpp", "cs", "php", "html", "htm", "css", "scss", "xml", "yml", "yaml",
+  "toml", "ini", "sql", "sh", "ps1", "bat", "vue", "svelte", "kt", "swift", "lua", "pl", "r", "dart",
+  "ex", "exs", "erl", "hs", "clj", "groovy", "gradle", "properties", "conf", "cfg", "text",
+]);
+
+function contentSnippet(text, idx, qlen) {
+  const start = Math.max(0, idx - 50);
+  const end = Math.min(text.length, idx + qlen + 70);
+  const slice = text.slice(start, end).replace(/\s+/g, " ").trim();
+  return `${start > 0 ? "…" : ""}${slice}${end < text.length ? "…" : ""}`;
+}
+
+async function searchContent(root, query, recursive = true, cap = 200) {
+  const q = String(query || "").trim();
+  if (q.length < 2) return { results: [], scanned: 0 };
+  const needle = q.toLowerCase();
+  let files;
+  if (recursive) {
+    const { items } = await searchRecursive(String(root), 30000, false);
+    files = items.filter((i) => !i.isDirectory);
+  } else {
+    const items = await listDir(String(root), false);
+    files = items.filter((i) => !i.isDirectory);
+  }
+  const results = [];
+  let scanned = 0;
+  for (const f of files) {
+    const ext = String(f.path).split(".").pop().toLowerCase();
+    if (!CONTENT_TEXT_EXTS.has(ext)) continue;
+    if (!f.size || f.size > 2 * 1024 * 1024) continue;
+    let buf;
+    try {
+      buf = await fsp.readFile(f.path);
+    } catch {
+      continue;
+    }
+    if (buf.subarray(0, 4096).includes(0)) continue; // looks binary
+    scanned++;
+    const text = buf.toString("utf8");
+    const idx = text.toLowerCase().indexOf(needle);
+    if (idx < 0) continue;
+    results.push({
+      path: f.path,
+      name: path.basename(f.path),
+      snippet: contentSnippet(text, idx, q.length),
+      size: f.size,
+      mtime: f.mtime,
+    });
+    if (results.length >= cap) break;
+  }
+  return { results, scanned };
+}
+
 /* ---------------- Google Drive helpers ---------------- */
 
 async function getDriveLink(filePath) {
@@ -1941,6 +2125,13 @@ async function readImageMetadata(filePath) {
 
 module.exports = {
   listDir,
+  parseAttribCloud,
+  isCloudPathInternal,
+  parseNetUse,
+  listMappedDrives,
+  mapNetworkDrive,
+  disconnectNetworkDrive,
+  searchContent,
   statItem,
   listImagesRecursive,
   getSystemInfo,

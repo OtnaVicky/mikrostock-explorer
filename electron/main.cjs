@@ -302,8 +302,16 @@ ipcMain.handle("window:new", (e, opts) => {
 });
 
 // Real filesystem access (see fs.cjs).
-ipcMain.handle("fs:list-dir", (_e, dir, includeHidden) =>
-  fsApi.listDir(String(dir), !!includeHidden),
+ipcMain.handle("fs:list-dir", (_e, dir, includeHidden, cloudHint) =>
+  fsApi.listDir(String(dir), !!includeHidden, !!cloudHint),
+);
+ipcMain.handle("fs:list-mapped-drives", () => fsApi.listMappedDrives());
+ipcMain.handle("fs:map-drive", (_e, opts) => fsApi.mapNetworkDrive(opts ?? {}));
+ipcMain.handle("fs:disconnect-drive", (_e, letter) =>
+  fsApi.disconnectNetworkDrive(String(letter)),
+);
+ipcMain.handle("fs:search-content", (_e, root, query, recursive) =>
+  fsApi.searchContent(String(root), String(query), recursive !== false),
 );
 ipcMain.handle("fs:list-images", (_e, dir) => fsApi.listImagesRecursive(String(dir)));
 ipcMain.handle("fs:stat", (_e, p) => fsApi.statItem(String(p)));

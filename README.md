@@ -221,6 +221,16 @@ et view;
   foto yang mirip meski beda kompresi/ukuran/eksposur dikelompokkan dengan ambang jarak yang dapat
   dipilih (≤5/≤10/≤16); mode persis SHA-256 tetap tersedia. Kelompok terpilih dapat dibuang ke
   Recycle Bin seperti biasa.
+- **Badge status cloud**: berkas di folder Google Drive/OneDrive menampilkan lencana pada thumbnail —
+  panah ke bawah pada lingkaran biru berarti selalu tersedia di perangkat (pinned/offline), awan berarti
+  hanya di cloud (online-only). Status dibaca massal per folder lewat atribut berkas.
+- **Petakan drive jaringan**: menu Opsi lainnya → Petakan drive jaringan… membuka dialog ala Explorer
+  (huruf drive, alamat \\server\\share, kredensial opsional, sambungkan ulang saat masuk). Drive hasil
+  mapping langsung muncul di panel navigasi dan dapat diputuskan dari dialog yang sama atau menu
+  konteksnya.
+- **Pencarian isi file**: dengan toggle Isi file pada bar pencarian, pencarian juga menyisir isi berkas
+  teks (≤2 MB) secara rekursif dan menampilkan cuplikan dengan kata kunci yang disorot; klik hasil
+  membukanya di aplikasi bawaan.
   (`Ctrl+Shift+T`), siklus tab (`Ctrl+Tab`), klik tengah untuk menutup; tombol Back punya **riwayat** (klik kanan).
 - **Drag & drop**: seret item ke tile folder, kartu drive, baris navigasi, atau breadcrumb untuk memindahkan
   (drive sama) / menyalin (beda drive); tahan `Ctrl` untuk menyalin, `Shift` untuk memindahkan. File dari
