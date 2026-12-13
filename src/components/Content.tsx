@@ -9,7 +9,6 @@ import type { GroupBy, SearchDate, SearchKind, SearchSize, SortKey, ViewMode } f
 import { LabelBadge, TagChip, TagDot } from "./Chip";
 import { MenuButton, MenuItem } from "./Menu";
 import { VideoPoster } from "./VideoPoster";
-import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 interface ContentProps {
@@ -41,6 +40,7 @@ interface ContentProps {
   dropLoc?: string | null;
   groupBy?: GroupBy;
   hideExtensions?: boolean;
+  docPreviews?: boolean;
   searchKind?: SearchKind;
   onSearchKind?: (kind: SearchKind) => void;
   searchDate?: SearchDate;
@@ -238,13 +238,22 @@ export function ShellThumbImage({
 
 /* ---------------- real PDF first-page render (pdf.js) ---------------- */
 
-let pdfWorkerReady = false;
-function ensurePdfWorker() {
-  if (pdfWorkerReady) return;
-  pdfWorkerReady = true;
-  try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-  } catch {}
+let pdfjsMod: typeof import("pdfjs-dist") | null = null;
+let pdfjsLoading: Promise<typeof import("pdfjs-dist")> | null = null;
+
+/** pdf.js dimuat sesuai kebutuhan: tidak ada biaya saat pratinjau dimatikan. */
+function loadPdfjs() {
+  if (pdfjsMod) return Promise.resolve(pdfjsMod);
+  if (!pdfjsLoading) {
+    pdfjsLoading = import("pdfjs-dist").then((mod) => {
+      try {
+        mod.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+      } catch {}
+      pdfjsMod = mod;
+      return mod;
+    });
+  }
+  return pdfjsLoading;
 }
 
 const pdfThumbCache = new Map<string, string | null>();
@@ -271,7 +280,7 @@ function PdfThumbImage({
     let cancelled = false;
     void (async () => {
       try {
-        ensurePdfWorker();
+        const pdfjsLib = await loadPdfjs();
         const res = await fetch(mediaUrlForPath(item.absPath!));
         const data = new Uint8Array(await res.arrayBuffer());
         const pdf = await pdfjsLib.getDocument({ data }).promise;
@@ -301,17 +310,16 @@ function PdfThumbImage({
   if (src && !failed) {
     return (
       <img
-        className={className}
+        className={`${className ?? ""} pdf-thumb-img`}
         src={src}
         alt=""
         draggable={false}
         loading="lazy"
         decoding="async"
-        style={{ objectFit: "contain", background: "#fff" }}
       />
     );
   }
-  return <ShellThumbImage item={item} className={className} iconSize={iconSize} />;
+  return <FileIcon item={item} size={iconSize} />;
 }
 
 export function DocThumbImage(props: {
@@ -320,16 +328,31 @@ export function DocThumbImage(props: {
   width?: number;
   height?: number;
   iconSize: number;
+  docPreviews?: boolean;
 }) {
-  // Types with their own app/brand icon always use it instead of the generic
-  // Windows thumbnail (which renders a dull placeholder for most documents).
-  if (brandKindOf(props.item.ext)) {
+  const ext = (props.item.ext ?? "").toUpperCase();
+  if (ext === "PDF") {
+    // Pratinjau halaman pertama mengikuti opsi; jika gagal selalu kembali ke
+    // ikon Acrobat, bukan ikon generik Windows.
+    if (props.docPreviews !== false) {
+      return <PdfThumbImage item={props.item} className={props.className} iconSize={props.iconSize} />;
+    }
     return <FileIcon item={props.item} size={props.iconSize} />;
   }
-  if ((props.item.ext ?? "").toUpperCase() === "PDF") {
-    return <PdfThumbImage item={props.item} className={props.className} iconSize={props.iconSize} />;
+  // Types with their own app/brand icon always use it instead of the generic
+  // Windows thumbnail (which renders a dull placeholder for most documents).
+  if (brandKindOf(ext)) {
+    return <FileIcon item={props.item} size={props.iconSize} />;
   }
-  return <ShellThumbImage {...props} />;
+  return (
+    <ShellThumbImage
+      item={props.item}
+      className={props.className}
+      width={props.width}
+      height={props.height}
+      iconSize={props.iconSize}
+    />
+  );
 }
 
 function RenameInput({
@@ -414,6 +437,7 @@ function Tile({
   metaOf,
   renamingId,
   hideExtensions,
+  docPreviews = true,
   onCommitRename,
   onCancelRename,
   dropLoc,
@@ -432,6 +456,7 @@ function Tile({
   metaOf: (item: FsItem) => ItemMeta;
   renamingId?: string | null;
   hideExtensions?: boolean;
+  docPreviews?: boolean;
   onCommitRename?: (item: FsItem, name: string) => void;
   onCancelRename?: () => void;
   dropLoc?: string | null;
@@ -478,7 +503,7 @@ function Tile({
         ) : item.thumb ? (
           <div className="tile-thumb" style={{ background: item.thumb }} />
         ) : shellThumbEligible(item) ? (
-          <DocThumbImage item={item} className="tile-thumb tile-thumb-img shell-thumb-img" iconSize={56} />
+          <DocThumbImage item={item} className="tile-thumb tile-thumb-img shell-thumb-img" iconSize={56} docPreviews={docPreviews} />
         ) : eligibleShellIcon(item) ? (
           <ShellIcon item={item} size={56} className="shell-icon-img" />
         ) : (
@@ -1069,6 +1094,7 @@ function TilesList({
   metaOf,
   renamingId,
   hideExtensions,
+  docPreviews = true,
   onCommitRename,
   onCancelRename,
   dropLoc,
@@ -1090,6 +1116,7 @@ function TilesList({
   metaOf: (item: FsItem) => ItemMeta;
   renamingId?: string | null;
   hideExtensions?: boolean;
+  docPreviews?: boolean;
   onCommitRename?: (item: FsItem, name: string) => void;
   onCancelRename?: () => void;
   dropLoc?: string | null;
@@ -1161,7 +1188,7 @@ function TilesList({
                       <DriveIcon size={40} />
                     )
                   ) : shellThumbEligible(item) ? (
-                    <DocThumbImage item={item} className="tile-row-thumb shell-thumb-img" iconSize={40} />
+                    <DocThumbImage item={item} className="tile-row-thumb shell-thumb-img" iconSize={40} docPreviews={docPreviews} />
                   ) : eligibleShellIcon(item) ? (
                     <ShellIcon item={item} size={40} className="shell-icon-img" />
                   ) : (
@@ -1668,6 +1695,7 @@ export function Content({
   dropLoc,
   groupBy,
   hideExtensions = false,
+  docPreviews = true,
   searchKind = "all",
   onSearchKind,
   searchDate,
@@ -1907,6 +1935,7 @@ export function Content({
           onMarqueeStart={startMarquee}
           groupBy={groupBy}
           hideExtensions={hideExtensions}
+          docPreviews={docPreviews}
           focusId={focusId}
         />
       ) : mode === "list" ? (
@@ -1960,6 +1989,7 @@ export function Content({
                   metaOf={metaOf}
                   renamingId={renamingId}
                   hideExtensions={hideExtensions}
+                  docPreviews={docPreviews}
                   focusId={focusId}
                   onCommitRename={onCommitRename}
                   onCancelRename={onCancelRename}

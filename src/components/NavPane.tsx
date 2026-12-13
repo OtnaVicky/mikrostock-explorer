@@ -1,6 +1,6 @@
 import { useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
 import { dirLoc, driveLabel, isDirLoc, isUnderPath, pathOfLoc, type DriveInfo } from "../fs";
-import { DriveIcon, G, GoogleDriveIcon, Icon, OneDriveIcon } from "../icons";
+import { DriveIcon, G, GoogleDriveIcon, Icon, OneDriveIcon, SpecialFolderIcon } from "../icons";
 
 interface NavRowProps {
   icon: ReactNode;
@@ -114,12 +114,12 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
         </div>
 
         <div className="nav-group">
-          {folderRow("Desktop", <Icon g={G.desktop} size={16} />, "Desktop")}
-          {folderRow("Downloads", <Icon g={G.download} size={16} />, "Unduhan")}
-          {folderRow("Documents", <Icon g={G.document} size={16} />, "Dokumen")}
-          {folderRow("Pictures", <Icon g={G.picture} size={16} />, "Gambar")}
-          {folderRow("Music", <Icon g={G.music} size={16} />, "Musik")}
-          {folderRow("Videos", <Icon g={G.video} size={16} />, "Video")}
+          {folderRow("Desktop", <SpecialFolderIcon kind="desktop" size={16} />, "Desktop")}
+          {folderRow("Downloads", <SpecialFolderIcon kind="downloads" size={16} />, "Unduhan")}
+          {folderRow("Documents", <SpecialFolderIcon kind="documents" size={16} />, "Dokumen")}
+          {folderRow("Pictures", <SpecialFolderIcon kind="pictures" size={16} />, "Gambar")}
+          {folderRow("Music", <SpecialFolderIcon kind="music" size={16} />, "Musik")}
+          {folderRow("Videos", <SpecialFolderIcon kind="videos" size={16} />, "Video")}
         </div>
 
         <div className="nav-group">
@@ -139,12 +139,12 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
           </div>
           {pcOpen && (
             <>
-              {folderRow("Desktop", <Icon g={G.desktop} size={16} />, "Desktop", 1)}
-              {folderRow("Documents", <Icon g={G.document} size={16} />, "Dokumen", 1)}
-              {folderRow("Downloads", <Icon g={G.download} size={16} />, "Unduhan", 1)}
-              {folderRow("Music", <Icon g={G.music} size={16} />, "Musik", 1)}
-              {folderRow("Pictures", <Icon g={G.picture} size={16} />, "Gambar", 1)}
-              {folderRow("Videos", <Icon g={G.video} size={16} />, "Video", 1)}
+              {folderRow("Desktop", <SpecialFolderIcon kind="desktop" size={16} />, "Desktop", 1)}
+              {folderRow("Documents", <SpecialFolderIcon kind="documents" size={16} />, "Dokumen", 1)}
+              {folderRow("Downloads", <SpecialFolderIcon kind="downloads" size={16} />, "Unduhan", 1)}
+              {folderRow("Music", <SpecialFolderIcon kind="music" size={16} />, "Musik", 1)}
+              {folderRow("Pictures", <SpecialFolderIcon kind="pictures" size={16} />, "Gambar", 1)}
+              {folderRow("Videos", <SpecialFolderIcon kind="videos" size={16} />, "Video", 1)}
               {drives ? (
                 drives.map((d) => (
                   <NavRow
@@ -189,14 +189,14 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
         </div>
 
         <NavRow
-          icon={<Icon g={G.delete} size={16} />}
+          icon={<SpecialFolderIcon kind="recycle" size={16} />}
           label="Recycle Bin"
           active={current === "RecycleBin"}
           onClick={() => onNavigate("RecycleBin")}
         />
 
         <NavRow
-          icon={<Icon g={G.network} size={16} />}
+          icon={<SpecialFolderIcon kind="network" size={16} />}
           label="Jaringan"
           active={current === "Network"}
           onClick={() => onNavigate("Network")}

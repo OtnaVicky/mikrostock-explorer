@@ -566,6 +566,45 @@ ipcMain.handle("fs:get-file-icon", (_e, p) => shellIconFor(String(p)));
 
 /* Shell thumbnail cache (PDF/Office first-page previews via Windows handlers). */
 const shellThumbInFlight = new Map();
+const shellThumbGeneric = new Set();
+
+/**
+ * Windows often returns a small associated icon centred inside a large padded
+ * 256x256 canvas instead of a real document preview. Those look like dull grey
+ * boxes in the grid, so they are rejected and the caller falls back to our own
+ * brand icon.
+ */
+function shellThumbIsGenericIcon(file) {
+  try {
+    const img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) return true;
+    const { width: w, height: h } = img.getSize();
+    if (!w || !h) return true;
+    const bmp = img.getBitmap();
+    if (!bmp || !bmp.length) return false;
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (bmp[(y * w + x) * 4 + 3] > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return true;
+    const cw = maxX - minX + 1;
+    const ch = maxY - minY + 1;
+    return cw * ch < w * h * 0.34 && cw < w * 0.7 && ch < h * 0.7;
+  } catch {
+    return false;
+  }
+}
+
 async function shellThumbFor(filePath) {
   const st = await fsApi.statItem(filePath).catch(() => null);
   if (!st) return null;
@@ -574,13 +613,20 @@ async function shellThumbFor(filePath) {
     .update(`${filePath}|${st.size}|${st.mtime}`)
     .digest("hex");
   const out = path.join(app.getPath("userData"), "shell-thumbs", `${hash}.png`);
+  if (shellThumbGeneric.has(hash)) return null;
   if (fs.existsSync(out)) return out;
   if (!shellThumbInFlight.has(hash)) {
     const p = (async () => {
       try {
         await fsp.mkdir(path.dirname(out), { recursive: true });
         await fsApi.extractShellThumb(filePath, out);
-        return fs.existsSync(out) ? out : null;
+        if (!fs.existsSync(out)) return null;
+        if (shellThumbIsGenericIcon(out)) {
+          shellThumbGeneric.add(hash);
+          await fsp.unlink(out).catch(() => {});
+          return null;
+        }
+        return out;
       } catch {
         return null;
       } finally {

@@ -10,6 +10,8 @@ export interface FolderOpts {
   hideExtensions: boolean;
   /** Tampilkan file/folder tersembunyi (titik & atribut). */
   showHidden: boolean;
+  /** Tampilkan pratinjau halaman pertama PDF (fallback ke ikon Acrobat). */
+  docPreviews: boolean;
   /** Pencarian rekursif ke subfolder. */
   recursiveSearch: boolean;
   /** Lokasi tab pertama saat aplikasi dibuka: "Home" | "Gallery" | "This PC". */

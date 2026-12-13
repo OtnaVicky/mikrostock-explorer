@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
 import type { FsItem } from "./data";
+import { specialFolderKind, type SpecialFolderKind } from "./fs";
 
 /** Glyphs from the "Segoe Fluent Icons" font that ships with Windows 11. */
 export const G = {
@@ -160,7 +161,7 @@ export function isOneDriveItem(item: FsItem): boolean {
   return item.kind === "folder" && /^onedrive/i.test(item.name.trim());
 }
 
-export function FolderIcon({ size = 48 }: { size?: number }) {
+function FolderBase({ size = 48, emblem }: { size?: number; emblem?: ReactNode }) {
   const isFill = useIconTheme() === "fill";
   const raw = useId();
   const uid = raw.replace(/[^a-zA-Z0-9]/g, "");
@@ -214,6 +215,270 @@ export function FolderIcon({ size = 48 }: { size?: number }) {
         strokeWidth="1"
         strokeLinecap="round"
       />
+      {emblem}
+    </svg>
+  );
+}
+
+export function FolderIcon({ size = 48 }: { size?: number }) {
+  return <FolderBase size={size} />;
+}
+
+type SpecialEmblemKind = SpecialFolderKind | "recycle" | "network";
+
+function SpecialGlyph({ kind }: { kind: SpecialEmblemKind }) {
+  switch (kind) {
+    case "desktop":
+      return (
+        <>
+          <rect x="19.4" y="24.2" width="9.2" height="6.2" rx="1.1" fill="#0F6CBD" />
+          <path d="M23 30.4v1.3h-2.3v1.1h6.6v-1.1H25v-1.3z" fill="#0F6CBD" />
+        </>
+      );
+    case "downloads":
+      return (
+        <>
+          <path
+            d="M24 23.9v6.7M20.8 27.6 24 30.8l3.2-3.2"
+            stroke="#0F6CBD"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path d="M20 32.6h8" stroke="#0F6CBD" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      );
+    case "documents":
+      return (
+        <>
+          <rect x="20.6" y="23.2" width="6.8" height="9.4" rx="1" fill="#2B579A" />
+          <rect x="22.2" y="25.8" width="3.6" height="1" rx="0.5" fill="#FFFFFF" />
+          <rect x="22.2" y="28" width="3.6" height="1" rx="0.5" fill="#FFFFFF" fillOpacity="0.82" />
+          <rect x="22.2" y="30.2" width="2.6" height="1" rx="0.5" fill="#FFFFFF" fillOpacity="0.66" />
+        </>
+      );
+    case "pictures":
+      return (
+        <>
+          <rect x="19.6" y="24" width="8.8" height="7.6" rx="1.2" fill="#0E9BB5" />
+          <circle cx="25.4" cy="26.4" r="1" fill="#FFD166" />
+          <path d="M20.5 30.7l2.6-3 1.8 2 1.4-1.6 2 2.6z" fill="#FFFFFF" />
+        </>
+      );
+    case "music":
+      return (
+        <>
+          <path
+            d="M25.7 28.4v-5.7l3.1-.7v5.5"
+            stroke="#7C3AED"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <circle cx="23.5" cy="29" r="1.7" fill="#7C3AED" />
+          <circle cx="26.6" cy="27.9" r="1.7" fill="#7C3AED" />
+        </>
+      );
+    case "videos":
+      return (
+        <>
+          <rect x="19.8" y="24.2" width="8.4" height="7.2" rx="1.8" fill="#EA580C" />
+          <path d="M23.3 26.1l3.3 1.8-3.3 1.8z" fill="#FFFFFF" />
+        </>
+      );
+    case "recycle":
+      return (
+        <>
+          <path d="M20.7 24.4h6.6" stroke="#B91C1C" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M22.8 24.4v-1.3h2.4v1.3" stroke="#B91C1C" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+          <path
+            d="M21.3 24.7l.55 5.7a1 1 0 0 0 1 .9h2.3a1 1 0 0 0 1-.9l.55-5.7"
+            stroke="#B91C1C"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path d="M23.3 26.6v3.1M24.7 26.6v3.1" stroke="#B91C1C" strokeWidth="0.9" strokeLinecap="round" />
+        </>
+      );
+    case "network":
+      return (
+        <>
+          <circle cx="24" cy="28.8" r="4.3" stroke="#0F6CBD" strokeWidth="1.4" fill="none" />
+          <ellipse cx="24" cy="28.8" rx="1.9" ry="4.3" stroke="#0F6CBD" strokeWidth="1.1" fill="none" />
+          <path d="M19.7 28.8h8.6" stroke="#0F6CBD" strokeWidth="1.1" />
+        </>
+      );
+  }
+}
+
+export function SpecialFolderIcon({
+  kind,
+  size = 48,
+}: {
+  kind: SpecialEmblemKind;
+  size?: number;
+}) {
+  if (size < 26) return <CompactSpecialIcon kind={kind} size={size} />;
+  return (
+    <FolderBase
+      size={size}
+      emblem={
+        <g>
+          <rect x="16.6" y="21.2" width="14.8" height="14.8" rx="3.8" fill="#FFFFFF" />
+          <rect
+            x="16.6"
+            y="21.2"
+            width="14.8"
+            height="14.8"
+            rx="3.8"
+            fill="none"
+            stroke="#000000"
+            strokeOpacity="0.1"
+            strokeWidth="0.8"
+          />
+          <SpecialGlyph kind={kind} />
+        </g>
+      }
+    />
+  );
+}
+
+const SPECIAL_ACCENT: Record<SpecialEmblemKind, string> = {
+  desktop: "#3B9BF0",
+  downloads: "#22B45A",
+  documents: "#2B579A",
+  pictures: "#0E9BB5",
+  music: "#7C3AED",
+  videos: "#EA580C",
+  recycle: "#8A94A2",
+  network: "#3B9BF0",
+};
+
+function CompactFolderEmblem({ kind }: { kind: SpecialEmblemKind }) {
+  switch (kind) {
+    case "documents":
+      return (
+        <>
+          <rect x="12.4" y="14.4" width="7.2" height="9.2" rx="1.1" fill="#FFFFFF" />
+          <rect x="14" y="17" width="4" height="1" rx="0.5" fill="#2B579A" />
+          <rect x="14" y="19" width="4" height="1" rx="0.5" fill="#2B579A" fillOpacity="0.82" />
+          <rect x="14" y="21" width="2.8" height="1" rx="0.5" fill="#2B579A" fillOpacity="0.64" />
+        </>
+      );
+    case "pictures":
+      return (
+        <>
+          <rect x="11.8" y="14.8" width="8.4" height="7.4" rx="1.2" fill="#FFFFFF" />
+          <circle cx="17.2" cy="17.4" r="1.1" fill="#0E9BB5" />
+          <path d="M12.8 21.2l2.8-3.4 1.9 2.1 1.4-1.7 2.2 3z" fill="#0E9BB5" />
+        </>
+      );
+    case "music":
+      return (
+        <>
+          <path
+            d="M17.6 20.4v-6.2l3.4-.8v6"
+            stroke="#7C3AED"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <circle cx="15.2" cy="20.8" r="1.8" fill="#7C3AED" />
+          <circle cx="18.6" cy="19.8" r="1.8" fill="#7C3AED" />
+        </>
+      );
+    case "videos":
+      return (
+        <>
+          <rect x="11.8" y="14.8" width="8.4" height="7.4" rx="1.6" fill="#FFFFFF" />
+          <path d="M15.2 16.8l3.4 1.9-3.4 1.9z" fill="#EA580C" />
+        </>
+      );
+  }
+  return null;
+}
+
+function CompactAccentGlyph({ kind }: { kind: SpecialEmblemKind }) {
+  const c = SPECIAL_ACCENT[kind];
+  switch (kind) {
+    case "desktop":
+      return (
+        <>
+          <rect x="6.6" y="7.4" width="18.8" height="12.6" rx="1.9" stroke={c} strokeWidth="2" fill="none" />
+          <path d="M13 24.6h6M16 20v4.6" stroke={c} strokeWidth="2" strokeLinecap="round" />
+        </>
+      );
+    case "downloads":
+      return (
+        <>
+          <path
+            d="M16 6.6v11.6M10.8 13.4 16 18.6l5.2-5.2"
+            stroke={c}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path d="M9.4 24.4h13.2" stroke={c} strokeWidth="2.4" strokeLinecap="round" />
+        </>
+      );
+    case "recycle":
+      return (
+        <>
+          <path d="M9.6 10.6h12.8" stroke={c} strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M13.2 10.6V8.6h5.6v2" stroke={c} strokeWidth="1.9" strokeLinecap="round" fill="none" />
+          <path
+            d="M10.4 11.2l.9 11.2a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.9-11.2"
+            stroke={c}
+            strokeWidth="2"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path d="M14 14.6v6.6M18 14.6v6.6" stroke={c} strokeWidth="1.4" strokeLinecap="round" />
+        </>
+      );
+    case "network":
+      return (
+        <>
+          <circle cx="16" cy="16" r="9.4" stroke={c} strokeWidth="2" fill="none" />
+          <ellipse cx="16" cy="16" rx="4.2" ry="9.4" stroke={c} strokeWidth="1.6" fill="none" />
+          <path d="M6.4 16h19.2" stroke={c} strokeWidth="1.6" />
+        </>
+      );
+  }
+  return null;
+}
+
+function CompactSpecialIcon({ kind, size }: { kind: SpecialEmblemKind; size: number }) {
+  const raw = useId();
+  const gid = "sf" + raw.replace(/[^a-zA-Z0-9]/g, "");
+  if (kind === "documents" || kind === "pictures" || kind === "music" || kind === "videos") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id={gid} x1="6" y1="7" x2="24" y2="28" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#FFD968" />
+            <stop offset="1" stopColor="#EFA91B" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M3.4 10c0-1.2 1-2.2 2.2-2.2h6.6l2.6 3h11.6c1.2 0 2.2 1 2.2 2.2v11.6c0 1.2-1 2.2-2.2 2.2H5.6c-1.2 0-2.2-1-2.2-2.2z"
+          fill={`url(#${gid})`}
+          stroke="rgba(140,90,4,.35)"
+          strokeWidth="0.8"
+        />
+        <path d="M3.4 15.2h25.8" stroke="#FFFFFF" strokeOpacity="0.38" strokeWidth="0.8" />
+        <CompactFolderEmblem kind={kind} />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <CompactAccentGlyph kind={kind} />
     </svg>
   );
 }
@@ -559,7 +824,19 @@ type BrandKind =
   | "audio"
   | "notepad"
   | "app"
-  | "code";
+  | "code"
+  | "raw"
+  | "premiere"
+  | "ae"
+  | "xd"
+  | "figma"
+  | "sketch"
+  | "threeD"
+  | "font"
+  | "book"
+  | "android"
+  | "disc"
+  | "torrent";
 
 const BRAND_BY_EXT: Record<string, BrandKind> = {
   RAR: "winrar",
@@ -569,6 +846,41 @@ const BRAND_BY_EXT: Record<string, BrandKind> = {
   PSB: "photoshop",
   AI: "illustrator",
   EPS: "illustrator",
+  XD: "xd",
+  FIG: "figma",
+  SKETCH: "sketch",
+  BLEND: "threeD",
+  OBJ: "threeD",
+  STL: "threeD",
+  FBX: "threeD",
+  "3DS": "threeD",
+  PRPROJ: "premiere",
+  AEP: "ae",
+  CR2: "raw",
+  CR3: "raw",
+  NEF: "raw",
+  ARW: "raw",
+  DNG: "raw",
+  ORF: "raw",
+  RAF: "raw",
+  RW2: "raw",
+  PEF: "raw",
+  SRW: "raw",
+  TTF: "font",
+  OTF: "font",
+  TTC: "font",
+  WOFF: "font",
+  WOFF2: "font",
+  EPUB: "book",
+  MOBI: "book",
+  AZW3: "book",
+  FB2: "book",
+  ISO: "disc",
+  IMG: "disc",
+  DMG: "disc",
+  VHD: "disc",
+  VHDX: "disc",
+  TORRENT: "torrent",
   PDF: "acrobat",
   DOC: "word",
   DOCX: "word",
@@ -603,7 +915,7 @@ const BRAND_BY_EXT: Record<string, BrandKind> = {
   COM: "app",
   BAT: "app",
   CMD: "app",
-  APK: "app",
+  APK: "android",
   APPX: "app",
   MSIX: "app",
   JS: "code",
@@ -642,6 +954,18 @@ const BRAND_TILE: Partial<Record<BrandKind, { base: string; border: string }>> =
   app: { base: "#2B88D8", border: "#7CC0F0" },
   code: { base: "#1F2937", border: "#475569" },
   sevenzip: { base: "#FFFFFF", border: "#C9D2DD" },
+  raw: { base: "#0B1A2B", border: "#4FB3FF" },
+  premiere: { base: "#1B0033", border: "#9999FF" },
+  ae: { base: "#1F0740", border: "#D8B4FE" },
+  xd: { base: "#2E001F", border: "#FF61F6" },
+  figma: { base: "#1E1E1E", border: "#52525B" },
+  sketch: { base: "#FFFFFF", border: "#E5E7EB" },
+  threeD: { base: "#334155", border: "#64748B" },
+  font: { base: "#F3F4F6", border: "#CBD5E1" },
+  book: { base: "#B45309", border: "#FBBF24" },
+  android: { base: "#052E16", border: "#3DDC84" },
+  disc: { base: "#F8FAFC", border: "#CBD5E1" },
+  torrent: { base: "#0E7490", border: "#67E8F9" },
 };
 
 function BrandGlyph({ kind }: { kind: BrandKind }) {
@@ -786,6 +1110,142 @@ function BrandGlyph({ kind }: { kind: BrandKind }) {
           <path d="M17.8 10.4 14.2 21.6" stroke="#FBBF24" strokeWidth="2.1" strokeLinecap="round" />
         </>
       );
+    case "raw":
+      return (
+        <>
+          <rect x="8.2" y="12.4" width="15.6" height="10" rx="2.4" fill="none" stroke="#7DD3FC" strokeWidth="1.7" />
+          <path d="M12.1 12.4l1.4-2.2h5l1.4 2.2" stroke="#7DD3FC" strokeWidth="1.7" strokeLinejoin="round" fill="none" />
+          <circle cx="16" cy="17.4" r="3.1" fill="none" stroke="#7DD3FC" strokeWidth="1.7" />
+          <circle cx="16" cy="17.4" r="1.1" fill="#7DD3FC" />
+          <rect x="21.2" y="14.2" width="1.2" height="1.2" rx="0.4" fill="#7DD3FC" />
+        </>
+      );
+    case "premiere":
+    case "ae":
+    case "xd": {
+      const label = kind === "premiere" ? "Pr" : kind === "ae" ? "Ae" : "Xd";
+      const color = kind === "premiere" ? "#9999FF" : kind === "ae" ? "#D8B4FE" : "#FF61F6";
+      return (
+        <text
+          x="16"
+          y="21.6"
+          textAnchor="middle"
+          fontSize="11.2"
+          fontFamily="Segoe UI, Arial, sans-serif"
+          fontWeight="600"
+          letterSpacing="-0.3"
+          fill={color}
+        >
+          {label}
+        </text>
+      );
+    }
+    case "figma":
+      return (
+        <>
+          <circle cx="12.6" cy="10.4" r="2.7" fill="#F24E1E" />
+          <circle cx="19.4" cy="10.4" r="2.7" fill="#FF7262" />
+          <circle cx="12.6" cy="16" r="2.7" fill="#A259FF" />
+          <circle cx="19.4" cy="16" r="2.7" fill="#1ABCFE" />
+          <circle cx="12.6" cy="21.6" r="2.7" fill="#0ACF83" />
+        </>
+      );
+    case "sketch":
+      return (
+        <>
+          <path d="M16 7.2 24.4 14.2 16 24.8 7.6 14.2z" fill="#FDB300" />
+          <path
+            d="M7.6 14.2h16.8M12.4 14.2 16 7.2l3.6 7M12.4 14.2 16 24.8l3.6-10.6"
+            stroke="#E09A00"
+            strokeWidth="0.7"
+            strokeOpacity="0.7"
+            fill="none"
+          />
+        </>
+      );
+    case "threeD":
+      return (
+        <>
+          <path
+            d="M16 7.2 23.6 11.6v8.8L16 24.8 8.4 20.4v-8.8z"
+            fill="none"
+            stroke="#E2E8F0"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M8.4 11.6 16 16l7.6-4.4M16 16v8.8"
+            stroke="#E2E8F0"
+            strokeWidth="1.1"
+            strokeOpacity="0.75"
+            fill="none"
+          />
+        </>
+      );
+    case "font":
+      return (
+        <text
+          x="16"
+          y="21.4"
+          textAnchor="middle"
+          fontSize="11.6"
+          fontFamily="Segoe UI, Arial, sans-serif"
+          fontWeight="700"
+          letterSpacing="-0.6"
+          fill="#1F2937"
+        >
+          Aa
+        </text>
+      );
+    case "book":
+      return (
+        <>
+          <path d="M8.6 10.2c2.5-1 5-.8 7.4.9v12.5c-2.4-1.7-4.9-1.9-7.4-.9z" fill="#FFFFFF" />
+          <path d="M23.4 10.2c-2.5-1-5-.8-7.4.9v12.5c2.4-1.7 4.9-1.9 7.4-.9z" fill="#FFFFFF" fillOpacity="0.85" />
+          <path d="M16 11.1v12.5" stroke="#FDE68A" strokeWidth="0.8" strokeOpacity="0.7" />
+        </>
+      );
+    case "android":
+      return (
+        <>
+          <path d="M10.4 15.4a5.6 5.6 0 0 1 11.2 0v6.3H10.4z" fill="#3DDC84" />
+          <circle cx="13.5" cy="17.7" r="1" fill="#052E16" />
+          <circle cx="18.5" cy="17.7" r="1" fill="#052E16" />
+          <path d="M12.2 10.5 10.9 8.3M19.8 10.5l1.3-2.2" stroke="#3DDC84" strokeWidth="1.2" strokeLinecap="round" />
+          <rect x="10.4" y="22.5" width="11.2" height="1.4" rx="0.7" fill="#3DDC84" fillOpacity="0.55" />
+        </>
+      );
+    case "disc":
+      return (
+        <>
+          <circle cx="16" cy="16" r="9.2" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="1" />
+          <circle cx="16" cy="16" r="5.6" fill="none" stroke="#CBD5E1" strokeWidth="1" />
+          <circle cx="16" cy="16" r="3.4" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1" />
+          <circle cx="16" cy="16" r="1.1" fill="#64748B" />
+          <path
+            d="M16 6.8a9.2 9.2 0 0 1 8.8 6.5"
+            stroke="#FFFFFF"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeOpacity="0.8"
+            fill="none"
+          />
+        </>
+      );
+    case "torrent":
+      return (
+        <>
+          <path
+            d="M16 8.8v8.8M12.1 13.8l3.9 3.9 3.9-3.9"
+            stroke="#FFFFFF"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path d="M10.2 21.6h11.6" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
+        </>
+      );
   }
 }
 
@@ -835,7 +1295,10 @@ export function FileIcon({ item, size = 16 }: { item: FsItem; size?: number }) {
   const theme = useIconTheme();
   if (isGoogleDriveItem(item)) return <GoogleDriveIcon size={size} />;
   if (isOneDriveItem(item)) return <OneDriveIcon size={size} />;
-  if (item.kind === "folder") return <FolderIcon size={size} />;
+  if (item.kind === "folder") {
+    const special = specialFolderKind(item.absPath);
+    return special ? <SpecialFolderIcon kind={special} size={size} /> : <FolderIcon size={size} />;
+  }
   if (item.kind === "drive") return <DriveIcon size={size} />;
   if (item.kind === "shortcut") return <ShortcutIcon size={size} />;
 

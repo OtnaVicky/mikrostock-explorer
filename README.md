@@ -110,9 +110,20 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
 - **Filter pencarian lanjutan**: selain chip jenis, saring hasil pencarian berdasarkan tanggal diubah
   (Hari ini / 7 / 30 hari terakhir / Tahun ini) dan ukuran file (Kosong s.d. Besar) dari dropdown di
   baris filter; filter bertahan selama kueri diedit dan diatur ulang saat berpindah folder.
-- **Ikon aplikasi per jenis file**: dokumen populer tampil dengan ikon aplikasinya sendiri (Acrobat untuk
-  PDF, Word/Excel/PowerPoint untuk DOCX/XLSX/PPTX) alih-alih thumbnail generik; gambar dan video tetap
-  memakai pratinjau aslinya.
+- **Ikon aplikasi per jenis file**: setiap tipe tampil dengan markah aplikasinya sendiri — Acrobat (PDF),
+  Word/Excel/PowerPoint (DOCX/XLSX/PPTX), WinRAR (RAR/ZIP), 7z, Photoshop (PSD/PSB), Illustrator (AI/EPS),
+  Premiere (PRPROJ), After Effects (AEP), XD, Figma, Sketch, Blender/3D (BLEND/OBJ/STL/FBX), **Camera Raw**
+  (CR2/CR3/NEF/ARW/DNG/ORF/RAF/RW2/PEF/SRW), font (TTF/OTF/WOFF), ebook (EPUB/MOBI/AZW3), APK,
+  ISO/IMG/DMG, torrent, VLC (video), audio, notepad, dan kode `</>`. Gambar dan video tetap memakai
+  pratinjau aslinya. Ikon merek selalu diprioritaskan di atas thumbnail generik Windows yang abu-abu.
+- **Pratinjau halaman pertama PDF**: berkas PDF menampilkan halaman aslinya (dirender lokal via pdf.js,
+  tanpa unggah ke internet) dan kembali ke ikon Acrobat bila gagal. Bisa dimatikan lewat
+  **••• → Opsi → Tampilan** untuk selalu memakai ikon Acrobat; modul pdf.js baru dimuat saat pratinjau
+  benar-benar dibutuhkan sehingga aplikasi tetap ringan.
+- **Ikon folder khusus**: Desktop, Unduhan, Dokumen, Gambar, Musik, Video, Recycle Bin, dan Jaringan
+  memakai ikon khasnya sendiri — folder kuning dengan emblem isi untuk folder media, monitor/panah
+  unduh/keranjang sampah/globe untuk item sistem — konsisten di panel navigasi, Akses cepat, panel
+  Detail, dan hasil pencarian.
 - **Pratinjau jendela saat tear-off**: saat tab diseret keluar strip tab, kerangka jendela baru
   ditampilkan pada posisi targetnya.
 - **Memori jendela per monitor**: posisi dan ukuran jendela disimpan beserta identitas monitornya dan
@@ -173,9 +184,10 @@ et view;
   Folder cepat (Desktop, Dokumen, Gambar, dst.)
   mengikuti lokasi shell Windows — termasuk yang diredirect ke OneDrive. Di browser murni, aplikasi memakai data dummy.
 - **Ikon gaya Windows 11**: folder kuning modern dengan sudut membulat, panel depan glossy, dan bayangan
-  lembut; ikon berkas memakai markah aplikasinya (buku WinRAR, Ps/Ai Adobe, A Acrobat, W/X/P Office,
-  kerucut VLC, notepad, kode `</>`), dan drive perak — digambar ulang mengikuti bahasa
-  visual Fluent Explorer (bukan aset Microsoft).
+  lembut; folder sistem (Desktop, Unduhan, Dokumen, Gambar, Musik, Video, Recycle Bin, Jaringan) punya
+  emblem dan versi ringkas 16px untuk panel navigasi; ikon berkas memakai markah aplikasinya (buku WinRAR,
+  Ps/Ai Adobe, A Acrobat, W/X/P Office, Pr/Ae/Xd, Figma, Blender, Camera Raw, font, ebook, VLC, notepad,
+  kode `</>`), dan drive perak — digambar ulang mengikuti bahasa visual Fluent Explorer (bukan aset Microsoft).
 - **Tab** seperti Explorer 22H2: buka (`+` / `Ctrl+T`), tutup (`Ctrl+W`), tiap tab punya riwayat sendiri.
 - **Title bar frameless** dengan tombol minimize / maximize / close kustom (IPC ke proses main Electron).
 - **Command bar**: Baru (dropdown), Potong, Salin, Tempel, Ganti nama, Bagikan, Hapus, Tag, Label, Urutkan, Tampilkan, menu `…`.

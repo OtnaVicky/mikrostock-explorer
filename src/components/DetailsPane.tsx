@@ -23,6 +23,7 @@ interface Props {
   tags: TagDef[];
   metaOf: (item: FsItem) => ItemMeta;
   location: string;
+  docPreviews?: boolean;
   onToggleTag: (tagId: string) => void;
   onToggleLabel: (labelId: string) => void;
   onComment: (text: string) => void;
@@ -55,6 +56,7 @@ export function DetailsPane({
   tags,
   metaOf,
   location,
+  docPreviews = true,
   onToggleTag,
   onToggleLabel,
   onComment,
@@ -163,7 +165,7 @@ export function DetailsPane({
                     title="Buka dengan aplikasi bawaan Windows"
                     onClick={() => onPreview?.(single)}
                   >
-                    <DocThumbImage item={single} className="pane-thumb-img shell-thumb-img" iconSize={60} />
+                    <DocThumbImage item={single} className="pane-thumb-img shell-thumb-img" iconSize={60} docPreviews={docPreviews} />
                   </div>
                 ) : single.thumb ? (
                   <div className="pane-thumb" style={{ background: single.thumb }} />

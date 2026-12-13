@@ -2548,6 +2548,13 @@ input {
   display: block;
 }
 
+/* PDF page previews keep the page aspect and sit directly on the tile. */
+.pdf-thumb-img {
+  object-fit: contain;
+  background: transparent !important;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+}
+
 .mini-thumb-img {
   object-fit: cover;
   display: block;

@@ -12,6 +12,39 @@ export interface SysInfo {
   drives: DriveInfo[];
 }
 
+export type SpecialFolderKind =
+  | "desktop"
+  | "downloads"
+  | "documents"
+  | "pictures"
+  | "music"
+  | "videos";
+
+let activeSysFolders: ShellFolders | null = null;
+
+/** Remember known shell folders so folder icons can be personalised anywhere. */
+export function setActiveSys(sys: SysInfo | null): void {
+  activeSysFolders = sys?.folders ?? null;
+}
+
+/** Which special shell folder (if any) does this absolute path represent? */
+export function specialFolderKind(absPath?: string): SpecialFolderKind | null {
+  if (!absPath || !activeSysFolders) return null;
+  const f = activeSysFolders;
+  const pairs: [SpecialFolderKind, string][] = [
+    ["desktop", f.desktop],
+    ["downloads", f.downloads],
+    ["documents", f.documents],
+    ["pictures", f.pictures],
+    ["music", f.music],
+    ["videos", f.videos],
+  ];
+  for (const [kind, p] of pairs) {
+    if (p && samePath(absPath, p)) return kind;
+  }
+  return null;
+}
+
 const IMAGE_EXTS = new Set([
   "JPG", "JPEG", "PNG", "GIF", "WEBP", "BMP", "AVIF", "SVG", "ICO", "TIF", "TIFF",
 ]);
@@ -465,11 +498,9 @@ export function mediaUrlForPath(p: string): string {
   return `media://view?path=${encodeURIComponent(p)}`;
 }
 
-const SHELL_THUMB_EXTS = new Set([
-  "PDF", "DOC", "DOCX", "XLS", "XLSX", "PPT", "PPTX", "RTF", "ODT", "ODS", "ODP", "EPUB",
-]);
+const SHELL_THUMB_EXTS = new Set(["PDF"]);
 
-/** Files Windows can render a real thumbnail/preview for (PDF, Office, ...). */
+/** Files with a content preview: PDF (halaman pertama via pdf.js). */
 export function shellThumbEligible(item: FsItem): boolean {
   return (
     !!item.absPath &&

@@ -116,6 +116,18 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
               File tersembunyi adalah file yang namanya diawali titik atau memiliki atribut Tersembunyi.
               Pengaturan ini langsung berlaku.
             </p>
+            <label className="fopt-row">
+              <input
+                type="checkbox"
+                checked={opts.docPreviews}
+                onChange={(e) => onChange({ docPreviews: e.target.checked })}
+              />
+              Tampilkan pratinjau halaman pertama PDF
+            </label>
+            <p className="fopt-note">
+              Jika dimatikan, berkas PDF memakai ikon Acrobat. Pratinjau yang gagal selalu kembali ke
+              ikon Acrobat, bukan ikon generik Windows.
+            </p>
             <div className="fopt-label" style={{ marginTop: 14 }}>
               Tema ikon file
             </div>

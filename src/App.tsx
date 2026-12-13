@@ -63,6 +63,7 @@ import {
   quickAccessItems,
   samePath,
   searchRootOf,
+  setActiveSys,
   statRealPath,
   thisPcItems,
   titleOfLoc,
@@ -126,6 +127,7 @@ interface Ctx {
 const DEFAULT_FOLDER_OPTS: FolderOpts = {
   hideExtensions: true,
   showHidden: false,
+  docPreviews: true,
   recursiveSearch: true,
   startup: "Home",
   restoreSession: true,
@@ -956,7 +958,10 @@ export default function App() {
   const refreshSys = () => {
     window.winApi?.fs
       ?.systemInfo()
-      .then((info) => setSys(info))
+      .then((info) => {
+        setActiveSys(info);
+        setSys(info);
+      })
       .catch(() => {
         /* stay in dummy mode */
       });
@@ -3668,6 +3673,7 @@ export default function App() {
               onCancelRename={() => setRenamingId(null)}
               groupBy={active.groupBy}
               hideExtensions={folderOpts.hideExtensions}
+              docPreviews={folderOpts.docPreviews}
               focusId={active.focusId}
               onMarqueeSelect={(ids) => patch({ sel: ids, focusId: ids[0] ?? null })}
               onItemDragStart={handleItemDragStart}
@@ -3683,6 +3689,7 @@ export default function App() {
               tags={store.tags}
               metaOf={getMetaFor}
               location={viewData.crumbs.map((c) => c.label).join(" / ")}
+              docPreviews={folderOpts.docPreviews}
               onToggleTag={toggleTagForSelection}
               onToggleLabel={toggleLabelForSelection}
               onComment={commentForSelection}
