@@ -420,10 +420,26 @@ export function CommandBar({
               }}
             />
             <MenuItem
+              label="Detail"
+              checked={viewMode === "details"}
+              onClick={() => {
+                onView("details");
+                close();
+              }}
+            />
+            <MenuItem
               label="Ubin"
               checked={viewMode === "tiles"}
               onClick={() => {
                 onView("tiles");
+                close();
+              }}
+            />
+            <MenuItem
+              label="Konten"
+              checked={viewMode === "content"}
+              onClick={() => {
+                onView("content");
                 close();
               }}
             />
@@ -621,7 +637,7 @@ export function CommandBar({
               icon={G.info}
               onClick={() => {
                 close();
-                onAction("Mikrostock Explorer 0.20.0 - tiruan UI, bukan bagian dari Microsoft.");
+                onAction("Mikrostock Explorer 0.21.0 - tiruan UI, bukan bagian dari Microsoft.");
               }}
             />
           </>

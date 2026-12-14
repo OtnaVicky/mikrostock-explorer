@@ -727,6 +727,40 @@ ipcMain.handle("fs:pick-app", async () => {
   });
   return res.canceled ? null : res.filePaths[0] ?? null;
 });
+ipcMain.handle("fs:clipboard-set-files", (_e, paths, cut) =>
+  fsApi.clipboardSetFiles(Array.isArray(paths) ? paths.map(String) : [], !!cut),
+);
+ipcMain.handle("fs:clipboard-get-files", () => fsApi.clipboardGetFiles());
+ipcMain.handle("fs:print", (_e, p) => fsApi.runShellVerb(String(p), "Print"));
+ipcMain.handle("fs:edit", (_e, p) => fsApi.runShellVerb(String(p), "Edit"));
+ipcMain.handle("fs:wallpaper", (_e, p) => fsApi.runShellVerb(String(p), "setdesktopwallpaper"));
+ipcMain.handle("fs:rotate-image", async (_e, p, direction) => {
+  try {
+    return await fsApi.rotateJpeg(String(p), String(direction || "right"));
+  } catch {
+    return null;
+  }
+});
+ipcMain.handle("fs:start-drag", (e, paths) => {
+  const files = (Array.isArray(paths) ? paths : [])
+    .map(String)
+    .filter((p) => {
+      try {
+        return !!p && fs.existsSync(p);
+      } catch {
+        return false;
+      }
+    });
+  if (!files.length) return false;
+  try {
+    let icon = nativeImage.createFromPath(path.join(__dirname, "..", "build", "icon.ico"));
+    if (icon.isEmpty()) icon = nativeImage.createFromPath(process.execPath);
+    e.sender.startDrag({ files, icon });
+    return true;
+  } catch {
+    return false;
+  }
+});
 
 app.whenReady().then(() => {
   protocol.handle("media", async (request) => {

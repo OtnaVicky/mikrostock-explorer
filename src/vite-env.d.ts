@@ -104,6 +104,13 @@ declare global {
     winrar: (p: string, mode: "open" | "extract-dialog" | "extract-to" | "extract-here") => Promise<boolean>;
     openStoreSearch: (query: string) => Promise<boolean>;
     pickApp: () => Promise<string | null>;
+    clipboardSetFiles: (paths: string[], cut: boolean) => Promise<boolean>;
+    clipboardGetFiles: () => Promise<{ paths: string[]; cut: boolean }>;
+    printFile: (p: string) => Promise<boolean>;
+    editFile: (p: string) => Promise<boolean>;
+    setWallpaper: (p: string) => Promise<boolean>;
+    rotateImage: (p: string, direction: "left" | "right") => Promise<number | null>;
+    startDrag: (paths: string[]) => Promise<boolean>;
     listRecycleBin: () => Promise<FsRawItem[]>;
     restoreRecycle: (infoPaths: string[]) => Promise<string[]>;
     deleteForever: (infoPaths: string[]) => Promise<number>;

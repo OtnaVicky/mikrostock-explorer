@@ -207,10 +207,13 @@ et view;
 - **Command bar**: Baru (dropdown), Potong, Salin, Tempel, Ganti nama, Bagikan, Hapus, Tag, Label, Urutkan, Tampilkan, menu `…`.
 - **Address bar**: tombol mundur/maju/naik/segarkan, breadcrumb yang bisa diklik, mode edit (klik area kosong atau `Ctrl+L`), kotak pencarian.
 - **Navigation pane**: Beranda, Galeri, OneDrive, folder cepat, PC Ini (dengan drive), Jaringan.
-- **Tampilan isi**: ikon kecil/sedang/besar/ekstra besar (grid), daftar (detail) dengan kolom yang bisa
-  dipilih lewat klik kanan header (**Nama / Tag & label / Tanggal diubah / Tanggal dibuat / Terakhir diakses /
-  Jenis / Ukuran / Komentar**) dan digeser lebarnya (tersimpan), ubin (Tiles), galeri; semua bisa diurutkan,
-  dikelompokkan menurut (Nama/Tanggal/Jenis/Ukuran, menu **Urutkan**).
+- **Tampilan isi ala Windows 11**: ikon kecil/sedang/besar/ekstra besar (grid), **Daftar** (baris ringkas
+  ikon + nama yang mengalir ke bawah lalu berlanjut ke kolom berikutnya), **Detail** (tabel dengan kolom yang
+  bisa dipilih lewat klik kanan header — **Nama / Tag & label / Tanggal diubah / Tanggal dibuat / Terakhir
+  diakses / Jenis / Ukuran / Komentar** — dan digeser lebarnya, tersimpan), **Ubin** (Tiles), dan **Konten**
+  (thumbnail dengan nama, jenis/ukuran, serta tanggal); semua bisa diurutkan, dikelompokkan menurut
+  (Nama/Tanggal/Jenis/Ukuran, menu **Urutkan**), dan dipilih dari menu **Tampilkan**, menu klik kanan latar,
+  atau `Ctrl+Shift+1…8` (urutan sama dengan Windows: sangat besar → Konten).
 - **Seleksi**: klik, `Ctrl+klik` (multi), `Shift+klik` (rentang), `Ctrl+A`, `Esc` untuk melepas — plus
   **navigasi keyboard penuh**: panah di grid/daftar/Galeri, `Home/End/PageUp/PageDown`,
   `Ctrl+panah` memindah fokus tanpa mengubah seleksi, `Shift+panah` memperluas rentang, `Space` toggle item
@@ -222,6 +225,18 @@ et view;
   (salin jalur, salin ringkasan berisi tag/label/komentar, buka dengan Notepad/Paint/aplikasi lain), dan
   **Buat pintasan** `.lnk` asli (menu konteks; `Ctrl+Shift+V` = tempel sebagai pintasan), plus wizard
   **Buat pintasan** dari menu Baru (ketik lokasi atau Telusuri → nama → Selesai).
+- **Clipboard Windows asli & seret keluar**: Potong/Salin menulis daftar berkas `CF_HDROP` beserta
+  `Preferred DropEffect` ke clipboard OS, jadi `Ctrl+V` di File Explorer (atau aplikasi lain) benar-benar
+  menyalin/memindahkan berkas — dan sebaliknya, Tempel membaca clipboard OS lebih dulu sehingga berkas yang
+  disalin dari Explorer bisa ditempel di sini. Tahan **Alt lalu seret** item untuk menyeret berkas keluar
+  jendela (drop ke Explorer/desktop/aplikasi lain) lewat `webContents.startDrag`; seret biasa tetap dipakai
+  untuk memindahkan item di dalam aplikasi.
+- **Entri menu konteks tambahan**: **Salin sebagai jalur** (`Ctrl+Shift+C`, membungkus tiap jalur dengan
+  tanda kutip), **Cetak** (verb Print Windows untuk PDF/dokumen/gambar), **Edit** (verb Edit untuk gambar),
+  **Putar ke kanan/kiri** untuk JPEG — rotasi lossless dengan memperbarui tag EXIF Orientation tanpa
+  mengompres ulang piksel, **Jadikan latar belakang desktop** (verb `setdesktopwallpaper`, di Tampilkan opsi
+  lainnya), dan **Buka dengan** tetap tersedia. Menu konteks juga bisa dikendalikan penuh dengan keyboard:
+  ↑/↓ berpindah, Home/End, → membuka submenu, ← kembali ke induk, Enter/Space memilih, Esc menutup.
 - **Baru, Properti, ZIP**: buat Folder/Dokumen teks baru sungguhan (`Ctrl+Shift+N`), dialog **Properti** asli
   (`Alt+Enter` — tab Umum dengan ukuran folder terhitung & atribut Tersembunyi/Hanya-baca, tab Detail berisi
   metadata Mikrostocker), serta **Kompres ke ZIP** dan **Ekstrak Semua** dari menu konteks.
@@ -345,3 +360,8 @@ Ide yang masih terbuka, diurutkan kira-kira dari dampaknya:
    self-signed CN=OtnaVicky (tersimpan sebagai Repository Secrets `CSC_LINK`/`CSC_KEY_PASSWORD`;
    berkasnya di folder `signing/` yang diabaikan git, kata sandi di `signing/cert-password.txt`).
    Panduan peningkatan ke sertifikat komersial (OV/Azure Trusted Signing): lihat SIGNING.md.
+2. **Performa folder besar**: virtualisasi daftar/grid (render hanya baris yang terlihat), thumbnail
+   antrean berprioritas, dan cache metadata agar folder 10.000+ item tetap mulus.
+3. **Aksesibilitas & pengujian**: label ARIA lengkap untuk menu/dialog, navigasi keyboard penuh di semua
+   panel, serta tes otomatis (Vitest untuk logika + Playwright/CDP untuk alur utama) supaya rilis berikutnya
+   lebih aman.

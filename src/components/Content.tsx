@@ -193,15 +193,16 @@ export function ShellThumbImage({
   height?: number;
   iconSize: number;
 }) {
+  const cacheKey = item.absPath ? `${item.absPath}|${item.ts ?? 0}` : "";
   const [src, setSrc] = useState<string | null>(() =>
-    item.absPath ? shellThumbCache.get(item.absPath) ?? null : null,
+    cacheKey ? shellThumbCache.get(cacheKey) ?? null : null,
   );
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const api = window.winApi?.fs;
     if (!api?.getShellThumb || !item.absPath) return;
-    if (shellThumbCache.has(item.absPath)) {
-      setSrc(shellThumbCache.get(item.absPath)!);
+    if (shellThumbCache.has(cacheKey)) {
+      setSrc(shellThumbCache.get(cacheKey)!);
       return;
     }
     let cancelled = false;
@@ -209,16 +210,16 @@ export function ShellThumbImage({
       .getShellThumb(item.absPath)
       .then((p) => {
         const url = p ? mediaUrlForPath(p) : null;
-        shellThumbCache.set(item.absPath!, url);
+        shellThumbCache.set(cacheKey, url);
         if (!cancelled) setSrc(url);
       })
       .catch(() => {
-        shellThumbCache.set(item.absPath!, null);
+        shellThumbCache.set(cacheKey, null);
       });
     return () => {
       cancelled = true;
     };
-  }, [item.absPath]);
+  }, [cacheKey, item.absPath]);
   if (src && !failed) {
     return (
       <img
@@ -267,14 +268,15 @@ function PdfThumbImage({
   className?: string;
   iconSize: number;
 }) {
+  const cacheKey = item.absPath ? `${item.absPath}|${item.ts ?? 0}` : "";
   const [src, setSrc] = useState<string | null>(() =>
-    item.absPath ? pdfThumbCache.get(item.absPath) ?? null : null,
+    cacheKey ? pdfThumbCache.get(cacheKey) ?? null : null,
   );
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!item.absPath) return;
-    if (pdfThumbCache.has(item.absPath)) {
-      setSrc(pdfThumbCache.get(item.absPath)!);
+    if (pdfThumbCache.has(cacheKey)) {
+      setSrc(pdfThumbCache.get(cacheKey)!);
       return;
     }
     let cancelled = false;
@@ -295,18 +297,18 @@ function PdfThumbImage({
         if (!ctx) throw new Error("no 2d context");
         await page.render({ canvasContext: ctx, viewport }).promise;
         const url = canvas.toDataURL("image/jpeg", 0.8);
-        pdfThumbCache.set(item.absPath!, url);
+        pdfThumbCache.set(cacheKey, url);
         if (!cancelled) setSrc(url);
         await pdf.destroy().catch(() => {});
       } catch {
-        pdfThumbCache.set(item.absPath!, null);
+        pdfThumbCache.set(cacheKey, null);
         if (!cancelled) setFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [item.absPath]);
+  }, [cacheKey, item.absPath]);
   if (src && !failed) {
     return (
       <img
@@ -1235,6 +1237,288 @@ function TilesList({
 
 /* ------------------------------------------------------------------ */
 
+function groupedSections(items: FsItem[], groupBy?: GroupBy) {
+  if (!groupBy || groupBy === "none") return null;
+  const out: { key: string; label: string; items: FsItem[] }[] = [];
+  for (const item of items) {
+    const g = groupOf(item, groupBy);
+    const last = out[out.length - 1];
+    if (last && last.key === g.key) last.items.push(item);
+    else out.push({ key: g.key, label: g.label, items: [item] });
+  }
+  return out;
+}
+
+/** Windows 11 "Daftar" — compact, icon + name, columns flowing top-down. */
+function CompactList({
+  items,
+  selected,
+  tags,
+  metaOf,
+  renamingId,
+  hideExtensions,
+  onCommitRename,
+  onCancelRename,
+  dropLoc,
+  focusId,
+  onItemDragStart,
+  onItemDragEnd,
+  onDragOverDest,
+  onDropDest,
+  groupBy,
+  onMarqueeStart,
+  onSelect,
+  onOpen,
+  onContext,
+  emptyText,
+}: {
+  items: FsItem[];
+  selected: Set<string>;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+  renamingId?: string | null;
+  hideExtensions?: boolean;
+  onCommitRename?: (item: FsItem, name: string) => void;
+  onCancelRename?: () => void;
+  dropLoc?: string | null;
+  focusId?: string | null;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  groupBy?: GroupBy;
+  onMarqueeStart?: (e: MouseEvent) => void;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+  emptyText: string;
+}) {
+  const row = (item: FsItem) => {
+    const destLoc =
+      (item.kind === "folder" || item.kind === "drive") && item.absPath
+        ? dirLoc(item.absPath)
+        : null;
+    return (
+      <div
+        key={item.id}
+        className={
+          "list-row" +
+          (selected.has(item.id) ? " selected" : "") +
+          (destLoc && dropLoc === destLoc ? " drop-target" : "") +
+          (focusId === item.id ? " focused" : "")
+        }
+        tabIndex={0}
+        data-item-id={item.id}
+        draggable={!!item.absPath && !item.originalPath && renamingId !== item.id}
+        onMouseDown={(e) => {
+          if (e.button === 0 || e.ctrlKey) onSelect(item, e);
+        }}
+        onDoubleClick={() => onOpen(item)}
+        onContextMenu={(e) => onContext(e, item)}
+        onDragStart={(e) => onItemDragStart?.(item, e)}
+        onDragEnd={() => onItemDragEnd?.()}
+        onDragOver={destLoc ? (e) => onDragOverDest?.(destLoc, e) : undefined}
+        onDragLeave={destLoc ? () => onDragOverDest?.(null) : undefined}
+        onDrop={destLoc ? (e) => onDropDest?.(destLoc, e) : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onOpen(item);
+        }}
+      >
+        {mediaSrcFor(item) ? (
+          <img className="mini-thumb mini-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
+        ) : isVideoItem(item) && item.absPath ? (
+          <VideoPoster item={item} className="mini-thumb mini-thumb-img" iconSize={17} />
+        ) : item.thumb ? (
+          <span className="mini-thumb" style={{ background: item.thumb }} />
+        ) : eligibleShellIcon(item) ? (
+          <ShellIcon item={item} size={17} className="shell-icon-img" />
+        ) : (
+          <FileIcon item={item} size={17} />
+        )}
+        {renamingId === item.id && onCommitRename ? (
+          <RenameInput
+            item={item}
+            initialName={displayName(item, !!hideExtensions)}
+            onCommit={(n) => onCommitRename(item, n)}
+            onCancel={onCancelRename ?? (() => {})}
+          />
+        ) : (
+          <>
+            <span className="list-name">{displayName(item, !!hideExtensions)}</span>
+            <ItemMarks item={item} tags={tags} metaOf={metaOf} />
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const sections = groupedSections(items, groupBy);
+  return (
+    <div className="listview" onMouseDown={onMarqueeStart} onContextMenu={(e) => onContext(e)}>
+      {items.length === 0 ? (
+        <div className="empty-state">
+          <Icon g={G.folderOpen} size={44} className="empty-icon" />
+          <p>{emptyText}</p>
+        </div>
+      ) : sections ? (
+        sections.map((sec) => (
+          <Fragment key={sec.key}>
+            <div className="list-group-head">{sec.label}</div>
+            <div className="list-cols">{sec.items.map(row)}</div>
+          </Fragment>
+        ))
+      ) : (
+        <div className="list-cols">{items.map(row)}</div>
+      )}
+    </div>
+  );
+}
+
+/** Windows 11 "Konten" — thumbnail with name and metadata lines. */
+function ContentView({
+  items,
+  selected,
+  metaOf,
+  tags,
+  renamingId,
+  hideExtensions,
+  docPreviews = true,
+  onCommitRename,
+  onCancelRename,
+  dropLoc,
+  focusId,
+  onItemDragStart,
+  onItemDragEnd,
+  onDragOverDest,
+  onDropDest,
+  groupBy,
+  onMarqueeStart,
+  onSelect,
+  onOpen,
+  onContext,
+  emptyText,
+}: {
+  items: FsItem[];
+  selected: Set<string>;
+  metaOf: (item: FsItem) => ItemMeta;
+  tags: TagDef[];
+  renamingId?: string | null;
+  hideExtensions?: boolean;
+  docPreviews?: boolean;
+  onCommitRename?: (item: FsItem, name: string) => void;
+  onCancelRename?: () => void;
+  dropLoc?: string | null;
+  focusId?: string | null;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  groupBy?: GroupBy;
+  onMarqueeStart?: (e: MouseEvent) => void;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+  emptyText: string;
+}) {
+  const row = (item: FsItem) => {
+    const destLoc =
+      (item.kind === "folder" || item.kind === "drive") && item.absPath
+        ? dirLoc(item.absPath)
+        : null;
+    const isDrive = item.kind === "drive";
+    return (
+      <div
+        key={item.id}
+        className={
+          "content-row" +
+          (selected.has(item.id) ? " selected" : "") +
+          (destLoc && dropLoc === destLoc ? " drop-target" : "") +
+          (focusId === item.id ? " focused" : "")
+        }
+        tabIndex={0}
+        data-item-id={item.id}
+        draggable={!!item.absPath && !item.originalPath && renamingId !== item.id}
+        onMouseDown={(e) => {
+          if (e.button === 0 || e.ctrlKey) onSelect(item, e);
+        }}
+        onDoubleClick={() => onOpen(item)}
+        onContextMenu={(e) => onContext(e, item)}
+        onDragStart={(e) => onItemDragStart?.(item, e)}
+        onDragEnd={() => onItemDragEnd?.()}
+        onDragOver={destLoc ? (e) => onDragOverDest?.(destLoc, e) : undefined}
+        onDragLeave={destLoc ? () => onDragOverDest?.(null) : undefined}
+        onDrop={destLoc ? (e) => onDropDest?.(destLoc, e) : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onOpen(item);
+        }}
+      >
+        <div className="content-thumb">
+          {mediaSrcFor(item) ? (
+            <img className="content-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
+          ) : isVideoItem(item) && item.absPath ? (
+            <VideoPoster item={item} className="content-thumb-img" iconSize={40} />
+          ) : isDrive ? (
+            isGoogleDriveItem(item) ? (
+              <GoogleDriveIcon size={44} />
+            ) : (
+              <DriveIcon size={44} />
+            )
+          ) : shellThumbEligible(item) ? (
+            <DocThumbImage item={item} className="content-thumb-img shell-thumb-img" iconSize={44} docPreviews={docPreviews} />
+          ) : eligibleShellIcon(item) ? (
+            <ShellIcon item={item} size={44} className="shell-icon-img" />
+          ) : (
+            <FileIcon item={item} size={44} />
+          )}
+          {item.cloud && <CloudBadge state={item.cloud} />}
+        </div>
+        <div className="content-main">
+          {renamingId === item.id && onCommitRename ? (
+            <RenameInput
+              item={item}
+              initialName={displayName(item, !!hideExtensions)}
+              onCommit={(n) => onCommitRename(item, n)}
+              onCancel={onCancelRename ?? (() => {})}
+            />
+          ) : (
+            <div className="content-name">{displayName(item, !!hideExtensions)}</div>
+          )}
+          <div className="content-sub">
+            {isDrive
+              ? `${fmtCapacity(item.freeBytes ?? 0)} tersedia dari ${fmtCapacity(item.totalBytes ?? 0)}`
+              : `${item.type ?? ""}${item.kind === "folder" ? "" : ` · ${fmtSize(item.bytes)}`}`}
+          </div>
+          <ItemMarks item={item} tags={tags} metaOf={metaOf} />
+        </div>
+        {!isDrive && <div className="content-date">{fmtDate(item.ts)}</div>}
+      </div>
+    );
+  };
+
+  const sections = groupedSections(items, groupBy);
+  return (
+    <div className="contentview" onMouseDown={onMarqueeStart} onContextMenu={(e) => onContext(e)}>
+      {items.length === 0 ? (
+        <div className="empty-state">
+          <Icon g={G.folderOpen} size={44} className="empty-icon" />
+          <p>{emptyText}</p>
+        </div>
+      ) : sections ? (
+        sections.map((sec) => (
+          <Fragment key={sec.key}>
+            <div className="list-group-head">{sec.label}</div>
+            {sec.items.map(row)}
+          </Fragment>
+        ))
+      ) : (
+        items.map(row)
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
 function DriveCard({
   item,
   dropLoc,
@@ -1953,7 +2237,7 @@ export function Content({
           docPreviews={docPreviews}
           focusId={focusId}
         />
-      ) : mode === "list" ? (
+      ) : mode === "details" ? (
         <DetailsList
           items={items}
           selected={selected}
@@ -1977,6 +2261,53 @@ export function Content({
           onMarqueeStart={startMarquee}
           groupBy={groupBy}
           hideExtensions={hideExtensions}
+          focusId={focusId}
+        />
+      ) : mode === "list" ? (
+        <CompactList
+          items={items}
+          selected={selected}
+          tags={tags}
+          metaOf={metaOf}
+          onSelect={onSelect}
+          onOpen={onOpen}
+          onContext={onContext}
+          emptyText={emptyText}
+          renamingId={renamingId}
+          onCommitRename={onCommitRename}
+          onCancelRename={onCancelRename}
+          dropLoc={dropLoc}
+          onItemDragStart={onItemDragStart}
+          onItemDragEnd={onItemDragEnd}
+          onDragOverDest={onDragOverDest}
+          onDropDest={onDropDest}
+          onMarqueeStart={startMarquee}
+          groupBy={groupBy}
+          hideExtensions={hideExtensions}
+          focusId={focusId}
+        />
+      ) : mode === "content" ? (
+        <ContentView
+          items={items}
+          selected={selected}
+          tags={tags}
+          metaOf={metaOf}
+          onSelect={onSelect}
+          onOpen={onOpen}
+          onContext={onContext}
+          emptyText={emptyText}
+          renamingId={renamingId}
+          onCommitRename={onCommitRename}
+          onCancelRename={onCancelRename}
+          dropLoc={dropLoc}
+          onItemDragStart={onItemDragStart}
+          onItemDragEnd={onItemDragEnd}
+          onDragOverDest={onDragOverDest}
+          onDropDest={onDropDest}
+          onMarqueeStart={startMarquee}
+          groupBy={groupBy}
+          hideExtensions={hideExtensions}
+          docPreviews={docPreviews}
           focusId={focusId}
         />
       ) : (

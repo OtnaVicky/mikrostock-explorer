@@ -20,7 +20,7 @@ export function StatusBar({ count, selectedCount, selectedSize, mode, onMode }: 
       <div className="status-right">
         <button
           type="button"
-          className={"view-toggle" + (mode !== "list" && mode !== "tiles" ? " active" : "")}
+          className={"view-toggle" + (mode !== "list" && mode !== "details" && mode !== "tiles" && mode !== "content" ? " active" : "")}
           title="Ikon besar"
           onClick={() => onMode("large")}
         >
@@ -28,7 +28,7 @@ export function StatusBar({ count, selectedCount, selectedSize, mode, onMode }: 
         </button>
         <button
           type="button"
-          className={"view-toggle" + (mode === "list" ? " active" : "")}
+          className={"view-toggle" + (mode === "list" || mode === "details" || mode === "content" ? " active" : "")}
           title="Daftar"
           onClick={() => onMode("list")}
         >

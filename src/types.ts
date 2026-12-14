@@ -1,4 +1,12 @@
-export type ViewMode = "small" | "medium" | "large" | "xlarge" | "list" | "tiles";
+export type ViewMode =
+  | "small"
+  | "medium"
+  | "large"
+  | "xlarge"
+  | "list"
+  | "details"
+  | "tiles"
+  | "content";
 export type SortKey = "name" | "date" | "type" | "size";
 export type GroupBy = "none" | SortKey;
 export type SearchKind = "all" | "folder" | "document" | "image" | "video" | "music" | "other";

@@ -135,6 +135,15 @@ const DEFAULT_FOLDER_OPTS: FolderOpts = {
   restoreSession: true,
 };
 
+/** Extensions Windows offers a Print verb for. */
+const PRINTABLE_EXTS = new Set([
+  "PDF", "TXT", "MD", "LOG", "RTF", "CSV",
+  "DOC", "DOCX", "XLS", "XLSX", "PPT", "PPTX", "ODT", "ODS", "ODP",
+  "JPG", "JPEG", "JPE", "PNG", "GIF", "BMP", "WEBP", "TIF", "TIFF",
+]);
+/** JPEGs rotate losslessly by updating the EXIF Orientation tag. */
+const ROTATABLE_EXTS = new Set(["JPG", "JPEG", "JPE"]);
+
 function loadFolderOpts(): FolderOpts {
   try {
     const raw = JSON.parse(localStorage.getItem("mse-fopt") || "null");
@@ -165,7 +174,7 @@ function loadInitialParams(): InitialParams {
     return {
       loc: q.get("loc") || undefined,
       view:
-        view && ["small", "medium", "large", "xlarge", "list", "tiles"].includes(view)
+        view && ["small", "medium", "large", "xlarge", "list", "details", "tiles", "content"].includes(view)
           ? (view as ViewMode)
           : undefined,
       sortKey:
@@ -195,7 +204,7 @@ interface FolderViewSettings {
 }
 
 const FOLDER_VIEWS_KEY = "mse-folderviews";
-const VIEW_MODES: ViewMode[] = ["small", "medium", "large", "xlarge", "list", "tiles"];
+const VIEW_MODES: ViewMode[] = ["small", "medium", "large", "xlarge", "list", "details", "tiles", "content"];
 const SORT_KEYS: SortKey[] = ["name", "date", "type", "size"];
 const GROUP_BYS: GroupBy[] = ["none", "name", "date", "type", "size"];
 
@@ -1399,6 +1408,7 @@ export default function App() {
       return;
     }
     setClipboard({ paths: targets.map((i) => i.absPath!), mode: "cut" });
+    void window.winApi?.fs?.clipboardSetFiles(targets.map((i) => i.absPath!), true);
   };
 
   const doCopy = (item?: FsItem) => {
@@ -1412,9 +1422,85 @@ export default function App() {
       return;
     }
     setClipboard({ paths: targets.map((i) => i.absPath!), mode: "copy" });
+    void window.winApi?.fs?.clipboardSetFiles(targets.map((i) => i.absPath!), false);
   };
 
-  const canPaste = HAS_FS && !!clipboard && !!pathOfLoc(active.loc);
+  const canPaste = HAS_FS && !!pathOfLoc(active.loc);
+
+  /** Prefer the live Windows clipboard so files copied in Explorer can be pasted here. */
+  const resolveClipboard = async (): Promise<{ paths: string[]; mode: "copy" | "cut" } | null> => {
+    const api = window.winApi?.fs;
+    if (api) {
+      try {
+        const os = await api.clipboardGetFiles();
+        return os.paths.length ? { paths: os.paths, mode: os.cut ? "cut" : "copy" } : null;
+      } catch {}
+    }
+    return clipboard && clipboard.paths.length ? clipboard : null;
+  };
+
+  const doCopyPath = async (item?: FsItem) => {
+    const targets = targetsOf(item).filter((i) => i.absPath && !i.zipPath);
+    if (!targets.length) {
+      demoToast("Salin sebagai jalur");
+      return;
+    }
+    const text = targets.map((t) => `"${t.absPath}"`).join("\r\n");
+    const ok = await copyTextToClipboard(text);
+    showToast(ok ? "Jalur disalin." : "Tidak dapat menyalin jalur.");
+  };
+
+  const printItem = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api || !item.absPath) {
+      demoToast("Cetak");
+      return;
+    }
+    const ok = await api.printFile(item.absPath);
+    showToast(ok ? `Mengirim “${item.name}” ke printer.` : "Tidak ada aplikasi yang bisa mencetak item ini.");
+  };
+
+  const editItem = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api || !item.absPath) {
+      demoToast("Edit");
+      return;
+    }
+    const ok = await api.editFile(item.absPath);
+    if (!ok) showToast("Tidak ada editor bawaan untuk jenis berkas ini.");
+  };
+
+  const rotateImages = async (item: FsItem, direction: "left" | "right") => {
+    const api = window.winApi?.fs;
+    const targets = targetsOf(item).filter(
+      (t) => t.absPath && !t.zipPath && ["JPG", "JPEG", "JPE"].includes((t.ext ?? "").toUpperCase()),
+    );
+    if (!api || !targets.length) {
+      demoToast("Putar foto");
+      return;
+    }
+    let count = 0;
+    for (const t of targets) {
+      const res = await api.rotateImage(t.absPath!, direction);
+      if (res) count++;
+    }
+    if (count) {
+      showToast(count > 1 ? `${count} foto diputar.` : "Foto diputar.");
+      reloadCurrent();
+    } else {
+      showToast("Tidak dapat memutar foto ini.");
+    }
+  };
+
+  const setWallpaper = async (item: FsItem) => {
+    const api = window.winApi?.fs;
+    if (!api || !item.absPath) {
+      demoToast("Jadikan latar belakang");
+      return;
+    }
+    const ok = await api.setWallpaper(item.absPath);
+    showToast(ok ? "Latar belakang desktop diperbarui." : "Tidak dapat menjadikan gambar ini latar belakang.");
+  };
 
   const askConflicts = (items: ConflictItem[]) =>
     new Promise<Record<string, CopyDecision> | null>((resolve) => {
@@ -1506,11 +1592,15 @@ export default function App() {
   const doPaste = async () => {
     const api = window.winApi?.fs;
     const dest = pathOfLoc(active.loc);
-    if (!api || !clipboard || !dest) {
+    if (!api || !dest) {
       demoToast("Tempel");
       return;
     }
-    const clip = clipboard;
+    const clip = await resolveClipboard();
+    if (!clip) {
+      showToast("Clipboard kosong.");
+      return;
+    }
     const result = await executeCopy(
       clip.paths,
       dest,
@@ -1759,13 +1849,18 @@ export default function App() {
   const doPasteShortcut = async () => {
     const api = window.winApi?.fs;
     const dest = pathOfLoc(active.loc);
-    if (!api || !clipboard || !dest) {
+    if (!api || !dest) {
       demoToast("Tempel sebagai pintasan");
+      return;
+    }
+    const clip = await resolveClipboard();
+    if (!clip) {
+      showToast("Clipboard kosong.");
       return;
     }
     try {
       const created: string[] = [];
-      for (const p of clipboard.paths) {
+      for (const p of clip.paths) {
         created.push(await api.createShortcut(p, dest));
       }
       patch({ sel: created, focusId: created[0] ?? null });
@@ -2210,6 +2305,12 @@ export default function App() {
     if (!item.absPath) return;
     const multi = selectedItems.length > 1 && selectedItems.some((i) => i.id === item.id);
     const paths = (multi ? selectedItems : [item]).filter((i) => i.absPath).map((i) => i.absPath!);
+    if (e.altKey && window.winApi?.fs?.startDrag) {
+      // Alt+seret: hand the drag to the OS so files can be dropped in Explorer.
+      e.preventDefault();
+      void window.winApi.fs.startDrag(paths);
+      return;
+    }
     setDragPaths(paths);
     e.dataTransfer.setData("text/plain", paths.join("\n"));
     e.dataTransfer.effectAllowed = "move";
@@ -3193,6 +3294,52 @@ export default function App() {
               { type: "sep" as const },
             ]
           : []),
+        ...(item.kind === "file" && item.absPath && !item.zipPath && isImageItem(item)
+          ? [
+              {
+                type: "item" as const,
+                label: "Edit",
+                icon: "m:edit",
+                onClick: () => void editItem(item),
+              },
+              {
+                type: "item" as const,
+                label: "Cetak",
+                icon: "m:print",
+                onClick: () => void printItem(item),
+              },
+              ...(ROTATABLE_EXTS.has((item.ext ?? "").toUpperCase())
+                ? [
+                    {
+                      type: "item" as const,
+                      label: "Putar ke kanan",
+                      icon: "m:rotate_right",
+                      onClick: () => void rotateImages(item, "right"),
+                    },
+                    {
+                      type: "item" as const,
+                      label: "Putar ke kiri",
+                      icon: "m:rotate_left",
+                      onClick: () => void rotateImages(item, "left"),
+                    },
+                  ]
+                : []),
+              { type: "sep" as const },
+            ]
+          : item.kind === "file" &&
+              item.absPath &&
+              !item.zipPath &&
+              PRINTABLE_EXTS.has((item.ext ?? "").toUpperCase())
+            ? [
+                {
+                  type: "item" as const,
+                  label: "Cetak",
+                  icon: "m:print",
+                  onClick: () => void printItem(item),
+                },
+                { type: "sep" as const },
+              ]
+            : []),
         ...keywordEntries,
         ...(targetsOf(item).some(
           (t) =>
@@ -3262,6 +3409,13 @@ export default function App() {
         },
         { type: "sep" },
         { type: "item", label: "Buat pintasan", onClick: () => void doCreateShortcut(item) },
+        {
+          type: "item",
+          label: "Salin sebagai jalur",
+          icon: "m:content_copy",
+          shortcut: "Ctrl+Shift+C",
+          onClick: () => void doCopyPath(item),
+        },
         ...(item.absPath && (item.kind === "folder" || item.kind === "file")
           ? [
               {
@@ -3369,6 +3523,16 @@ export default function App() {
               },
             ]
           : []),
+        ...(legacy && item.absPath && isImageItem(item)
+          ? [
+              {
+                type: "item" as const,
+                label: "Jadikan latar belakang desktop",
+                icon: "m:wallpaper",
+                onClick: () => void setWallpaper(item),
+              },
+            ]
+          : []),
         { type: "sep" },
         { type: "item", label: "Properti", icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties(item) },
         ...(legacy
@@ -3412,8 +3576,34 @@ export default function App() {
             { type: "sep" as const },
           ]
         : []),
-      { type: "item", label: "Ikon besar", icon: G.grid, onClick: () => patch({ view: "large" }) },
-      { type: "item", label: "Daftar", icon: G.list, onClick: () => patch({ view: "list" }) },
+      {
+        type: "item",
+        label: "Ikon besar",
+        icon: G.grid,
+        checked: active.view === "large",
+        onClick: () => patch({ view: "large" }),
+      },
+      {
+        type: "item",
+        label: "Daftar",
+        icon: G.list,
+        checked: active.view === "list",
+        onClick: () => patch({ view: "list" }),
+      },
+      {
+        type: "item",
+        label: "Detail",
+        icon: G.details,
+        checked: active.view === "details",
+        onClick: () => patch({ view: "details" }),
+      },
+      {
+        type: "item",
+        label: "Konten",
+        icon: G.document,
+        checked: active.view === "content",
+        onClick: () => patch({ view: "content" }),
+      },
       { type: "sep" },
       { type: "item", label: "Segarkan", icon: G.refresh, shortcut: "F5", onClick: refresh },
       ...(destDirNow()
@@ -3657,6 +3847,15 @@ export default function App() {
       } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
         void doNew("folder");
+      } else if (
+        e.ctrlKey &&
+        e.shiftKey &&
+        !typing &&
+        /^Digit[1-8]$/.test(e.code)
+      ) {
+        e.preventDefault();
+        const order: ViewMode[] = ["xlarge", "large", "medium", "small", "list", "details", "tiles", "content"];
+        patch({ view: order[Number(e.code.slice(5)) - 1], sel: [] });
       } else if (e.ctrlKey && e.key.toLowerCase() === "n" && !typing) {
         e.preventDefault();
         openNewWindow(active.loc, {
@@ -3725,6 +3924,9 @@ export default function App() {
       } else if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === "x") {
         e.preventDefault();
         doCut();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && !typing && e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        void doCopyPath();
       } else if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === "c") {
         e.preventDefault();
         doCopy();

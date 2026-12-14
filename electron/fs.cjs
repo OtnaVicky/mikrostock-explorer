@@ -2268,6 +2268,239 @@ async function readImageMetadata(filePath) {
   return { title: result.title || "", caption: result.caption || "", keywords };
 }
 
+/* ---------------- native clipboard (CF_HDROP), shell verbs, rotate ---------------- */
+
+/** Put files on the Windows clipboard as a file drop list (Explorer-compatible). */
+async function clipboardSetFiles(paths, cut = false) {
+  const list = (Array.isArray(paths) ? paths : []).filter(
+    (p) => typeof p === "string" && p && fs.existsSync(p),
+  );
+  if (!list.length) return false;
+  const script = ps1Script("clipboard-files.ps1");
+  if (!fs.existsSync(script)) return false;
+  const args = ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", script, "-Mode", "set"];
+  if (cut) args.push("-Cut");
+  args.push("-Paths", ...list);
+  try {
+    await execFileP("powershell.exe", args, { timeout: 15000, windowsHide: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Read a file drop list from the clipboard, including the cut/copy effect. */
+async function clipboardGetFiles() {
+  const script = ps1Script("clipboard-files.ps1");
+  if (!fs.existsSync(script)) return { paths: [], cut: false };
+  try {
+    const out = await execFileP(
+      "powershell.exe",
+      ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", script, "-Mode", "get"],
+      { timeout: 15000, windowsHide: true, maxBuffer: 1024 * 1024 },
+    );
+    const text = String(out || "").trim();
+    const start = text.indexOf("{");
+    const parsed = start >= 0 ? JSON.parse(text.slice(start)) : null;
+    const paths = Array.isArray(parsed?.paths) ? parsed.paths.filter((p) => typeof p === "string" && p) : [];
+    return { paths: paths.filter((p) => fs.existsSync(p)), cut: !!parsed?.cut };
+  } catch {
+    return { paths: [], cut: false };
+  }
+}
+
+/** Run a Windows shell verb (Print, Edit, setdesktopwallpaper, …). */
+async function runShellVerb(filePath, verb) {
+  const script = ps1Script("shell-verb.ps1");
+  if (!fs.existsSync(script)) return false;
+  try {
+    const out = await execFileP(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", String(filePath), "-Verb", String(verb)],
+      { timeout: 25000, windowsHide: true },
+    );
+    const text = String(out || "").trim();
+    if (!text) return true;
+    try {
+      return !!JSON.parse(text).ok;
+    } catch {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+}
+
+function rotateOrientation(cur, right) {
+  const cw = { 1: 6, 2: 7, 3: 8, 4: 5, 5: 2, 6: 3, 7: 4, 8: 1 };
+  const ccw = { 1: 8, 2: 5, 3: 6, 4: 7, 5: 4, 6: 1, 7: 2, 8: 3 };
+  return (right ? cw : ccw)[cur] ?? cur;
+}
+
+/**
+ * Rotate a JPEG by updating its EXIF Orientation tag (lossless, metadata kept).
+ * Returns the new orientation, or null when the file is not a JPEG.
+ */
+function rotateJpeg(filePath, direction = "right") {
+  const p = String(filePath);
+  if (![".jpg", ".jpeg", ".jpe"].includes(path.extname(p).toLowerCase())) return null;
+  let buf;
+  try {
+    buf = fs.readFileSync(p);
+  } catch {
+    return null;
+  }
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  const right = direction !== "left";
+
+  let off = 2;
+  let exifOff = -1;
+  let exifLen = 0;
+  let tiffStart = -1;
+  while (off + 4 <= buf.length) {
+    if (buf[off] !== 0xff) break;
+    const marker = buf[off + 1];
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      off += 2;
+      continue;
+    }
+    if (marker === 0xda) break;
+    const len = buf.readUInt16BE(off + 2);
+    if (len < 2) break;
+    if (marker === 0xe1 && len >= 8 && buf.toString("latin1", off + 4, off + 10) === "Exif\0\0") {
+      exifOff = off;
+      exifLen = len;
+      tiffStart = off + 10;
+      break;
+    }
+    off += 2 + len;
+  }
+
+  const writeOut = (data) => {
+    try {
+      fs.writeFileSync(p, data);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (exifOff < 0) {
+    // No EXIF at all: insert a tiny APP1 segment with Orientation = rotated(1).
+    const value = rotateOrientation(1, right);
+    const tiff = Buffer.alloc(26);
+    tiff.write("II", 0, "latin1");
+    tiff.writeUInt16LE(42, 2);
+    tiff.writeUInt32LE(8, 4);
+    tiff.writeUInt16LE(1, 8);
+    tiff.writeUInt16LE(0x0112, 10);
+    tiff.writeUInt16LE(3, 12);
+    tiff.writeUInt32LE(1, 14);
+    tiff.writeUInt16LE(value, 18);
+    tiff.writeUInt32LE(0, 22);
+    const payload = Buffer.concat([Buffer.from("Exif\0\0", "latin1"), tiff]);
+    const seg = Buffer.alloc(4 + payload.length);
+    seg[0] = 0xff;
+    seg[1] = 0xe1;
+    seg.writeUInt16BE(payload.length + 2, 2);
+    payload.copy(seg, 4);
+    let insertAt = 2;
+    if (buf.length > 20 && buf[2] === 0xff && buf[3] === 0xe0) {
+      const app0Len = buf.readUInt16BE(4);
+      const end = 4 + app0Len;
+      if (end <= buf.length) insertAt = end;
+    }
+    const out = Buffer.concat([buf.subarray(0, insertAt), seg, buf.subarray(insertAt)]);
+    return writeOut(out) ? value : null;
+  }
+
+  if (tiffStart + 8 > buf.length) return null;
+  const order = buf.toString("latin1", tiffStart, tiffStart + 2);
+  if (order !== "II" && order !== "MM") return null;
+  const le = order === "II";
+  const r16 = (o) => (le ? buf.readUInt16LE(o) : buf.readUInt16BE(o));
+  const r32 = (o) => (le ? buf.readUInt32LE(o) : buf.readUInt32BE(o));
+  const ifd0 = tiffStart + r32(tiffStart + 4);
+  if (ifd0 + 2 > buf.length) return null;
+  const count = r16(ifd0);
+  if (count > 512 || ifd0 + 2 + count * 12 + 4 > buf.length) return null;
+
+  for (let i = 0; i < count; i++) {
+    const e = ifd0 + 2 + i * 12;
+    if (r16(e) !== 0x0112) continue;
+    if (r16(e + 2) !== 3 || r32(e + 4) < 1) return null;
+    const cur = r16(e + 8);
+    const next = rotateOrientation(cur, right);
+    if (next === cur) return cur;
+    const out = Buffer.from(buf);
+    if (le) out.writeUInt16LE(next, e + 8);
+    else out.writeUInt16BE(next, e + 8);
+    return writeOut(out) ? next : null;
+  }
+
+  // EXIF exists without an Orientation tag: append a fresh IFD0 and repoint
+  // the TIFF header. Existing data stays in place, so no offsets shift.
+  const payload = buf.subarray(exifOff + 4, exifOff + 2 + exifLen);
+  const trailing = buf.subarray(exifOff + 2 + exifLen);
+  const nextIfd = r32(ifd0 + 2 + count * 12);
+  const newValue = rotateOrientation(1, right);
+  const entries = [];
+  for (let i = 0; i < count; i++) entries.push(Buffer.from(buf.subarray(ifd0 + 2 + i * 12, ifd0 + 2 + (i + 1) * 12)));
+  const added = Buffer.alloc(12);
+  if (le) {
+    added.writeUInt16LE(0x0112, 0);
+    added.writeUInt16LE(3, 2);
+    added.writeUInt32LE(1, 4);
+    added.writeUInt16LE(newValue, 8);
+  } else {
+    added.writeUInt16BE(0x0112, 0);
+    added.writeUInt16BE(3, 2);
+    added.writeUInt32BE(1, 4);
+    added.writeUInt16BE(newValue, 8);
+  }
+  let insertIdx = entries.length;
+  for (let i = 0; i < entries.length; i++) {
+    const tag = le ? entries[i].readUInt16LE(0) : entries[i].readUInt16BE(0);
+    if (tag > 0x0112) {
+      insertIdx = i;
+      break;
+    }
+  }
+  entries.splice(insertIdx, 0, added);
+  const ifdData = Buffer.alloc(2 + entries.length * 12 + 4);
+  if (le) {
+    ifdData.writeUInt16LE(entries.length, 0);
+    let pos = 2;
+    for (const e of entries) {
+      e.copy(ifdData, pos);
+      pos += 12;
+    }
+    ifdData.writeUInt32LE(nextIfd, pos);
+  } else {
+    ifdData.writeUInt16BE(entries.length, 0);
+    let pos = 2;
+    for (const e of entries) {
+      e.copy(ifdData, pos);
+      pos += 12;
+    }
+    ifdData.writeUInt32BE(nextIfd, pos);
+  }
+  const pad = payload.length % 2 === 0 ? 0 : 1;
+  const newIfdOffset = payload.length + pad; // relative to payload start
+  const newPayload = Buffer.concat([payload, Buffer.alloc(pad), ifdData]);
+  if (newIfdOffset - 6 > 0xffffffff) return null;
+  if (le) newPayload.writeUInt32LE(newIfdOffset - 6, 10);
+  else newPayload.writeUInt32BE(newIfdOffset - 6, 10);
+  if (newPayload.length + 2 > 0xffff) return null;
+  const seg = Buffer.alloc(4 + newPayload.length);
+  seg[0] = 0xff;
+  seg[1] = 0xe1;
+  seg.writeUInt16BE(newPayload.length + 2, 2);
+  newPayload.copy(seg, 4);
+  const out = Buffer.concat([buf.subarray(0, exifOff), seg, trailing]);
+  return writeOut(out) ? newValue : null;
+}
+
 module.exports = {
   listDir,
   parseAttribCloud,
@@ -2328,5 +2561,9 @@ module.exports = {
   isImagePath,
   isVideoPath,
   isMediaPath,
+  clipboardSetFiles,
+  clipboardGetFiles,
+  runShellVerb,
+  rotateJpeg,
   IMAGE_EXTS,
 };

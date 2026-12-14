@@ -486,10 +486,10 @@ export function isVideoItem(item: FsItem): boolean {
 export function mediaSrcFor(item: FsItem, thumb = true): string | null {
   if (!HAS_FS || !item.absPath) return null;
   if (isImageItem(item)) {
-    return `media://view?path=${encodeURIComponent(item.absPath)}${thumb ? "&thumb=1" : ""}`;
+    return `media://view?path=${encodeURIComponent(item.absPath)}${thumb ? "&thumb=1" : ""}&v=${item.ts ?? 0}`;
   }
   if (!thumb && isVideoItem(item)) {
-    return `media://view?path=${encodeURIComponent(item.absPath)}`;
+    return `media://view?path=${encodeURIComponent(item.absPath)}&v=${item.ts ?? 0}`;
   }
   return null;
 }
