@@ -586,6 +586,8 @@ const id = {
   addr_parentFolders: "Folder induk lainnya",
   group_folders: "Folder",
   dlg_shortcutPh: "C:\\Pengguna\\…\\item",
+  copy_moving: "Memindahkan item",
+  copy_copying: "Menyalin item",
 } as const;
 
 export type MsgKey = keyof typeof id;
@@ -1160,6 +1162,8 @@ const en: Record<MsgKey, string> = {
   addr_parentFolders: "Other parent folders",
   group_folders: "Folders",
   dlg_shortcutPh: "C:\\Users\\…\\item",
+  copy_moving: "Moving items",
+  copy_copying: "Copying items",
 };
 
 const es: Partial<Record<MsgKey, string>> = {
@@ -1642,6 +1646,8 @@ const es: Partial<Record<MsgKey, string>> = {
   toast_zipCreated: "“{name}” creado.",
   toast_zipExtractFailed: "No se pudo extraer el ZIP.",
   toast_zipFailed: "No se pudo crear el ZIP.",
+  copy_moving: "Moviendo elementos",
+  copy_copying: "Copiando elementos",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2124,6 +2130,8 @@ const de: Partial<Record<MsgKey, string>> = {
   toast_zipCreated: "„{name}“ erstellt.",
   toast_zipExtractFailed: "ZIP konnte nicht extrahiert werden.",
   toast_zipFailed: "ZIP konnte nicht erstellt werden.",
+  copy_moving: "Elemente werden verschoben",
+  copy_copying: "Elemente werden kopiert",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2606,6 +2614,8 @@ const ja: Partial<Record<MsgKey, string>> = {
   toast_zipCreated: "“{name}” を作成しました。",
   toast_zipExtractFailed: "ZIP の展開に失敗しました。",
   toast_zipFailed: "ZIP の作成に失敗しました。",
+  copy_moving: "アイテムを移動中",
+  copy_copying: "アイテムをコピー中",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3088,6 +3098,8 @@ const zh: Partial<Record<MsgKey, string>> = {
   toast_zipCreated: "“{name}”已创建。",
   toast_zipExtractFailed: "解压 ZIP 失败。",
   toast_zipFailed: "创建 ZIP 失败。",
+  copy_moving: "正在移动项目",
+  copy_copying: "正在复制项目",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

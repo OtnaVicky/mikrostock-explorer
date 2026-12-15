@@ -1,27 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { AddressBar } from "./components/AddressBar";
 import { CommandBar } from "./components/CommandBar";
 import { Content } from "./components/Content";
 import { ContextMenu, type CtxEntry } from "./components/ContextMenu";
 import { DetailsPane } from "./components/DetailsPane";
 import { NavPane } from "./components/NavPane";
-import { Preview } from "./components/Preview";
-import { PropertiesDialog } from "./components/PropertiesDialog";
-import { ConflictDialog } from "./components/ConflictDialog";
-import { FolderOptionsDialog } from "./components/FolderOptionsDialog";
-import { ShareDialog } from "./components/ShareDialog";
-import { ShortcutWizard } from "./components/ShortcutWizard";
-import { ExportDialog, type ExportOptions } from "./components/ExportDialog";
-import { ImportDialog } from "./components/ImportDialog";
-import { BatchRenameDialog } from "./components/BatchRenameDialog";
-import { TagRulesDialog, type TagRule } from "./components/TagRulesDialog";
-import { NetworkDriveDialog, type MappedDrive } from "./components/NetworkDriveDialog";
-import { DuplicateDialog } from "./components/DuplicateDialog";
-import { UpdateDialog, type UpdateState } from "./components/UpdateDialog";
+import type { ExportOptions } from "./components/ExportDialog";
+import type { TagRule } from "./components/TagRulesDialog";
+import type { MappedDrive } from "./components/NetworkDriveDialog";
+import type { UpdateState } from "./components/UpdateDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { StatusBar } from "./components/StatusBar";
-import { TagDialog } from "./components/TagDialog";
-import { TagManager } from "./components/TagManager";
 import { TitleBar } from "./components/TitleBar";
 import { getView, type FolderView, type FsItem } from "./data";
 import {
@@ -76,11 +65,28 @@ import type { ExportRow, ImportPlan } from "./fs";
 import { G, Icon, IconThemeProvider, type IconTheme } from "./icons";
 import { TranslateContext } from "./i18n";
 import { loadLang, saveLang, translate, type LangCode, type TranslateFn } from "./i18n";
-import { ChangelogDialog } from "./components/ChangelogDialog";
 import { fmtSize } from "./format";
 import { LABELS, TAG_COLORS, type TagDef } from "./meta";
 import { metaKeyOf, useMetaStore } from "./store";
 import type { FolderOpts, GroupBy, SearchDate, SearchKind, SearchSize, SortKey, Theme, ViewMode } from "./types";
+// Dialogs load on demand so the initial bundle stays small; they are only
+// rendered while their open-state is set, inside one <Suspense> boundary.
+const Preview = lazy(() => import("./components/Preview").then((m) => ({ default: m.Preview })));
+const PropertiesDialog = lazy(() => import("./components/PropertiesDialog").then((m) => ({ default: m.PropertiesDialog })));
+const ConflictDialog = lazy(() => import("./components/ConflictDialog").then((m) => ({ default: m.ConflictDialog })));
+const FolderOptionsDialog = lazy(() => import("./components/FolderOptionsDialog").then((m) => ({ default: m.FolderOptionsDialog })));
+const ShareDialog = lazy(() => import("./components/ShareDialog").then((m) => ({ default: m.ShareDialog })));
+const ShortcutWizard = lazy(() => import("./components/ShortcutWizard").then((m) => ({ default: m.ShortcutWizard })));
+const ExportDialog = lazy(() => import("./components/ExportDialog").then((m) => ({ default: m.ExportDialog })));
+const ImportDialog = lazy(() => import("./components/ImportDialog").then((m) => ({ default: m.ImportDialog })));
+const BatchRenameDialog = lazy(() => import("./components/BatchRenameDialog").then((m) => ({ default: m.BatchRenameDialog })));
+const TagRulesDialog = lazy(() => import("./components/TagRulesDialog").then((m) => ({ default: m.TagRulesDialog })));
+const NetworkDriveDialog = lazy(() => import("./components/NetworkDriveDialog").then((m) => ({ default: m.NetworkDriveDialog })));
+const DuplicateDialog = lazy(() => import("./components/DuplicateDialog").then((m) => ({ default: m.DuplicateDialog })));
+const UpdateDialog = lazy(() => import("./components/UpdateDialog").then((m) => ({ default: m.UpdateDialog })));
+const TagDialog = lazy(() => import("./components/TagDialog").then((m) => ({ default: m.TagDialog })));
+const TagManager = lazy(() => import("./components/TagManager").then((m) => ({ default: m.TagManager })));
+const ChangelogDialog = lazy(() => import("./components/ChangelogDialog").then((m) => ({ default: m.ChangelogDialog })));
 
 interface Tab {
   id: string;
@@ -4248,6 +4254,7 @@ export default function App() {
         <ContextMenu x={tabCtx.x} y={tabCtx.y} entries={makeTabEntries(tabCtx.id)} onClose={() => setTabCtx(null)} />
       )}
 
+      <Suspense fallback={null}>
       {propsItems && (
         <PropertiesDialog
           items={propsItems}
@@ -4417,6 +4424,7 @@ export default function App() {
       )}
 
       {conflictItems && <ConflictDialog items={conflictItems} onResolve={resolveConflicts} />}
+      </Suspense>
 
       {showProgress &&
         copyProgress &&
@@ -4428,13 +4436,13 @@ export default function App() {
           return (
             <div className="copy-progress" role="status">
               <div className="copy-progress-head">
-                <span>{copyProgress.mode === "move" ? "Memindahkan item" : "Menyalin item"}</span>
+                <span>{copyProgress.mode === "move" ? tr("copy_moving") : tr("copy_copying")}</span>
                 <button
                   type="button"
                   className="mini-btn"
                   onClick={() => void window.winApi?.fs?.cancelCopy(copyProgress.opId)}
                 >
-                  Batal
+                  {tr("cancel")}
                 </button>
               </div>
               <div className="copy-progress-file" title={copyProgress.current}>
