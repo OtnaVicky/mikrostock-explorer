@@ -19,7 +19,7 @@ interface Props {
   groupBy: GroupBy;
   onGroupBy: (g: GroupBy) => void;
   onView: (mode: ViewMode) => void;
-  onAction: (label: string) => void;
+
   onNewFolder: () => void;
   onNewText: () => void;
   onNewShortcut: () => void;
@@ -73,7 +73,6 @@ export function CommandBar({
   groupBy,
   onGroupBy,
   onView,
-  onAction,
   onNewFolder,
   onNewText,
   onFolderOptions,
@@ -486,193 +485,76 @@ export function CommandBar({
         menu={(close) => (
           <>
             <MenuItem
-              label={t("select_all")}
+              label={t("cat_selection")}
               icon={G.selectAll}
-              shortcut="Ctrl+A"
-              onClick={() => {
-                onSelectAll();
-                close();
-              }}
+              submenu={[
+                { label: t("select_all"), icon: G.selectAll, shortcut: "Ctrl+A", onClick: () => { onSelectAll(); close(); } },
+                { label: t("invert"), onClick: () => { onInvert(); close(); } },
+              ]}
             />
             <MenuItem
-              label={t("invert")}
-              onClick={() => {
-                onInvert();
-                close();
-              }}
-            />
-            <MenuSeparator />
-            <MenuItem
-              label={t("refresh")}
-              icon={G.refresh}
-              onClick={() => {
-                onRefresh();
-                close();
-              }}
-            />
-            <MenuItem
-              label={t("undo")}
-              icon={G.undo}
-              shortcut="Ctrl+Z"
-              disabled={!canUndo}
-              onClick={() => {
-                close();
-                onUndo();
-              }}
-            />
-            <MenuItem
-              label={t("redo")}
-              icon={G.redo}
-              shortcut="Ctrl+Y"
-              disabled={!canRedo}
-              onClick={() => {
-                close();
-                onRedo();
-              }}
+              label={t("cat_edit")}
+              icon={G.rename}
+              submenu={[
+                { label: t("refresh"), icon: G.refresh, onClick: () => { onRefresh(); close(); } },
+                { label: t("undo"), icon: G.undo, shortcut: "Ctrl+Z", disabled: !canUndo, onClick: () => { close(); onUndo(); } },
+                { label: t("redo"), icon: G.redo, shortcut: "Ctrl+Y", disabled: !canRedo, onClick: () => { close(); onRedo(); } },
+              ]}
             />
             <MenuSeparator />
             <MenuItem
-              label={t("check_update")}
-              iconNode={<MSym name="autorenew" size={16} />}
-              onClick={() => {
-                close();
-                onCheckUpdate();
-              }}
-            />
-            <MenuItem
-              label={t("export_meta")}
+              label={t("cat_data")}
               iconNode={<MSym name="download" size={16} />}
-              onClick={() => {
-                close();
-                onExportMeta();
-              }}
+              submenu={[
+                { label: t("check_update"), iconNode: <MSym name="autorenew" size={16} />, onClick: () => { close(); onCheckUpdate(); } },
+                { label: t("export_meta"), iconNode: <MSym name="download" size={16} />, onClick: () => { close(); onExportMeta(); } },
+                { label: t("import_meta"), iconNode: <MSym name="upload" size={16} />, onClick: () => { close(); onImportMeta(); } },
+                { label: t("find_duplicates"), iconNode: <MSym name="content_copy" size={16} />, disabled: duplicatesDisabled, onClick: () => { close(); onDuplicates(); } },
+              ]}
             />
             <MenuItem
-              label={t("import_meta")}
-              iconNode={<MSym name="upload" size={16} />}
-              onClick={() => {
-                close();
-                onImportMeta();
-              }}
-            />
-            <MenuItem
-              label={t("find_duplicates")}
-              iconNode={<MSym name="content_copy" size={16} />}
-              disabled={duplicatesDisabled}
-              onClick={() => {
-                close();
-                onDuplicates();
-              }}
-            />
-            <MenuItem
-              label={t("tag_rules")}
-              iconNode={<MSym name="sell" size={16} />}
-              onClick={() => {
-                close();
-                onTagRules();
-              }}
-            />
-            <MenuItem
-              label={t("map_network")}
-              iconNode={<Icon g={G.folderOpen} size={16} />}
-              onClick={() => {
-                close();
-                onMapNetworkDrive();
-              }}
-            />
-            <MenuItem
-              label={t("icon_theme_grad")}
-              iconNode={<Icon g={G.picture} size={16} />}
-              checked={iconThemeFilled}
-              onClick={() => {
-                close();
-                onToggleIconTheme();
-              }}
-            />
-            <MenuItem
-              label={t("options")}
+              label={t("cat_tools")}
               iconNode={<MSym name="tune" size={16} />}
-              onClick={() => {
-                close();
-                onFolderOptions();
-              }}
-            />
-            <MenuItem
-              label={t("manage_tags")}
-              iconNode={<MSym name="sell" size={16} />}
-              onClick={() => {
-                close();
-                onManageTags();
-              }}
-            />
-            <MenuItem
-              label={t("new_tag")}
-              iconNode={<MSym name="add" size={16} />}
-              onClick={() => {
-                close();
-                onNewTag();
-              }}
+              submenu={[
+                { label: t("tag_rules"), iconNode: <MSym name="sell" size={16} />, onClick: () => { close(); onTagRules(); } },
+                { label: t("map_network"), icon: G.folderOpen, onClick: () => { close(); onMapNetworkDrive(); } },
+                { label: t("icon_theme_grad"), icon: G.picture, checked: iconThemeFilled, onClick: () => { close(); onToggleIconTheme(); } },
+                { label: t("options"), iconNode: <MSym name="tune" size={16} />, onClick: () => { close(); onFolderOptions(); } },
+                { label: t("manage_tags"), iconNode: <MSym name="sell" size={16} />, onClick: () => { close(); onManageTags(); } },
+                { label: t("new_tag"), iconNode: <MSym name="add" size={16} />, onClick: () => { close(); onNewTag(); } },
+              ]}
             />
             <MenuSeparator />
             <MenuItem
-              label={t("theme_light")}
-              icon={G.sun}
-              checked={theme === "light"}
-              onClick={() => {
-                onTheme("light");
-                close();
-              }}
-            />
-            <MenuItem
-              label={t("theme_dark")}
-              icon={G.moon}
-              checked={theme === "dark"}
-              onClick={() => {
-                onTheme("dark");
-                close();
-              }}
-            />
-            <MenuItem
-              label={t("theme_system")}
+              label={t("cat_theme")}
               iconNode={<MSym name="contrast" size={16} />}
-              checked={theme === "system"}
-              onClick={() => {
-                onTheme("system");
-                close();
-              }}
+              submenu={[
+                { label: t("theme_light"), icon: G.sun, checked: theme === "light", onClick: () => { onTheme("light"); close(); } },
+                { label: t("theme_dark"), icon: G.moon, checked: theme === "dark", onClick: () => { onTheme("dark"); close(); } },
+                { label: t("theme_system"), iconNode: <MSym name="contrast" size={16} />, checked: theme === "system", onClick: () => { onTheme("system"); close(); } },
+              ]}
+            />
+            <MenuItem
+              label={t("language")}
+              icon={G.network}
+              submenu={LANGUAGES.map((l) => ({
+                label: l.label,
+                checked: lang === l.code,
+                onClick: () => { onLang(l.code); close(); },
+              }))}
             />
             <MenuSeparator />
-            <MenuItem label={t("language")} icon={G.network} disabled />
-            {LANGUAGES.map((l) => (
-              <MenuItem
-                key={l.code}
-                label={l.label}
-                checked={lang === l.code}
-                onClick={() => {
-                  onLang(l.code);
-                  close();
-                }}
-              />
-            ))}
-            <MenuSeparator />
             <MenuItem
-              label={t("changelog")}
+              label={t("about_changelog")}
               iconNode={<img src={appLogo} width={16} height={15} alt="" draggable={false} style={{ objectFit: "contain" }} />}
               onClick={() => {
                 close();
                 onOpenChangelog();
               }}
             />
-            <MenuItem
-              label={t("about")}
-              icon={G.info}
-              onClick={() => {
-                close();
-                onAction("Mikrostock Explorer 0.21.0 - tiruan UI, bukan bagian dari Microsoft.");
-              }}
-            />
           </>
         )}
+
       >
         <Icon g={G.more} size={16} />
       </MenuButton>

@@ -2,6 +2,7 @@ import { G, Icon } from "../icons";
 import appLogo from "../assets/app-logo.png";
 import type { LangCode, TranslateFn } from "../i18n";
 import { CHANGELOG } from "../changelog";
+import pkg from "../../package.json";
 
 interface Props {
   lang: LangCode;
@@ -29,6 +30,7 @@ export function ChangelogDialog({ lang, t, onClose }: Props) {
           <div className="props-titlebox">
             <div className="props-name">{t("changelog_title")}</div>
             <div className="props-sub">{t("changelog_subtitle")}</div>
+            <div className="props-sub">{t("about_desc", { version: pkg.version })}</div>
           </div>
           <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />

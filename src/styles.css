@@ -630,6 +630,35 @@ input {
   margin-left: 10px;
 }
 
+/* category dropdowns inside flyout menus */
+.menu-item-wrap {
+  position: relative;
+}
+
+.menu-submenu {
+  display: none;
+  top: -6px;
+  left: 100%;
+  min-width: 230px;
+  z-index: 70;
+}
+
+.menu-item-wrap:hover > .menu-submenu,
+.menu-item-wrap.open > .menu-submenu {
+  display: block;
+}
+
+.flyout.align-right .menu-submenu {
+  left: auto;
+  right: 100%;
+}
+
+.menu-item-sub-arrow {
+  color: var(--text-3);
+  margin-left: 12px;
+  flex: none;
+}
+
 .menu-item-image {
   width: 16px;
   height: 16px;

@@ -6,6 +6,7 @@ import { groupOf } from "../grouping";
 import { DriveIcon, FOLDER_DEFAULT_ICON, FOLDER_TAG_ICONS, FileIcon, G, GoogleDriveIcon, Icon, MSym, brandKindOf, isGoogleDriveItem } from "../icons";
 import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
 import type { GroupBy, SearchDate, SearchKind, SearchSize, SortKey, ViewMode } from "../types";
+import type { MsgKey, TranslateFn } from "../i18n";
 import { useScrollMetrics } from "../virtual";
 import { LabelBadge, TagChip } from "./Chip";
 import { MenuButton, MenuItem } from "./Menu";
@@ -67,6 +68,7 @@ interface ContentProps {
   onDeleteForeverSelected?: () => void;
   onEmptyRecycle?: () => void;
   focusId?: string | null;
+  t: TranslateFn;
 }
 
 function displayName(item: FsItem, hideExt: boolean): string {
@@ -663,21 +665,21 @@ type ColId = "name" | "marks" | "modified" | "created" | "accessed" | "type" | "
 
 interface ColDef {
   id: ColId;
-  label: string;
+  labelKey: MsgKey;
   width: number;
   sort?: SortKey;
   flex?: boolean;
 }
 
 const ALL_COLS: ColDef[] = [
-  { id: "name", label: "Nama", width: 0, sort: "name", flex: true },
-  { id: "marks", label: "Tag & label", width: 156 },
-  { id: "modified", label: "Tanggal diubah", width: 148, sort: "date" },
-  { id: "created", label: "Tanggal dibuat", width: 148 },
-  { id: "accessed", label: "Terakhir diakses", width: 148 },
-  { id: "type", label: "Jenis", width: 138, sort: "type" },
-  { id: "size", label: "Ukuran", width: 82, sort: "size" },
-  { id: "comment", label: "Komentar", width: 180 },
+  { id: "name", labelKey: "sort_name", width: 0, sort: "name", flex: true },
+  { id: "marks", labelKey: "col_marks", width: 156 },
+  { id: "modified", labelKey: "sort_date", width: 148, sort: "date" },
+  { id: "created", labelKey: "col_created", width: 148 },
+  { id: "accessed", labelKey: "col_accessed", width: 148 },
+  { id: "type", labelKey: "sort_type", width: 138, sort: "type" },
+  { id: "size", labelKey: "sort_size", width: 82, sort: "size" },
+  { id: "comment", labelKey: "pane_comment", width: 180 },
 ];
 
 const DEFAULT_COLS: ColId[] = ["name", "marks", "modified", "type", "size"];
@@ -777,6 +779,7 @@ function DetailsList({
   onContext,
   emptyText,
   showPath,
+  tr,
 }: {
   items: FsItem[];
   selected: Set<string>;
@@ -802,6 +805,7 @@ function DetailsList({
   onContext: (e: MouseEvent, item?: FsItem) => void;
   emptyText: string;
   showPath?: boolean;
+  tr: TranslateFn;
 }) {
   const [colState, setColState] = useState<ColState>(loadColState);
   const [colMenu, setColMenu] = useState<{ x: number; y: number } | null>(null);
@@ -1082,7 +1086,7 @@ function DetailsList({
       <div
         className="details-head"
         style={{ gridTemplateColumns: colTemplate }}
-        title="Klik kanan untuk memilih kolom yang ditampilkan"
+        title={tr("col_title")}
         onContextMenu={(e) => {
           e.preventDefault();
           setColMenu({ x: e.clientX, y: e.clientY });
@@ -1098,13 +1102,13 @@ function DetailsList({
           ) : null;
           const inner = (
             <>
-              <span>{c.label}</span>
+              <span>{tr(c.labelKey)}</span>
               {c.sort && sortIndicator(c.sort, sortKey, sortDir)}
               {resizer}
               <span
                 className={"col-filter-btn" + ((colFilters[c.id]?.length ?? 0) > 0 ? " active" : "")}
                 role="button"
-                title={`Filter ${c.label}`}
+                title={`${tr("filter_title")} ${tr(c.labelKey)}`}
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -1177,7 +1181,7 @@ function DetailsList({
           onMouseDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <div className="col-picker-title">Kolom yang ditampilkan</div>
+          <div className="col-picker-title">{tr("col_pickerTitle")}</div>
           {ALL_COLS.map((c) => (
             <label key={c.id} className="menu-item col-picker-row">
               <input
@@ -1186,7 +1190,7 @@ function DetailsList({
                 disabled={c.id === "name"}
                 onChange={() => toggleCol(c.id)}
               />
-              <span>{c.label}</span>
+              <span>{tr(c.labelKey)}</span>
             </label>
           ))}
         </div>
@@ -1212,12 +1216,12 @@ function DetailsList({
           onContextMenu={(e) => e.preventDefault()}
         >
           <div className="col-picker-title">
-            Filter: {ALL_COLS.find((c) => c.id === filterMenu.col)?.label}
+            Filter: {(() => { const f = ALL_COLS.find((c) => c.id === filterMenu.col); return f ? tr(f.labelKey) : ""; })()}
           </div>
           <input
             className="col-filter-search"
             value={filterQuery}
-            placeholder="Cari nilai…"
+            placeholder={tr("filter_search")}
             spellCheck={false}
             onChange={(e) => setFilterQuery(e.target.value)}
           />
@@ -1227,7 +1231,7 @@ function DetailsList({
               className="dup-mini-btn"
               onClick={() => setColFilters((p) => ({ ...p, [filterMenu.col]: [] }))}
             >
-              Pilih semua
+              {tr("select_all")}
             </button>
             <span className="col-filter-count">
               {filteredItems.length} dari {items.length} item
@@ -1248,7 +1252,7 @@ function DetailsList({
                   <span className="col-filter-n">{v.count}</span>
                 </label>
               ))}
-            {filterValues.length === 0 && <div className="col-filter-none">Tidak ada nilai</div>}
+            {filterValues.length === 0 && <div className="col-filter-none">{tr("filter_none")}</div>}
           </div>
         </div>
       </>
@@ -1978,6 +1982,7 @@ function SearchChips({
   onSize,
   contentOn,
   onToggleContent,
+  tr,
 }: {
   kind: SearchKind;
   onKind?: (k: SearchKind) => void;
@@ -1987,35 +1992,36 @@ function SearchChips({
   onSize?: (s: SearchSize) => void;
   contentOn?: boolean;
   onToggleContent?: (v: boolean) => void;
+  tr: TranslateFn;
 }) {
   const defs: { key: SearchKind; label: string }[] = [
-    { key: "all", label: "Semua" },
-    { key: "folder", label: "Folder" },
-    { key: "document", label: "Dokumen" },
-    { key: "image", label: "Gambar" },
-    { key: "video", label: "Video" },
-    { key: "music", label: "Musik" },
-    { key: "other", label: "Lainnya" },
+    { key: "all", label: tr("chip_all") },
+    { key: "folder", label: tr("new_folder") },
+    { key: "document", label: tr("nav_documents") },
+    { key: "image", label: tr("chip_image") },
+    { key: "video", label: tr("nav_videos") },
+    { key: "music", label: tr("nav_music") },
+    { key: "other", label: tr("chip_other") },
   ];
   const dateDefs: { key: SearchDate; label: string }[] = [
-    { key: "all", label: "Semua waktu" },
-    { key: "today", label: "Hari ini" },
-    { key: "week", label: "7 hari terakhir" },
-    { key: "month", label: "30 hari terakhir" },
-    { key: "year", label: "Tahun ini" },
+    { key: "all", label: tr("chip_allTime") },
+    { key: "today", label: tr("chip_today") },
+    { key: "week", label: tr("chip_last7") },
+    { key: "month", label: tr("chip_last30") },
+    { key: "year", label: tr("chip_thisYear") },
   ];
   const sizeDefs: { key: SearchSize; label: string }[] = [
-    { key: "all", label: "Semua ukuran" },
-    { key: "empty", label: "Kosong (0 B)" },
-    { key: "tiny", label: "Sangat kecil (≤16 KB)" },
-    { key: "small", label: "Kecil (16 KB–1 MB)" },
-    { key: "medium", label: "Sedang (1–128 MB)" },
-    { key: "large", label: "Besar (>128 MB)" },
+    { key: "all", label: tr("chip_allSize") },
+    { key: "empty", label: tr("chip_emptySize") },
+    { key: "tiny", label: tr("chip_tiny") },
+    { key: "small", label: tr("chip_small") },
+    { key: "medium", label: tr("chip_medium") },
+    { key: "large", label: tr("chip_large") },
   ];
   const curDate = date ?? "all";
   const curSize = size ?? "all";
   return (
-    <div className="search-chips" role="group" aria-label="Filter pencarian">
+    <div className="search-chips" role="group" aria-label={tr("chip_filters")}>
       {defs.map((d) => (
         <button
           key={d.key}
@@ -2028,7 +2034,7 @@ function SearchChips({
       ))}
       <MenuButton
         className="cmd-label search-filter-btn"
-        title="Filter tanggal diubah"
+        title={tr("chip_dateFilter")}
         menu={(close) => (
           <>
             {dateDefs.map((d) => (
@@ -2045,12 +2051,12 @@ function SearchChips({
           </>
         )}
       >
-        <span>Tanggal: {dateDefs.find((d) => d.key === curDate)?.label}</span>
+        <span>{tr("pane_date")}: {dateDefs.find((d) => d.key === curDate)?.label}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
       <MenuButton
         className="cmd-label search-filter-btn"
-        title="Filter ukuran file"
+        title={tr("chip_sizeFilter")}
         menu={(close) => (
           <>
             {sizeDefs.map((d) => (
@@ -2067,17 +2073,17 @@ function SearchChips({
           </>
         )}
       >
-        <span>Ukuran: {sizeDefs.find((d) => d.key === curSize)?.label}</span>
+        <span>{tr("pane_size")}: {sizeDefs.find((d) => d.key === curSize)?.label}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
       {onToggleContent && (
         <button
           type="button"
           className={"search-chip" + (contentOn ? " active" : "")}
-          title="Sertakan pencarian di dalam isi file teks"
+          title={tr("chip_contentTitle")}
           onClick={() => onToggleContent(!contentOn)}
         >
-          Isi file
+          {tr("chip_contentToggle")}
         </button>
       )}
     </div>
@@ -2100,20 +2106,22 @@ function ContentHitsList({
   loading,
   query,
   onOpenHit,
+  tr,
 }: {
   hits: ContentHit[];
   scanned: number;
   loading: boolean;
   query: string;
   onOpenHit?: (hit: ContentHit) => void;
+  tr: TranslateFn;
 }) {
   return (
     <div className="content-scroll">
       <div className="content-hits">
         <div className="content-hit-path">
           {loading
-            ? "Mencari di dalam isi file…"
-            : `${hits.length} hasil dalam isi file · dipindai ${scanned} file teks`}
+            ? tr("hits_searching")
+            : tr("hits_result", { count: hits.length, scanned })}
         </div>
         {hits.map((h) => {
           const ext = h.name.split(".").pop()?.toUpperCase();
@@ -2186,6 +2194,7 @@ export function Content({
   onDeleteForeverSelected,
   onEmptyRecycle,
   focusId,
+  t,
 }: ContentProps) {
   const emptyText = query
     ? "Tidak ada item yang cocok dengan penelusuran Anda."
@@ -2309,7 +2318,7 @@ export function Content({
       <div className="content-scroll" onContextMenu={(e) => onContext(e)} onScroll={onGalleryScroll}>
         {marqueeOverlay}
         {query && (
-        <SearchChips
+        <SearchChips tr={t}
           kind={searchKind}
           onKind={onSearchKind}
           date={searchDate}
@@ -2345,7 +2354,7 @@ export function Content({
     <div className="content">
       {marqueeOverlay}
       {query && (
-        <SearchChips
+        <SearchChips tr={t}
           kind={searchKind}
           onKind={onSearchKind}
           date={searchDate}
@@ -2382,7 +2391,7 @@ export function Content({
         </div>
       )}
       {searchContentOn && query ? (
-        <ContentHitsList
+        <ContentHitsList tr={t}
           hits={contentHits ?? []}
           scanned={contentScanned}
           loading={contentLoading}
@@ -2414,7 +2423,7 @@ export function Content({
           focusId={focusId}
         />
       ) : mode === "details" ? (
-        <DetailsList
+        <DetailsList tr={t}
           items={items}
           selected={selected}
           sortKey={sortKey}

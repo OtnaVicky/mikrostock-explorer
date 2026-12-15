@@ -389,7 +389,7 @@ export default function App() {
     return stored === "dark" || stored === "system" ? stored : "light";
   });
   const [lang, setLangState] = useState<LangCode>(() => loadLang());
-  const t: TranslateFn = (key, vars) => translate(lang, key, vars);
+  const tr: TranslateFn = (key, vars) => translate(lang, key, vars);
   const changeLang = (code: LangCode) => {
     setLangState(code);
     saveLang(code);
@@ -3040,7 +3040,7 @@ export default function App() {
     return [
       {
         type: "item",
-        label: "Segarkan",
+        label: tr("refresh"),
         icon: G.refresh,
         onClick: () => {
           if (id === activeId) refresh();
@@ -3049,7 +3049,7 @@ export default function App() {
       },
       {
         type: "item",
-        label: "Duplikat tab",
+        label: tr("tab_duplicate"),
         onClick: () => {
           const nt = makeTab(t.loc, t);
           setTabs((ts) => [...ts, nt]);
@@ -3058,7 +3058,7 @@ export default function App() {
       },
       {
         type: "item",
-        label: "Buka di jendela baru",
+        label: tr("ctx_openNewWindow"),
         icon: G.folderOpen,
         onClick: () =>
           openNewWindow(t.loc, {
@@ -3070,21 +3070,21 @@ export default function App() {
       },
       {
         type: "item",
-        label: t.pinned ? "Lepaskan pin tab" : "Sematkan tab",
+        label: t.pinned ? tr("tab_unpin") : tr("tab_pin"),
         icon: t.pinned ? G.unpin : G.pin,
         onClick: () => (t.pinned ? unpinTab(id) : pinTab(id)),
       },
       { type: "sep" },
       {
         type: "item",
-        label: "Tutup tab",
+        label: tr("tab_close"),
         icon: G.close,
         disabled: t.pinned,
         onClick: () => closeTab(id),
       },
       {
         type: "item",
-        label: "Tutup tab lain",
+        label: tr("tab_closeOthers"),
         disabled: tabs.length < 2,
         onClick: () => {
           tabs.forEach((tb) => {
@@ -3096,7 +3096,7 @@ export default function App() {
       },
       {
         type: "item",
-        label: "Tutup tab di kanan",
+        label: tr("tab_closeRight"),
         disabled: idx === tabs.length - 1,
         onClick: () => {
           const right = tabs.slice(idx + 1);
@@ -3113,17 +3113,17 @@ export default function App() {
     if (item) {
       if (item.originalPath) {
         return [
-          { type: "item", label: "Pulihkan", bold: true, onClick: () => void doRestore([item]) },
+          { type: "item", label: tr("ctx_restore"), bold: true, onClick: () => void doRestore([item]) },
           {
             type: "item",
-            label: "Hapus permanen",
+            label: tr("ctx_deleteForever"),
             danger: true,
             onClick: () => void doDeleteForever([item]),
           },
           { type: "sep" },
           {
             type: "item",
-            label: "Properti",
+            label: tr("ctx_properties"),
             icon: G.properties,
             shortcut: "Alt+Enter",
             onClick: () => openProperties(item),
@@ -3135,7 +3135,7 @@ export default function App() {
         if (item.kind === "folder") {
           zipEntriesMenu.push({
             type: "item",
-            label: "Buka",
+            label: tr("ctx_open"),
             bold: true,
             icon: G.folderOpen,
             onClick: () => navigate(zipLoc(item.zipPath!, item.zipEntry!)),
@@ -3143,7 +3143,7 @@ export default function App() {
         } else {
           zipEntriesMenu.push({
             type: "item",
-            label: "Buka",
+            label: tr("ctx_open"),
             bold: true,
             onClick: () => void openZipEntryFile(item),
           });
@@ -3151,7 +3151,7 @@ export default function App() {
         zipEntriesMenu.push(
           {
             type: "item",
-            label: "Ekstrak ke…",
+            label: tr("ctx_extractTo"),
             icon: G.folderOpen,
             onClick: () => {
               const targets =
@@ -3164,7 +3164,7 @@ export default function App() {
           { type: "sep" },
           {
             type: "item",
-            label: "Properti",
+            label: tr("ctx_properties"),
             icon: G.properties,
             shortcut: "Alt+Enter",
             onClick: () => openProperties(item),
@@ -3184,12 +3184,12 @@ export default function App() {
         ? [
             {
               type: "item",
-              label: "Salin kata kunci dari nama file",
+              label: tr("ctx_copyKeywords"),
               onClick: () => void copyKeywordsFor(item),
             },
             {
               type: "item",
-              label: "Simpan kata kunci sebagai komentar",
+              label: tr("ctx_saveKeywords"),
               onClick: () => saveKeywordsAsComment(item),
             },
             { type: "sep" },
@@ -3236,13 +3236,13 @@ export default function App() {
         { type: "sep" },
         {
           type: "item",
-          label: "Cari di Microsoft Store",
+          label: tr("ctx_storeSearch"),
           icon: "m:storefront",
           onClick: () => openStoreForExtension(extKey.toLowerCase()),
         },
         {
           type: "item",
-          label: "Pilih aplikasi lain…",
+          label: tr("ctx_otherApp"),
           icon: "m:apps",
           onClick: () => void pickAndOpenWith(item),
         },
@@ -3253,40 +3253,40 @@ export default function App() {
           ? [
               {
                 type: "item",
-                label: "Buka dengan WinRAR",
+                label: tr("ctx_openWinrar"),
                 image: winrarIcon ?? undefined,
                 icon: winrarIcon ? undefined : "m:folder_zip",
                 onClick: () => void winrarRunFromMenu(item, "open"),
               },
               {
                 type: "item",
-                label: "Ekstrak file…",
+                label: tr("ctx_extractFile"),
                 icon: G.folderOpen,
                 onClick: () => void winrarRunFromMenu(item, "extract-dialog"),
               },
               {
                 type: "item",
-                label: `Ekstrak ke "${archiveStem}\\"`,
+                label: tr("ctx_extractToFolder", { name: archiveStem }),
                 icon: G.newFolder,
                 onClick: () => void winrarRunFromMenu(item, "extract-to"),
               },
               {
                 type: "item",
-                label: "Ekstrak di Sini",
+                label: tr("ctx_extractHere"),
                 icon: G.download,
                 onClick: () => void winrarRunFromMenu(item, "extract-here"),
               },
             ]
           : [];
       return [
-        { type: "item", label: "Buka", bold: true, onClick: () => openItem(item) },
+        { type: "item", label: tr("ctx_open"), bold: true, onClick: () => openItem(item) },
         ...(item.kind === "drive" &&
         item.absPath &&
         mappedDrives.some((d) => d.letter.toLowerCase() === item.absPath![0].toLowerCase())
           ? [
               {
                 type: "item" as const,
-                label: "Putuskan drive jaringan",
+                label: tr("ctx_disconnectDrive"),
                 danger: true,
                 onClick: () => {
                   const l = item.absPath![0].toUpperCase();
@@ -3301,7 +3301,7 @@ export default function App() {
           ? [
               {
                 type: "item" as const,
-                label: "Pratinjau",
+                label: tr("ctx_preview"),
                 icon: G.view,
                 onClick: () => setPreviewId(item.id),
               },
@@ -3309,7 +3309,7 @@ export default function App() {
           : []),
         {
           type: "item",
-          label: "Buka di jendela baru",
+          label: tr("ctx_openNewWindow"),
           onClick: () => {
             if ((item.kind === "folder" || item.kind === "drive") && item.absPath) {
               openNewWindow(dirLoc(item.absPath));
@@ -3323,7 +3323,7 @@ export default function App() {
           ? [
               {
                 type: "item" as const,
-                label: "Buka dengan",
+                label: tr("ctx_openWith"),
                 icon: "m:open_in_new",
                 children: openWithChildren,
               },
@@ -3334,13 +3334,13 @@ export default function App() {
           ? [
               {
                 type: "item" as const,
-                label: "Edit",
+                label: tr("ctx_edit"),
                 icon: "m:edit",
                 onClick: () => void editItem(item),
               },
               {
                 type: "item" as const,
-                label: "Cetak",
+                label: tr("ctx_print"),
                 icon: "m:print",
                 onClick: () => void printItem(item),
               },
@@ -3348,13 +3348,13 @@ export default function App() {
                 ? [
                     {
                       type: "item" as const,
-                      label: "Putar ke kanan",
+                      label: tr("ctx_rotateRight"),
                       icon: "m:rotate_right",
                       onClick: () => void rotateImages(item, "right"),
                     },
                     {
                       type: "item" as const,
-                      label: "Putar ke kiri",
+                      label: tr("ctx_rotateLeft"),
                       icon: "m:rotate_left",
                       onClick: () => void rotateImages(item, "left"),
                     },
@@ -3369,7 +3369,7 @@ export default function App() {
             ? [
                 {
                   type: "item" as const,
-                  label: "Cetak",
+                  label: tr("ctx_print"),
                   icon: "m:print",
                   onClick: () => void printItem(item),
                 },
@@ -3386,12 +3386,12 @@ export default function App() {
           ? [
               {
                 type: "item" as const,
-                label: "Tulis metadata ke file (IPTC)…",
+                label: tr("ctx_writeIptc"),
                 onClick: () => void writeMetadataToFiles(item),
               },
               {
                 type: "item" as const,
-                label: "Impor metadata dari file (IPTC)…",
+                label: tr("ctx_importIptc"),
                 onClick: () => void importIptcFor(item),
               },
             ]
@@ -3427,28 +3427,28 @@ export default function App() {
               },
               {
                 type: "item" as const,
-                label: `Offline access: ${drivePinnedByPath[item.absPath] ? "Aktif" : "Nonaktif"}`,
+                label: `${tr("ctx_offlineAccess")}: ${drivePinnedByPath[item.absPath] ? tr("ctx_active") : tr("ctx_inactive")}`,
                 onClick: () => void driveToggleOffline(item),
               },
               { type: "sep" as const },
             ]
           : []),
-        { type: "item", label: "Potong", icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
-        { type: "item", label: "Salin", icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
+        { type: "item", label: tr("cmd_cut"), icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
+        { type: "item", label: tr("cmd_copy"), icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
         {
           type: "item",
-          label: "Tempel",
+          label: tr("cmd_paste"),
           icon: G.paste,
           shortcut: "Ctrl+V",
           disabled: !canPaste,
           onClick: () => void doPaste(),
         },
         { type: "sep" },
-        { type: "item", label: "Buat pintasan", onClick: () => void doCreateShortcut(item) },
+        { type: "item", label: tr("ctx_createShortcut"), icon: G.openNewWindow, onClick: () => void doCreateShortcut(item) },
         {
           type: "item",
-          label: "Salin sebagai jalur",
-          icon: "m:content_copy",
+          label: tr("ctx_copyPath"),
+          icon: "m:link",
           shortcut: "Ctrl+Shift+C",
           onClick: () => void doCopyPath(item),
         },
@@ -3456,8 +3456,8 @@ export default function App() {
           ? [
               {
                 type: "item" as const,
-                label: isFavorite ? "Hapus dari Favorit" : "Tambahkan ke Favorit",
-                icon: isFavorite ? "m:star" : "m:star_border",
+                label: isFavorite ? tr("ctx_removeFavorite") : tr("ctx_addFavorite"),
+                icon: "m:star",
                 onClick: () => togglePin(item),
               },
             ]
@@ -3467,14 +3467,14 @@ export default function App() {
               {
                 type: "item" as const,
                 label: pinned.some((p) => samePath(p.path, item.absPath!))
-                  ? "Lepaskan dari Akses cepat"
-                  : "Sematkan ke Akses cepat",
+                  ? tr("ctx_unpinQuick")
+                  : tr("ctx_pinQuick"),
                 icon: G.pin,
                 onClick: () => togglePin(item),
               },
               {
                 type: "item" as const,
-                label: "Buka di Terminal",
+                label: tr("ctx_openTerminal"),
                 onClick: () => void openTerminalFor(item.absPath!),
               },
             ]
@@ -3484,13 +3484,13 @@ export default function App() {
               item.ext === "ZIP"
                 ? {
                     type: "item" as const,
-                    label: "Ekstrak Semua...",
+                    label: tr("ctx_extractAll"),
                     icon: G.folderOpen,
                     onClick: () => void doUnzip(item),
                   }
                 : {
                     type: "item" as const,
-                    label: "Kompres ke ZIP",
+                    label: tr("ctx_compressZip"),
                     icon: "m:archive",
                     onClick: () => void doZip(item),
                   },
@@ -3507,19 +3507,19 @@ export default function App() {
               },
             ]
           : []),
-        { type: "item", label: "Ganti nama", icon: G.rename, shortcut: "F2", onClick: () => doRename(item) },
-        { type: "item", label: "Bagikan", icon: G.share, onClick: () => openShare(item) },
-        { type: "item", label: "Hapus", icon: G.delete, shortcut: "Del", onClick: () => void doDelete(item) },
+        { type: "item", label: tr("cmd_rename"), icon: G.rename, shortcut: "F2", onClick: () => doRename(item) },
+        { type: "item", label: tr("cmd_share"), icon: G.share, onClick: () => openShare(item) },
+        { type: "item", label: tr("cmd_delete"), icon: G.delete, shortcut: "Del", onClick: () => void doDelete(item) },
         { type: "sep" },
         {
           type: "item",
-          label: "Tag & label",
+          label: tr("ctx_tagLabel"),
           icon: "m:sell",
           onClick: () => setPanelOpen(true),
         },
         {
           type: "item",
-          label: "Komentar",
+          label: tr("pane_comment"),
           icon: "m:comment",
           onClick: () => setPanelOpen(true),
         },
@@ -3528,30 +3528,30 @@ export default function App() {
               { type: "sep" as const },
               {
                 type: "item" as const,
-                label: "Kirim ke",
+                label: tr("ctx_sendTo"),
                 icon: G.share,
                 children: [
                   {
                     type: "item" as const,
-                    label: "Desktop",
+                    label: tr("nav_desktop"),
                     icon: G.desktop,
                     onClick: () => void sendToFolder(item, "desktop"),
                   },
                   {
                     type: "item" as const,
-                    label: "Dokumen",
+                    label: tr("nav_documents"),
                     icon: G.document,
                     onClick: () => void sendToFolder(item, "documents"),
                   },
                   {
                     type: "item" as const,
-                    label: "Unduhan",
+                    label: tr("nav_downloads"),
                     icon: G.download,
                     onClick: () => void sendToFolder(item, "downloads"),
                   },
                   {
                     type: "item" as const,
-                    label: "Folder terkompresi (ZIP)",
+                    label: tr("ctx_compressedFolder"),
                     icon: "m:folder_zip",
                     onClick: () => void doZip(item),
                   },
@@ -3563,22 +3563,22 @@ export default function App() {
           ? [
               {
                 type: "item" as const,
-                label: "Jadikan latar belakang desktop",
+                label: tr("ctx_setWallpaper"),
                 icon: "m:wallpaper",
                 onClick: () => void setWallpaper(item),
               },
             ]
           : []),
         { type: "sep" },
-        { type: "item", label: "Properti", icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties(item) },
+        { type: "item", label: tr("ctx_properties"), icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties(item) },
         ...(legacy
           ? []
           : [
               { type: "sep" as const },
               {
                 type: "item" as const,
-                label: "Tampilkan opsi lainnya",
-                icon: "m:more_horiz",
+                label: tr("ctx_showMore"),
+                icon: G.more,
                 keepOpen: true,
                 onClick: () => setCtx((c) => (c ? { ...c, legacy: true } : c)),
               },
@@ -3590,7 +3590,7 @@ export default function App() {
         ? [
             {
               type: "item" as const,
-              label: "Ekstrak Semua…",
+              label: tr("ctx_extractAll"),
               icon: G.folderOpen,
               onClick: () => {
                 const parts = zipLocParts(active.loc);
@@ -3604,7 +3604,7 @@ export default function App() {
         ? [
             {
               type: "item" as const,
-              label: "Kosongkan Recycle Bin",
+              label: tr("ctx_emptyRecycle"),
               icon: G.delete,
               danger: true,
               onClick: () => void doEmptyRecycle(),
@@ -3614,46 +3614,46 @@ export default function App() {
         : []),
       {
         type: "item",
-        label: "Ikon sedang",
+        label: tr("view_medium"),
         icon: G.grid,
         checked: active.view === "medium",
         onClick: () => patch({ view: "medium" }),
       },
       {
         type: "item",
-        label: "Daftar",
+        label: tr("view_list"),
         icon: G.list,
         checked: active.view === "list",
         onClick: () => patch({ view: "list" }),
       },
       {
         type: "item",
-        label: "Detail",
+        label: tr("view_details"),
         icon: G.details,
         checked: active.view === "details",
         onClick: () => patch({ view: "details" }),
       },
       {
         type: "item",
-        label: "Konten",
+        label: tr("view_content"),
         icon: G.document,
         checked: active.view === "content",
         onClick: () => patch({ view: "content" }),
       },
       { type: "sep" },
-      { type: "item", label: "Segarkan", icon: G.refresh, shortcut: "F5", onClick: refresh },
+      { type: "item", label: tr("refresh"), icon: G.refresh, shortcut: "F5", onClick: refresh },
       ...(destDirNow()
         ? [
             {
               type: "item" as const,
-              label: "Buka di Terminal",
+              label: tr("ctx_openTerminal"),
               onClick: () => void openTerminalFor(destDirNow()!),
             },
           ]
         : []),
       {
         type: "item",
-        label: "Tempel",
+        label: tr("cmd_paste"),
         icon: G.paste,
         disabled: !canPaste,
         onClick: () => void doPaste(),
@@ -3661,26 +3661,26 @@ export default function App() {
       { type: "sep" },
       {
         type: "item",
-        label: "Folder baru",
+        label: tr("ctx_newFolder"),
         icon: G.add,
         shortcut: "Ctrl+Shift+N",
         onClick: () => void doNew("folder"),
       },
       {
         type: "item",
-        label: "Dokumen teks baru",
+        label: tr("ctx_newText"),
         icon: G.document,
         onClick: () => void doNew("text"),
       },
-      { type: "item", label: "Properti", icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties() },
+      { type: "item", label: tr("ctx_properties"), icon: G.properties, shortcut: "Alt+Enter", onClick: () => openProperties() },
       ...(legacy
         ? []
         : [
             { type: "sep" as const },
             {
               type: "item" as const,
-              label: "Tampilkan opsi lainnya",
-              icon: "m:more_horiz",
+              label: tr("ctx_showMore"),
+              icon: G.more,
               keepOpen: true,
               onClick: () => setCtx((c) => (c ? { ...c, legacy: true } : c)),
             },
@@ -4031,7 +4031,7 @@ export default function App() {
         onTabMiddleClick={(id) => closeTab(id)}
         onTearOff={tearOffTab}
         onReorder={reorderTab}
-        t={t}
+        t={tr}
       />
 
       <CommandBar
@@ -4047,7 +4047,7 @@ export default function App() {
         groupBy={active.groupBy}
         onGroupBy={(g) => patch({ groupBy: g })}
         onView={(mode) => patch({ view: mode, sel: [] })}
-        onAction={action}
+
         canPaste={canPaste}
         onCut={() => doCut()}
         onCopy={() => doCopy()}
@@ -4090,7 +4090,7 @@ export default function App() {
         onTogglePanel={() => setPanelOpen((open) => !open)}
         theme={theme}
         onTheme={(t) => setTheme(t)}
-        t={t}
+        t={tr}
         lang={lang}
         onLang={changeLang}
         onOpenChangelog={() => setShowChangelog(true)}
@@ -4124,7 +4124,7 @@ export default function App() {
         onSearch={(q) => patch({ search: q, sel: [] })}
         focusSignal={focusSignal}
         onInvalidPath={(value) => showToast(`“${value}” tidak dapat ditemukan di versi demo ini.`)}
-        t={t}
+        t={tr}
       />
 
       <div className="workspace">
@@ -4136,7 +4136,7 @@ export default function App() {
           dropLoc={dropLoc}
           onDragOverDest={handleDragOverDest}
           onDropDest={handleDropDest}
-          t={t}
+          t={tr}
         />
         <main className="content-host">
           <div className="content-main">
@@ -4199,6 +4199,7 @@ export default function App() {
               onDragOverDest={handleDragOverDest}
               onDropDest={handleDropDest}
               dropLoc={dropLoc}
+              t={tr}
             />
           </div>
           {panelOpen && (
@@ -4217,7 +4218,7 @@ export default function App() {
               onPreview={(item) => {
                 if (item.absPath) openRealFile(item);
               }}
-              t={t}
+              t={tr}
             />
           )}
         </main>
@@ -4229,7 +4230,7 @@ export default function App() {
         selectedSize={selectedSize}
         mode={active.view}
         onMode={(mode) => patch({ view: mode })}
-        t={t}
+        t={tr}
       />
 
       {ctx && (
@@ -4320,13 +4321,13 @@ export default function App() {
           iconTheme={iconTheme}
           onIconTheme={setIconTheme}
           onClose={() => setShowFolderOpts(false)}
-          t={t}
+          t={tr}
           lang={lang}
           onLang={changeLang}
         />
       )}
 
-      {showChangelog && <ChangelogDialog lang={lang} t={t} onClose={() => setShowChangelog(false)} />}
+      {showChangelog && <ChangelogDialog lang={lang} t={tr} onClose={() => setShowChangelog(false)} />}
 
       {batchItems && (
         <BatchRenameDialog
