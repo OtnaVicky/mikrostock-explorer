@@ -1,4 +1,5 @@
-import { G, Icon, MSym } from "../icons";
+import { G, Icon } from "../icons";
+import appLogo from "../assets/app-logo.png";
 import type { LangCode, TranslateFn } from "../i18n";
 import { CHANGELOG } from "../changelog";
 
@@ -24,7 +25,7 @@ export function ChangelogDialog({ lang, t, onClose }: Props) {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
-          <MSym name="history" size={30} />
+          <img src={appLogo} width={36} height={32} alt="" draggable={false} style={{ objectFit: "contain", flex: "none" }} />
           <div className="props-titlebox">
             <div className="props-name">{t("changelog_title")}</div>
             <div className="props-sub">{t("changelog_subtitle")}</div>

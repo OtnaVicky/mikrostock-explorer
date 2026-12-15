@@ -4,6 +4,7 @@ import type { GroupBy, SortKey, Theme, ViewMode } from "../types";
 import { LabelBadge } from "./Chip";
 import { MenuButton, MenuItem, MenuSeparator } from "./Menu";
 import { LANGUAGES, type LangCode, type TranslateFn } from "../i18n";
+import appLogo from "../assets/app-logo.png";
 
 interface Props {
   hasSelection: boolean;
@@ -641,7 +642,7 @@ export function CommandBar({
               }}
             />
             <MenuSeparator />
-            <MenuItem label={t("language")} iconNode={<MSym name="language" size={16} />} disabled />
+            <MenuItem label={t("language")} icon={G.network} disabled />
             {LANGUAGES.map((l) => (
               <MenuItem
                 key={l.code}
@@ -656,7 +657,7 @@ export function CommandBar({
             <MenuSeparator />
             <MenuItem
               label={t("changelog")}
-              iconNode={<MSym name="history" size={16} />}
+              iconNode={<img src={appLogo} width={16} height={15} alt="" draggable={false} style={{ objectFit: "contain" }} />}
               onClick={() => {
                 close();
                 onOpenChangelog();
