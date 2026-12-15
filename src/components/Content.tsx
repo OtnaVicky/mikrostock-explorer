@@ -20,6 +20,19 @@ const OVERSCAN = 420;
 /** Height of one row in the Detail table. */
 const DETAIL_ROW_H = 28;
 const DETAIL_HEAD_H = 33;
+/** Width / height of one tile per icon density. */
+const GRID_METRICS: Record<string, { col: number; row: number }> = {
+  small: { col: 92, row: 118 },
+  medium: { col: 144, row: 170 },
+  large: { col: 184, row: 204 },
+  xlarge: { col: 248, row: 236 },
+};
+const GRID_GAP_X = 4;
+const GRID_GAP_Y = 2;
+const GRID_PAD_X = 4;
+const GRID_PAD_Y = 4;
+const GRID_PAD_BOTTOM = 16;
+const GRID_HEAD_H = 32;
 
 interface ContentProps {
   view: FolderView;
@@ -656,6 +669,215 @@ function Tile({
 /* ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------ */
+
+interface IconViewProps {
+  items: FsItem[];
+  viewKind: FolderView["kind"];
+  mode: ViewMode;
+  groupBy?: GroupBy;
+  selected: Set<string>;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+  renamingId?: string | null;
+  hideExtensions?: boolean;
+  docPreviews?: boolean;
+  focusId?: string | null;
+  dropLoc?: string | null;
+  emptyText: string;
+  onCommitRename?: (item: FsItem, name: string) => void;
+  onCancelRename?: () => void;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  onMarqueeStart?: (e: MouseEvent) => void;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+}
+
+/**
+ * Icon/grid view. Only the tile rows intersecting the viewport (plus a small
+ * overscan) are mounted, so folders with thousands of items stay responsive.
+ */
+export function IconView({
+  items,
+  viewKind,
+  mode,
+  groupBy,
+  selected,
+  tags,
+  metaOf,
+  renamingId,
+  hideExtensions,
+  docPreviews,
+  focusId,
+  dropLoc,
+  emptyText,
+  onCommitRename,
+  onCancelRename,
+  onItemDragStart,
+  onItemDragEnd,
+  onDragOverDest,
+  onDropDest,
+  onMarqueeStart,
+  onSelect,
+  onOpen,
+  onContext,
+}: IconViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const { metrics, metricsRef, sync } = useScrollMetrics(scrollRef);
+
+  const isPc = viewKind === "pc";
+  const gridItems = useMemo(
+    () => (isPc ? items.filter((i) => i.kind !== "drive") : items),
+    [items, isPc],
+  );
+
+  const cell = GRID_METRICS[mode] ?? GRID_METRICS.large;
+  const rowH = cell.row + GRID_GAP_Y;
+  const available = Math.max(0, metrics.width - 16);
+  const cols = Math.max(
+    1,
+    Math.floor((available - GRID_PAD_X * 2 + GRID_GAP_X) / (cell.col + GRID_GAP_X)),
+  );
+
+  const layout = useMemo(() => {
+    type Row = { key: string; label?: string; y: number; items: FsItem[] };
+    const rows: Row[] = [];
+    const pos = new Map<string, { x: number; y: number }>();
+    let y = GRID_PAD_Y;
+    for (let i = 0; i < gridItems.length; i++) {
+      const item = gridItems[i];
+      if (groupBy && groupBy !== "none") {
+        const g = groupOf(item, groupBy);
+        const prev = i > 0 ? groupOf(gridItems[i - 1], groupBy) : null;
+        if (!prev || prev.key !== g.key) {
+          rows.push({ key: `h:${g.key}:${i}`, label: g.label, y, items: [] });
+          y += GRID_HEAD_H;
+        }
+      }
+      let last = rows[rows.length - 1];
+      if (!last || last.label !== undefined || last.items.length >= cols) {
+        last = { key: `r:${i}`, y, items: [] };
+        rows.push(last);
+        y += rowH;
+      }
+      pos.set(item.id, { x: GRID_PAD_X + last.items.length * (cell.col + GRID_GAP_X), y: last.y });
+      last.items.push(item);
+    }
+    return { rows, pos, height: y + GRID_PAD_BOTTOM };
+  }, [gridItems, groupBy, cols, rowH, cell.col]);
+
+  const minY = metrics.top - OVERSCAN;
+  const maxY = metrics.top + metrics.height + OVERSCAN;
+  const visibleRows = layout.rows.filter((r) => r.y + rowH >= minY && r.y <= maxY);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !focusId) return;
+    const p = layout.pos.get(focusId);
+    if (!p) return;
+    const m = metricsRef.current;
+    if (p.y < m.top || p.y + rowH > m.top + m.height) {
+      el.scrollTop = Math.max(0, p.y - Math.floor(m.height / 3));
+      sync();
+    }
+  }, [focusId, layout, rowH, metricsRef, sync]);
+
+  return (
+    <div
+      className="content-scroll"
+      ref={scrollRef}
+      data-nav="grid"
+      data-cols={cols}
+      onMouseDown={onMarqueeStart}
+      onContextMenu={(e) => onContext(e)}
+    >
+      {isPc && (
+        <div className="group-head">
+          <h2>Folder</h2>
+        </div>
+      )}
+      {gridItems.length > 0 && (
+        <div className={"grid virtual density-" + mode} style={{ height: layout.height }}>
+          {visibleRows.map((row) =>
+            row.label !== undefined ? (
+              <div
+                key={row.key}
+                className="group-head-row vg-head"
+                style={{ top: row.y, left: GRID_PAD_X, right: GRID_PAD_X }}
+              >
+                {row.label}
+              </div>
+            ) : (
+              row.items.map((item) => {
+                const p = layout.pos.get(item.id)!;
+                return (
+                  <Tile
+                    key={item.id}
+                    item={item}
+                    style={{ left: p.x, top: p.y, width: cell.col }}
+                    selected={selected.has(item.id)}
+                    tags={tags}
+                    metaOf={metaOf}
+                    renamingId={renamingId}
+                    hideExtensions={hideExtensions}
+                    docPreviews={docPreviews}
+                    focusId={focusId}
+                    onCommitRename={onCommitRename}
+                    onCancelRename={onCancelRename}
+                    dropLoc={dropLoc}
+                    onItemDragStart={onItemDragStart}
+                    onItemDragEnd={onItemDragEnd}
+                    onDragOverDest={onDragOverDest}
+                    onDropDest={onDropDest}
+                    onSelect={onSelect}
+                    onOpen={onOpen}
+                    onContext={onContext}
+                  />
+                );
+              })
+            ),
+          )}
+        </div>
+      )}
+
+      {isPc && (
+        <>
+          <div className="group-head">
+            <h2>Perangkat dan drive</h2>
+          </div>
+          <div className="drive-grid">
+            {items
+              .filter((i) => i.kind === "drive")
+              .map((item) => (
+                <DriveCard
+                  key={item.id}
+                  item={item}
+                  dropLoc={dropLoc}
+                  onDragOverDest={onDragOverDest}
+                  onDropDest={onDropDest}
+                  onOpen={onOpen}
+                  onContext={onContext}
+                />
+              ))}
+          </div>
+        </>
+      )}
+
+      {items.length === 0 && (
+        <div className="empty-state">
+          <Icon g={G.folderOpen} size={44} className="empty-icon" />
+          <p>{emptyText}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
 
 /* ------------------------------------------------------------------ */
 /*  Details-view columns (picker + persisted widths)                   */
@@ -2496,78 +2718,31 @@ export function Content({
           focusId={focusId}
         />
       ) : (
-        <div className="content-scroll" onMouseDown={startMarquee} onContextMenu={(e) => onContext(e)}>
-          {view.kind === "pc" && (
-            <div className="group-head">
-              <h2>Folder</h2>
-            </div>
-          )}
-          <div className={"grid density-" + mode}>
-            {items
-              .filter((i) => view.kind !== "pc" || i.kind !== "drive")
-              .map((item, idx, arr) => {
-                const g = groupBy && groupBy !== "none" ? groupOf(item, groupBy) : null;
-                const prevG = g && idx > 0 ? groupOf(arr[idx - 1], groupBy!) : null;
-                const showHead = !!g && (!prevG || prevG.key !== g.key);
-                return (
-                  <Fragment key={item.id}>
-                    {showHead && <div className="group-head-row">{g!.label}</div>}
-                <Tile
-                  key={item.id}
-                  item={item}
-                  selected={selected.has(item.id)}
-                  tags={tags}
-                  metaOf={metaOf}
-                  renamingId={renamingId}
-                  hideExtensions={hideExtensions}
-                  docPreviews={docPreviews}
-                  focusId={focusId}
-                  onCommitRename={onCommitRename}
-                  onCancelRename={onCancelRename}
-                  dropLoc={dropLoc}
-                  onItemDragStart={onItemDragStart}
-                  onItemDragEnd={onItemDragEnd}
-                  onDragOverDest={onDragOverDest}
-                  onDropDest={onDropDest}
-                  onSelect={onSelect}
-                  onOpen={onOpen}
-                  onContext={onContext}
-                />
-                  </Fragment>
-                );
-              })}
-          </div>
-
-          {view.kind === "pc" && (
-            <>
-              <div className="group-head">
-                <h2>Perangkat dan drive</h2>
-              </div>
-              <div className="drive-grid">
-                {items
-                  .filter((i) => i.kind === "drive")
-                  .map((item) => (
-                    <DriveCard
-                      key={item.id}
-                      item={item}
-                      dropLoc={dropLoc}
-                      onDragOverDest={onDragOverDest}
-                      onDropDest={onDropDest}
-                      onOpen={onOpen}
-                      onContext={onContext}
-                    />
-                  ))}
-              </div>
-            </>
-          )}
-
-          {items.length === 0 && (
-            <div className="empty-state">
-              <Icon g={G.folderOpen} size={44} className="empty-icon" />
-              <p>{emptyText}</p>
-            </div>
-          )}
-        </div>
+        <IconView
+          items={items}
+          viewKind={view.kind}
+          mode={mode}
+          groupBy={groupBy}
+          selected={selected}
+          tags={tags}
+          metaOf={metaOf}
+          renamingId={renamingId}
+          hideExtensions={hideExtensions}
+          docPreviews={docPreviews}
+          focusId={focusId}
+          dropLoc={dropLoc}
+          emptyText={emptyText}
+          onCommitRename={onCommitRename}
+          onCancelRename={onCancelRename}
+          onItemDragStart={onItemDragStart}
+          onItemDragEnd={onItemDragEnd}
+          onDragOverDest={onDragOverDest}
+          onDropDest={onDropDest}
+          onMarqueeStart={startMarquee}
+          onSelect={onSelect}
+          onOpen={onOpen}
+          onContext={onContext}
+        />
       )}
     </div>
   );

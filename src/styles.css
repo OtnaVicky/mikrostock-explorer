@@ -1240,6 +1240,23 @@ input {
   padding: 4px 4px 16px;
 }
 
+/* virtualized icon grid: tiles are absolutely positioned by IconView */
+.grid.virtual {
+  display: block;
+  position: relative;
+  padding: 0;
+}
+
+.grid.virtual .tile {
+  position: absolute;
+}
+
+.grid.virtual .vg-head {
+  position: absolute;
+  padding: 12px 4px 4px;
+  margin: 0;
+}
+
 .tile {
   display: flex;
   flex-direction: column;
