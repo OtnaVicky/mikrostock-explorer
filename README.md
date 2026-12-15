@@ -21,7 +21,7 @@ npx electron .     # atau: npm start
 Buat installer Windows (folder `release/`):
 
 ```powershell
-npm run dist       # Mikrostock Explorer Setup 0.1.0.exe (NSIS) + versi Portable
+npm run dist       # Mikrostock Explorer Setup <versi>.exe (NSIS) + versi Portable
 npm run pack       # versi unpacked saja, untuk tes cepat
 ```
 
@@ -52,7 +52,12 @@ Ikon aplikasi adalah `build/icon.ico` (logo folder yang disediakan pengguna).
 - **Tag** untuk file & folder, dengan ikon Material Symbols dan warna:
   - bawaan: **Selesai** (hijau), **Sedang Berjalan** (biru), **Belum Selesai** (oranye);
   - **tag kustom**: nama, ikon (85 pilihan dari Material Symbols/Google), dan warna sendiri;
-  - satu item bisa punya beberapa tag, bisa diterapkan sekaligus ke banyak item.
+  - satu item maksimal 1 tag — memilih tag lain menggantikan yang lama, klik lagi untuk melepas.
+- **Ikon folder kustom per tag**: folder biasa dan folder bertag Selesai/Sedang Berjalan/Belum Selesai
+  memakai artwork SVG sendiri dari `src/assets/folder-icons/` (tag pertama yang menentukan); label
+  marketplace tampil bulat berwarna agensi di panel depan folder (2 label berkelompok di tengah).
+- **Ikon file kustom**: PDF dan arsip (ZIP/RAR/7Z) memakai artwork dari `src/assets/file-icons/`;
+  pada ikon PDF, halaman pertama file dirender di dalam area halaman kanannya di balik bingkai ikon.
 - **Label marketplace** multi-pilih: Adobe Stock, Shutterstock, Magnific, Getty Images/iStock, Vecteezy,
   Alamy, Depositphotos, PIXTA, 123RF, dan Pond5. Masing-masing punya badge monogram + warna sendiri
   (dibuat sendiri, bukan logo resmi).
@@ -321,8 +326,11 @@ src/
   store.ts          # penyimpanan tag/label/komentar (localStorage) + seed demo
   icons.tsx         # glyph Fluent + Material Symbols + ikon SVG folder/file/drive
   styles.css        # token & komponen Fluent Windows 11
+  virtual.ts        # useScrollMetrics: metrik scroll untuk virtualisasi baris Detail
   assets/
     material-symbols-rounded.woff2
+    folder-icons/     # ikon folder kustom: folder-default.svg + tag-selesai/berjalan/belum.svg
+    file-icons/       # ikon file kustom: file-pdf.svg, file-zip.svg
   components/
     TitleBar.tsx    # tab strip + caption buttons
     CommandBar.tsx  # toolbar + dropdown (termasuk Tag & Label)
@@ -360,8 +368,9 @@ Ide yang masih terbuka, diurutkan kira-kira dari dampaknya:
    self-signed CN=OtnaVicky (tersimpan sebagai Repository Secrets `CSC_LINK`/`CSC_KEY_PASSWORD`;
    berkasnya di folder `signing/` yang diabaikan git, kata sandi di `signing/cert-password.txt`).
    Panduan peningkatan ke sertifikat komersial (OV/Azure Trusted Signing): lihat SIGNING.md.
-2. **Performa folder besar**: virtualisasi daftar/grid (render hanya baris yang terlihat), thumbnail
-   antrean berprioritas, dan cache metadata agar folder 10.000+ item tetap mulus.
+2. **Performa folder besar**: tampilan Detail sudah tervirtualisasi (hanya baris di dekat viewport
+   yang dirender); virtualisasi grid/daftar/ubin/konten, antrean thumbnail berprioritas, dan cache
+   metadata menyusul agar folder 10.000+ item tetap mulus.
 3. **Aksesibilitas & pengujian**: label ARIA lengkap untuk menu/dialog, navigasi keyboard penuh di semua
    panel, serta tes otomatis (Vitest untuk logika + Playwright/CDP untuk alur utama) supaya rilis berikutnya
    lebih aman.
