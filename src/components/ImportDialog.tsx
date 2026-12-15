@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslate } from "../i18n";
 import type { ImportPlan } from "../fs";
 import { G, Icon, MSym } from "../icons";
 
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
+  const t = useTranslate();
   const [path, setPath] = useState("");
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [error, setError] = useState("");
@@ -32,7 +34,7 @@ export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
       setPlan(p);
     } catch (e) {
       setPlan(null);
-      setError(e instanceof Error ? e.message : "File tidak dapat dibaca.");
+      setError(e instanceof Error ? e.message : t("dlg_importUnreadable"));
     } finally {
       setLoading(false);
     }
@@ -48,22 +50,22 @@ export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
       <div
         className="dialog props-dialog export-dialog import-dialog"
         role="dialog"
-        aria-label="Impor metadata"
+        aria-label={t("dlg_import")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <MSym name="upload" size={30} />
           <div className="props-titlebox">
-            <div className="props-name">Impor metadata</div>
-            <div className="props-sub">Terapkan tag, label, dan komentar dari file CSV/JSON ekspor</div>
+            <div className="props-name">{t("dlg_import")}</div>
+            <div className="props-sub">{t("dlg_importSub")}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
 
         <div className="dialog-field">
-          <span>File metadata (CSV/JSON):</span>
+          <span>{t("dlg_importFile")}</span>
           <div className="wizard-loc-row">
             <input
               value={path}
@@ -76,7 +78,7 @@ export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
               }}
             />
             <button type="button" className="dialog-btn" onClick={() => void pick()}>
-              Telusuri…
+              {t("dlg_browse")}
             </button>
             <button
               type="button"
@@ -84,7 +86,7 @@ export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
               disabled={!path.trim() || loading}
               onClick={() => void load()}
             >
-              {loading ? "Memuat…" : "Muat"}
+              {loading ? t("dlg_loading") : t("dlg_load")}
             </button>
           </div>
           {error && <div className="wizard-status bad">{error}</div>}
@@ -93,14 +95,14 @@ export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
         {plan && (
           <>
             <dl className="props-rows" style={{ marginTop: 14 }}>
-              <dt>Akan diperbarui</dt>
-              <dd>{plan.matched.length} item</dd>
-              <dt>Dilewati</dt>
-              <dd>{plan.unmatched} item (tidak ditemukan)</dd>
-              <dt>Tag baru</dt>
+              <dt>{t("dlg_willUpdate")}</dt>
+              <dd>{t("status_items", { count: plan.matched.length })}</dd>
+              <dt>{t("dlg_skipped")}</dt>
+              <dd>{t("dlg_notFoundItems", { count: plan.unmatched })}</dd>
+              <dt>{t("new_tag")}</dt>
               <dd>{plan.newTags.length ? plan.newTags.join(", ") : "—"}</dd>
-              <dt>Label tak dikenal</dt>
-              <dd>{plan.unknownLabels.length ? `${plan.unknownLabels.join(", ")} (diabaikan)` : "—"}</dd>
+              <dt>{t("dlg_unknownLabels")}</dt>
+              <dd>{plan.unknownLabels.length ? `${plan.unknownLabels.join(", ")} (${t("dlg_ignored")})` : "—"}</dd>
             </dl>
             {plan.matched.length > 0 && (
               <div className="import-preview-list">
@@ -111,7 +113,7 @@ export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
                     {m.hasLabels && m.labels.length > 0 ? ` — label: ${m.labels.join(", ")}` : ""}
                   </div>
                 ))}
-                {plan.matched.length > 6 && <div>…dan {plan.matched.length - 6} lainnya</div>}
+                {plan.matched.length > 6 && <div>{t("dlg_andOthers", { count: plan.matched.length - 6 })}</div>}
               </div>
             )}
           </>
@@ -120,7 +122,7 @@ export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
         <div className="dialog-actions">
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={onClose}>
-            Batal
+            {t("cancel")}
           </button>
           <button
             type="button"
@@ -128,7 +130,7 @@ export function ImportDialog({ onLoad, onConfirm, onClose }: Props) {
             disabled={!plan || plan.matched.length === 0}
             onClick={() => plan && onConfirm(plan)}
           >
-            Impor
+            {t("dlg_importBtn")}
           </button>
         </div>
       </div>

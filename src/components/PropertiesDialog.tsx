@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslate } from "../i18n";
 import type { FsItem } from "../data";
 import { fmtDate, fmtSize } from "../format";
 import { fmtExposure, fmtFNumber, fmtFocal, isImageItem, parentDir } from "../fs";
@@ -19,6 +20,7 @@ interface Attribs {
 }
 
 export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
+  const t = useTranslate();
   const single = items.length === 1 ? items[0] : null;
   const [tab, setTab] = useState<"umum" | "detail">("umum");
   const [attribs, setAttribs] = useState<Attribs | null>(null);
@@ -81,10 +83,10 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
         setHidden(res.hidden);
         setReadonly(res.readonly);
       }
-      setStatus("Atribut diterapkan.");
+      setStatus(t("dlg_attrApplied"));
       return true;
     } catch {
-      setStatus("Gagal menerapkan atribut.");
+      setStatus(t("dlg_attrFailed"));
       return false;
     }
   };
@@ -96,8 +98,8 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
   const sizeText = single
     ? single.kind === "folder"
       ? dirInfo
-        ? `${fmtSize(dirInfo.bytes)} (${dirInfo.files.toLocaleString("id-ID")} file${dirInfo.truncated ? ", sebagian" : ""})`
-        : "Menghitung…"
+        ? `${fmtSize(dirInfo.bytes)} (${t("dlg_filesCount", { count: dirInfo.files.toLocaleString("id-ID") })}${dirInfo.truncated ? t("dlg_partial") : ""})`
+        : t("dlg_calculating")
       : fmtSize(single.bytes)
     : fmtSize(items.filter((i) => i.kind !== "folder").reduce((a, i) => a + (i.bytes ?? 0), 0));
 
@@ -116,7 +118,7 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="dialog props-dialog" role="dialog" aria-label="Properti" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="dialog props-dialog" role="dialog" aria-label={t("ctx_properties")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="props-head">
           {single ? (
             <FileIcon item={single} size={34} />
@@ -125,11 +127,11 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
           )}
           <div className="props-titlebox">
             <div className="props-name" title={single ? single.name : undefined}>
-              {single ? single.name : `${items.length} item`}
+              {single ? single.name : t("status_items", { count: items.length })}
             </div>
-            <div className="props-sub">{single ? single.type : "Berbagai jenis file"}</div>
+            <div className="props-sub">{single ? single.type : t("dlg_variousTypes")}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
@@ -142,7 +144,7 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
             className={tab === "umum" ? "active" : ""}
             onClick={() => setTab("umum")}
           >
-            Umum
+            {t("fopt_general")}
           </button>
           <button
             type="button"
@@ -151,37 +153,37 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
             className={tab === "detail" ? "active" : ""}
             onClick={() => setTab("detail")}
           >
-            Detail
+            {t("view_details")}
           </button>
         </div>
 
         {tab === "umum" ? (
           <>
             <dl className="props-rows">
-              <dt>Jenis</dt>
-              <dd>{single ? single.type : "Berbagai jenis file"}</dd>
+              <dt>{t("pane_type")}</dt>
+              <dd>{single ? single.type : t("dlg_variousTypes")}</dd>
               {single?.absPath && (
                 <>
-                  <dt>Lokasi</dt>
+                  <dt>{t("pane_location")}</dt>
                   <dd title={parentDir(single.absPath)}>{parentDir(single.absPath)}</dd>
                 </>
               )}
-              <dt>Ukuran</dt>
+              <dt>{t("pane_size")}</dt>
               <dd>{sizeText}</dd>
               {single && (
                 <>
-                  <dt>Diubah</dt>
+                  <dt>{t("dlg_modified")}</dt>
                   <dd>{fmtDate(single.ts)}</dd>
-                  <dt>Dibuat</dt>
+                  <dt>{t("col_created")}</dt>
                   <dd>{single.created ? fmtDate(single.created) : "—"}</dd>
-                  <dt>Terakhir diakses</dt>
+                  <dt>{t("col_accessed")}</dt>
                   <dd>{single.accessed ? fmtDate(single.accessed) : "—"}</dd>
                 </>
               )}
             </dl>
             {single?.absPath ? (
               <div className="props-attrs">
-                <span className="props-attrs-label">Atribut:</span>
+                <span className="props-attrs-label">{t("dlg_attributes")}</span>
                 <label>
                   <input
                     type="checkbox"
@@ -189,7 +191,7 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
                     disabled={!attribs}
                     onChange={(e) => setHidden(e.target.checked)}
                   />
-                  Tersembunyi
+                  {t("dlg_hiddenAtt")}
                 </label>
                 <label>
                   <input
@@ -198,11 +200,11 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
                     disabled={!attribs}
                     onChange={(e) => setReadonly(e.target.checked)}
                   />
-                  Hanya-baca
+                  {t("dlg_readOnly")}
                 </label>
               </div>
             ) : (
-              <p className="props-note">Atribut hanya tersedia untuk satu item di aplikasi Electron.</p>
+              <p className="props-note">{t("dlg_attrNote")}</p>
             )}
           </>
         ) : (
@@ -210,29 +212,29 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
             {single && meta ? (
               <>
                 <dl className="props-rows">
-                  <dt>Nama</dt>
+                  <dt>{t("sort_name")}</dt>
                   <dd className="props-break" title={single.absPath ?? single.name}>
                     {single.absPath ?? single.name}
                   </dd>
-                  <dt>Ukuran</dt>
+                  <dt>{t("pane_size")}</dt>
                   <dd>{sizeText}</dd>
-                  <dt>Diubah</dt>
+                  <dt>{t("dlg_modified")}</dt>
                   <dd>{fmtDate(single.ts)}</dd>
                   {exif?.make || exif?.model ? (
                     <>
-                      <dt>Kamera</dt>
+                      <dt>{t("pane_camera")}</dt>
                       <dd>{[exif.make, exif.model].filter(Boolean).join(" ")}</dd>
                     </>
                   ) : null}
                   {exif?.lens ? (
                     <>
-                      <dt>Lensa</dt>
+                      <dt>{t("pane_lens")}</dt>
                       <dd>{exif.lens}</dd>
                     </>
                   ) : null}
                   {exif?.dateTakenTs || exif?.dateTaken ? (
                     <>
-                      <dt>Diambil</dt>
+                      <dt>{t("pane_taken")}</dt>
                       <dd>{exif.dateTakenTs ? fmtDate(exif.dateTakenTs) : exif.dateTaken}</dd>
                     </>
                   ) : null}
@@ -244,7 +246,7 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
                   ) : null}
                   {exif?.fNumber !== undefined ? (
                     <>
-                      <dt>Apertur</dt>
+                      <dt>{t("pane_aperture")}</dt>
                       <dd>{fmtFNumber(exif.fNumber)}</dd>
                     </>
                   ) : null}
@@ -256,13 +258,13 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
                   ) : null}
                   {exif?.focalMm !== undefined ? (
                     <>
-                      <dt>Fokal</dt>
+                      <dt>{t("pane_focal")}</dt>
                       <dd>{fmtFocal(exif.focalMm, exif.focal35Mm)}</dd>
                     </>
                   ) : null}
                   {exif?.width && exif?.height ? (
                     <>
-                      <dt>Resolusi</dt>
+                      <dt>{t("pane_resolution")}</dt>
                       <dd>
                         {exif.width.toLocaleString("id-ID")} × {exif.height.toLocaleString("id-ID")}
                       </dd>
@@ -283,9 +285,9 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
                     </>
                   ) : null}
                 </dl>
-                <div className="props-meta-title">Metadata Mikrostocker</div>
+                <div className="props-meta-title">{t("dlg_metaTitle")}</div>
                 <dl className="props-rows">
-                  <dt>Tag</dt>
+                  <dt>{t("pane_tag")}</dt>
                   <dd>
                     {tagDefs.length ? (
                       <span className="tag-list">
@@ -297,7 +299,7 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
                       "—"
                     )}
                   </dd>
-                  <dt>Label</dt>
+                  <dt>{t("pane_label")}</dt>
                   <dd>
                     {labelDefs.length ? (
                       <span className="props-labels">
@@ -311,12 +313,12 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
                       "—"
                     )}
                   </dd>
-                  <dt>Komentar</dt>
+                  <dt>{t("pane_comment")}</dt>
                   <dd className="props-comment">{meta.comment.trim() ? meta.comment : "—"}</dd>
                 </dl>
               </>
             ) : (
-              <p className="props-note">Pilih satu item untuk melihat detailnya.</p>
+              <p className="props-note">{t("dlg_selectOneDetail")}</p>
             )}
           </div>
         )}
@@ -325,10 +327,10 @@ export function PropertiesDialog({ items, tags, metaOf, onClose }: Props) {
           <span className="props-status">{status}</span>
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={onClose}>
-            Batal
+            {t("cancel")}
           </button>
           <button type="button" className="dialog-btn" disabled={!dirty} onClick={() => void apply()}>
-            Terapkan
+            {t("apply")}
           </button>
           <button type="button" className="dialog-btn primary" onClick={() => void ok()}>
             OK

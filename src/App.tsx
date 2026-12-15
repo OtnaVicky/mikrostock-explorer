@@ -74,6 +74,7 @@ import type { ConflictItem, CopyDecision } from "./fs";
 import { groupOf, typeCategoryOf } from "./grouping";
 import type { ExportRow, ImportPlan } from "./fs";
 import { G, Icon, IconThemeProvider, type IconTheme } from "./icons";
+import { TranslateContext } from "./i18n";
 import { loadLang, saveLang, translate, type LangCode, type TranslateFn } from "./i18n";
 import { ChangelogDialog } from "./components/ChangelogDialog";
 import { fmtSize } from "./format";
@@ -543,7 +544,7 @@ export default function App() {
     setRedoStack((s) => [...s, entry]);
     for (const op of entry.undo) await applyUndoOp(op);
     refreshAfterUndo(entry.undo);
-    showToast(`Dibatalkan: ${entry.label}.`);
+    showToast(tr("toast_undo", { label: entry.label }));
   };
 
   const runRedo = async () => {
@@ -553,7 +554,7 @@ export default function App() {
     setUndoStack((s) => [...s, entry]);
     for (const op of entry.redo) await applyUndoOp(op);
     refreshAfterUndo(entry.redo);
-    showToast(`Diulangi: ${entry.label}.`);
+    showToast(tr("toast_redo", { label: entry.label }));
   };
   const [loadingLoc, setLoadingLoc] = useState<string | null>(null);
   const [errorLoc, setErrorLoc] = useState<Record<string, string>>({});
@@ -889,7 +890,7 @@ export default function App() {
     if (tagRuleSigRef.current === sig) return;
     tagRuleSigRef.current = sig;
     const n = applyTagRulesTo(list, active.loc);
-    if (n > 0) showToast(`Aturan tag otomatis: tag ditambahkan ke ${n} item.`);
+    if (n > 0) showToast(tr("toast_tagRulesAdded", { count: n }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active.loc, viewData, tagRules, tagRulesAuto]);
 
@@ -1020,7 +1021,7 @@ export default function App() {
       api.onUpdateEvent("notAvailable", () => {
         if (manualCheckRef.current) {
           manualCheckRef.current = false;
-          showToast("Aplikasi sudah menggunakan versi terbaru.");
+          showToast(tr("toast_updateLatest"));
         }
       }),
       api.onUpdateEvent("progress", (p) =>
@@ -1035,12 +1036,12 @@ export default function App() {
       api.onUpdateEvent("downloaded", () => setUpdateState({ kind: "ready" })),
       api.onUpdateEvent("cancelled", () => {
         setUpdateState(null);
-        showToast("Pengunduhan pembaruan dibatalkan.");
+        showToast(tr("toast_updateCancelled"));
       }),
       api.onUpdateEvent("error", () => {
         if (manualCheckRef.current) {
           manualCheckRef.current = false;
-          showToast("Tidak dapat memeriksa pembaruan saat ini.");
+          showToast(tr("toast_updateCheckFailed"));
         }
       }),
     ];
@@ -1121,10 +1122,10 @@ export default function App() {
         setErrorLoc((er) => ({
           ...er,
           [loc]: zipParts
-            ? "Arsip ZIP ini tidak dapat dibuka. File mungkin rusak atau bukan arsip yang valid."
+            ? tr("toast_zipCorrupt")
             : compRoot
-              ? "Komputer jaringan ini tidak dapat dijangkau. Periksa sambungan jaringan Anda."
-              : "Folder ini tidak dapat dibuka. Lokasinya mungkin telah dipindahkan atau Anda tidak memiliki izin akses.",
+              ? tr("toast_networkUnreachable")
+              : tr("toast_folderCannotOpen"),
         }));
       } finally {
         if (!cancelled) {
@@ -1154,7 +1155,7 @@ export default function App() {
         if (cancelled) return;
         setDirCache((c) => ({ ...c, [key]: items }));
         loadedTickRef.current[key] = refreshTick;
-        if (truncated) showToast("Hasil pencarian dibatasi — coba folder yang lebih spesifik.");
+        if (truncated) showToast(tr("toast_searchLimited"));
       })
       .catch(() => {
         if (cancelled) return;
@@ -1299,7 +1300,7 @@ export default function App() {
   };
 
   const demoToast = (label: string) =>
-    showToast(`“${label}” tersedia di aplikasi Electron — versi browser hanya demo.`);
+    showToast(tr("toast_demoOnly", { label }));
 
   const openRealFile = (item: FsItem) => {
     const api = window.winApi?.fs;
@@ -1307,24 +1308,24 @@ export default function App() {
     api
       .openPath(item.absPath)
       .then((err) => {
-        if (err) showToast(`Tidak dapat membuka “${item.name}”.`);
+        if (err) showToast(tr("toast_cannotOpen", { name: item.name }));
       })
-      .catch(() => showToast(`Tidak dapat membuka “${item.name}”.`));
+      .catch(() => showToast(tr("toast_cannotOpen", { name: item.name })));
   };
 
   const openZipEntryFile = async (item: FsItem) => {
     const api = window.winApi?.fs;
     if (!api?.zipOpen || !item.zipPath || !item.zipEntry) {
-      showToast("Membuka file dari arsip tidak tersedia di mode browser.");
+      showToast(tr("toast_zipBrowser"));
       return;
     }
     try {
       const tmp = await api.zipOpen(item.zipPath, item.zipEntry);
       if (!tmp) throw new Error("empty");
       const err = await api.openPath(tmp);
-      if (err) showToast(`Tidak dapat membuka ${item.name}.`);
+      if (err) showToast(tr("toast_cannotOpenPlain", { name: item.name }));
     } catch {
-      showToast(`Gagal mengekstrak ${item.name} dari arsip.`);
+      showToast(tr("toast_extractFailedName", { name: item.name }));
     }
   };
 
@@ -1342,12 +1343,12 @@ export default function App() {
           redo: [{ k: "restoreByOrig", paths: created }],
         });
       }
-      showToast(`Diekstrak ${created.length} file ke ${dest}.`);
+      showToast(tr("toast_extractedCount", { count: created.length, dest }));
       const destKey = dirLoc(dest);
       if (destKey === active.loc) reloadCurrent();
       else invalidateLoc(destKey);
     } catch {
-      showToast("Gagal mengekstrak arsip.");
+      showToast(tr("toast_extractFailed"));
     }
   };
 
@@ -1386,7 +1387,7 @@ export default function App() {
       openRealFile(item);
       return;
     }
-    showToast(`Membuka “${item.name}” belum tersedia di versi browser demo ini.`);
+    showToast(tr("toast_browserOpen", { name: item.name }));
   };
 
   const openInNewTab = (item: FsItem) => {
@@ -1435,12 +1436,12 @@ export default function App() {
 
   const doCut = (item?: FsItem) => {
     if (active.loc === "RecycleBin" || item?.originalPath) {
-      showToast("Pulihkan item terlebih dahulu untuk menyalinnya.");
+      showToast(tr("toast_restoreFirstCopy"));
       return;
     }
     const targets = targetsOf(item).filter((i) => i.absPath);
     if (!targets.length) {
-      demoToast("Potong");
+      demoToast(tr("cmd_cut"));
       return;
     }
     setClipboard({ paths: targets.map((i) => i.absPath!), mode: "cut" });
@@ -1449,12 +1450,12 @@ export default function App() {
 
   const doCopy = (item?: FsItem) => {
     if (active.loc === "RecycleBin" || item?.originalPath) {
-      showToast("Pulihkan item terlebih dahulu untuk menyalinnya.");
+      showToast(tr("toast_restoreFirstCopy"));
       return;
     }
     const targets = targetsOf(item).filter((i) => i.absPath);
     if (!targets.length) {
-      demoToast("Salin");
+      demoToast(tr("cmd_copy"));
       return;
     }
     setClipboard({ paths: targets.map((i) => i.absPath!), mode: "copy" });
@@ -1478,32 +1479,32 @@ export default function App() {
   const doCopyPath = async (item?: FsItem) => {
     const targets = targetsOf(item).filter((i) => i.absPath && !i.zipPath);
     if (!targets.length) {
-      demoToast("Salin sebagai jalur");
+      demoToast(tr("ctx_copyPath"));
       return;
     }
     const text = targets.map((t) => `"${t.absPath}"`).join("\r\n");
     const ok = await copyTextToClipboard(text);
-    showToast(ok ? "Jalur disalin." : "Tidak dapat menyalin jalur.");
+    showToast(ok ? tr("toast_pathCopied") : tr("toast_pathCopyFailed"));
   };
 
   const printItem = async (item: FsItem) => {
     const api = window.winApi?.fs;
     if (!api || !item.absPath) {
-      demoToast("Cetak");
+      demoToast(tr("ctx_print"));
       return;
     }
     const ok = await api.printFile(item.absPath);
-    showToast(ok ? `Mengirim “${item.name}” ke printer.` : "Tidak ada aplikasi yang bisa mencetak item ini.");
+    showToast(ok ? tr("toast_printing", { name: item.name }) : tr("toast_printNone"));
   };
 
   const editItem = async (item: FsItem) => {
     const api = window.winApi?.fs;
     if (!api || !item.absPath) {
-      demoToast("Edit");
+      demoToast(tr("ctx_edit"));
       return;
     }
     const ok = await api.editFile(item.absPath);
-    if (!ok) showToast("Tidak ada editor bawaan untuk jenis berkas ini.");
+    if (!ok) showToast(tr("toast_noEditor"));
   };
 
   const rotateImages = async (item: FsItem, direction: "left" | "right") => {
@@ -1512,7 +1513,7 @@ export default function App() {
       (t) => t.absPath && !t.zipPath && ["JPG", "JPEG", "JPE"].includes((t.ext ?? "").toUpperCase()),
     );
     if (!api || !targets.length) {
-      demoToast("Putar foto");
+      demoToast(tr("toast_rotatePhotos"));
       return;
     }
     let count = 0;
@@ -1521,21 +1522,21 @@ export default function App() {
       if (res) count++;
     }
     if (count) {
-      showToast(count > 1 ? `${count} foto diputar.` : "Foto diputar.");
+      showToast(count > 1 ? tr("toast_rotatedCount", { count }) : tr("toast_rotatedOne"));
       reloadCurrent();
     } else {
-      showToast("Tidak dapat memutar foto ini.");
+      showToast(tr("toast_rotateFailed"));
     }
   };
 
   const setWallpaper = async (item: FsItem) => {
     const api = window.winApi?.fs;
     if (!api || !item.absPath) {
-      demoToast("Jadikan latar belakang");
+      demoToast(tr("ctx_setWallpaper"));
       return;
     }
     const ok = await api.setWallpaper(item.absPath);
-    showToast(ok ? "Latar belakang desktop diperbarui." : "Tidak dapat menjadikan gambar ini latar belakang.");
+    showToast(ok ? tr("toast_wallpaperOk") : tr("toast_wallpaperFail"));
   };
 
   const askConflicts = (items: ConflictItem[]) =>
@@ -1555,7 +1556,7 @@ export default function App() {
     sources: string[],
     destAbs: string,
     mode: "copy" | "move",
-    failMessage = "Gagal memproses item.",
+    failMessage = tr("toast_processFailed"),
   ): Promise<{ created: string[]; moved: string[] } | null> => {
     const api = window.winApi?.fs;
     if (!api) return null;
@@ -1567,7 +1568,7 @@ export default function App() {
       return null;
     }
     if (plan.plan.length === 0) {
-      showToast("Folder tidak dapat disalin/dipindahkan ke dalam dirinya sendiri.");
+      showToast(tr("toast_selfFolder"));
       return null;
     }
     const conflicts = plan.plan.filter((p) => p.conflict);
@@ -1613,7 +1614,7 @@ export default function App() {
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? "";
       const cancelled = /cancelled/i.test(msg);
-      showToast(cancelled ? "Operasi dibatalkan." : failMessage);
+      showToast(cancelled ? tr("toast_opCancelled") : failMessage);
       invalidateLoc(dirLoc(destAbs));
       if (dirLoc(destAbs) === active.loc) reloadCurrent();
       return null;
@@ -1629,19 +1630,19 @@ export default function App() {
     const api = window.winApi?.fs;
     const dest = pathOfLoc(active.loc);
     if (!api || !dest) {
-      demoToast("Tempel");
+      demoToast(tr("cmd_paste"));
       return;
     }
     const clip = await resolveClipboard();
     if (!clip) {
-      showToast("Clipboard kosong.");
+      showToast(tr("toast_clipboardEmpty"));
       return;
     }
     const result = await executeCopy(
       clip.paths,
       dest,
       clip.mode === "cut" ? "move" : "copy",
-      "Gagal menempel item.",
+      tr("toast_pasteFailed"),
     );
     if (!result) return;
     if (clip.mode === "cut") {
@@ -1649,7 +1650,7 @@ export default function App() {
       setClipboard(null);
     }
     patch({ sel: result.created });
-    showToast(result.created.length > 1 ? `${result.created.length} item ditempel.` : "Item ditempel.");
+    showToast(result.created.length > 1 ? tr("toast_pastedCount", { count: result.created.length }) : tr("toast_pastedOne"));
     reloadCurrent();
   };
 
@@ -1694,7 +1695,7 @@ export default function App() {
     const destDir = destDirNow() ?? sys?.folders.home;
     setShowExport(false);
     if (!api || !destDir) {
-      demoToast("Ekspor metadata");
+      demoToast(tr("dlg_export"));
       return;
     }
     try {
@@ -1715,10 +1716,10 @@ export default function App() {
             : composeMetaJson(rows);
       const dest = `${destDir.replace(/[\\/]+$/, "")}\\${filename}`;
       await api.writeText(dest, content);
-      showToast(`Metadata diekspor (${rows.length} item): ${filename}`);
+      showToast(tr("toast_exportDone", { count: rows.length, filename }));
       reloadCurrent();
     } catch {
-      showToast("Gagal mengekspor metadata.");
+      showToast(tr("toast_exportFailed"));
     }
   };
 
@@ -1730,7 +1731,7 @@ export default function App() {
     try {
       rows = parseMetaText(text, filePath);
     } catch {
-      throw new Error("File tidak dapat dibaca sebagai CSV/JSON metadata.");
+      throw new Error(tr("toast_importUnreadable"));
     }
     const byName = new Map<string, FsItem[]>();
     if (HAS_FS && rows.some((r) => !r.path)) {
@@ -1816,7 +1817,7 @@ export default function App() {
     }
     setShowImport(false);
     showToast(
-      `Impor selesai: ${plan.matched.length} item diperbarui${plan.unmatched ? `, ${plan.unmatched} dilewati` : ""}.`,
+      tr("toast_importDone", { count: plan.matched.length }) + (plan.unmatched ? tr("toast_importSkipped", { count: plan.unmatched }) : "") + ".",
     );
     reloadCurrent();
   };
@@ -1824,14 +1825,14 @@ export default function App() {
   const checkForUpdatesManual = async () => {
     const api = window.winApi;
     if (!api?.checkForUpdates) {
-      showToast("Pembaruan hanya tersedia di aplikasi terpasang.");
+      showToast(tr("toast_installedOnly"));
       return;
     }
     manualCheckRef.current = true;
     const packaged = await api.checkForUpdates().catch(() => false);
     if (!packaged) {
       manualCheckRef.current = false;
-      showToast("Pembaruan hanya tersedia di aplikasi terpasang.");
+      showToast(tr("toast_installedOnly"));
     }
   };
 
@@ -1848,7 +1849,7 @@ export default function App() {
     const api = window.winApi?.fs;
     const targets = targetsOf(item).filter((i) => i.absPath);
     if (!api || !targets.length) {
-      demoToast("Buat pintasan");
+      demoToast(tr("ctx_createShortcut"));
       return;
     }
     try {
@@ -1857,10 +1858,10 @@ export default function App() {
         created.push(await api.createShortcut(t.absPath!, parentDir(t.absPath!)));
       }
       patch({ sel: created, focusId: created[0] ?? null });
-      showToast("Pintasan dibuat.");
+      showToast(tr("toast_shortcutCreated"));
       reloadCurrent();
     } catch {
-      showToast("Gagal membuat pintasan.");
+      showToast(tr("toast_shortcutFailed"));
     }
   };
 
@@ -1869,16 +1870,16 @@ export default function App() {
     const dest = destDirNow();
     setShowShortcutWizard(false);
     if (!api || !dest) {
-      demoToast("Buat pintasan");
+      demoToast(tr("ctx_createShortcut"));
       return;
     }
     try {
       const created = await api.createShortcutNamed(target.trim(), dest, name.trim());
       patch({ sel: [created], focusId: created });
-      showToast("Pintasan dibuat.");
+      showToast(tr("toast_shortcutCreated"));
       reloadCurrent();
     } catch {
-      showToast("Gagal membuat pintasan.");
+      showToast(tr("toast_shortcutFailed"));
     }
   };
 
@@ -1886,12 +1887,12 @@ export default function App() {
     const api = window.winApi?.fs;
     const dest = pathOfLoc(active.loc);
     if (!api || !dest) {
-      demoToast("Tempel sebagai pintasan");
+      demoToast(tr("toast_pasteShortcutAction"));
       return;
     }
     const clip = await resolveClipboard();
     if (!clip) {
-      showToast("Clipboard kosong.");
+      showToast(tr("toast_clipboardEmpty"));
       return;
     }
     try {
@@ -1907,10 +1908,10 @@ export default function App() {
           redo: [{ k: "restoreByOrig", paths: created }],
         });
       }
-      showToast("Pintasan ditempel.");
+      showToast(tr("toast_pasteShortcutDone"));
       reloadCurrent();
     } catch {
-      showToast("Gagal membuat pintasan.");
+      showToast(tr("toast_shortcutFailed"));
     }
   };
 
@@ -1941,7 +1942,7 @@ export default function App() {
     const api = window.winApi?.fs;
     const infos = targets.map((t) => t.infoPath).filter((x): x is string => !!x);
     if (!api || !infos.length) {
-      demoToast("Pulihkan");
+      demoToast(tr("ctx_restore"));
       return;
     }
     try {
@@ -1957,9 +1958,9 @@ export default function App() {
         undo: [{ k: "trash", paths: restored }],
         redo: [{ k: "restoreByOrig", paths: restored }],
       });
-      showToast(restored.length > 1 ? `${restored.length} item dipulihkan.` : "Item dipulihkan.");
+      showToast(restored.length > 1 ? tr("toast_restoredCount", { count: restored.length }) : tr("toast_restoredOne"));
     } catch {
-      showToast("Gagal memulihkan item.");
+      showToast(tr("toast_restoreFailed"));
     }
   };
 
@@ -1967,16 +1968,16 @@ export default function App() {
     const api = window.winApi?.fs;
     const infos = targets.map((t) => t.infoPath).filter((x): x is string => !!x);
     if (!api || !infos.length) {
-      demoToast("Hapus permanen");
+      demoToast(tr("ctx_deleteForever"));
       return;
     }
     const ok = await askConfirm({
-      title: "Hapus Permanen",
+      title: tr("confirm_deleteForeverTitle"),
       message:
         targets.length > 1
-          ? `${targets.length} item akan dihapus permanen dari Recycle Bin dan tidak dapat dikembalikan.`
-          : `“${targets[0].name}” akan dihapus permanen dan tidak dapat dikembalikan.`,
-      confirmLabel: "Hapus Permanen",
+          ? tr("confirm_deleteForeverMsgCount", { count: targets.length })
+          : tr("confirm_deleteForeverMsgOne", { name: targets[0].name }),
+      confirmLabel: tr("confirm_deleteForeverTitle"),
       danger: true,
     });
     if (!ok) return;
@@ -1984,22 +1985,22 @@ export default function App() {
       await api.deleteForever(infos);
       removeRecycleFromCache(new Set(infos));
       patch({ sel: [] });
-      showToast("Item dihapus permanen.");
+      showToast(tr("toast_deletedForever"));
     } catch {
-      showToast("Gagal menghapus item.");
+      showToast(tr("toast_deleteForeverFailed"));
     }
   };
 
   const doEmptyRecycle = async () => {
     const api = window.winApi?.fs;
     if (!api) {
-      demoToast("Kosongkan Recycle Bin");
+      demoToast(tr("ctx_emptyRecycle"));
       return;
     }
     const ok = await askConfirm({
-      title: "Kosongkan Recycle Bin",
-      message: "Semua item di Recycle Bin akan dihapus permanen dan tidak dapat dikembalikan.",
-      confirmLabel: "Kosongkan",
+      title: tr("ctx_emptyRecycle"),
+      message: tr("confirm_emptyRecycleMsg"),
+      confirmLabel: tr("confirm_emptyRecycleBtn"),
       danger: true,
     });
     if (!ok) return;
@@ -2008,9 +2009,9 @@ export default function App() {
       setDirCache((c) => ({ ...c, RecycleBin: [] }));
       loadedTickRef.current["RecycleBin"] = refreshTick;
       patch({ sel: [] });
-      showToast("Recycle Bin dikosongkan.");
+      showToast(tr("toast_recycleEmptied"));
     } catch {
-      showToast("Gagal mengosongkan Recycle Bin.");
+      showToast(tr("toast_recycleEmptyFailed"));
     }
   };
 
@@ -2022,7 +2023,7 @@ export default function App() {
     const api = window.winApi?.fs;
     const targets = targetsOf(item).filter((i) => i.absPath);
     if (!api || !targets.length) {
-      demoToast("Hapus");
+      demoToast(tr("cmd_delete"));
       return;
     }
     const paths = targets.map((i) => i.absPath!);
@@ -2039,17 +2040,17 @@ export default function App() {
       });
       showToast(
         paths.length > 1
-          ? `${paths.length} item dipindahkan ke Recycle Bin.`
-          : `“${targets[0].name}” dipindahkan ke Recycle Bin.`,
+          ? tr("toast_toRecycleCount", { count: paths.length })
+          : tr("toast_toRecycleOne", { name: targets[0].name }),
       );
     } catch {
-      showToast("Gagal memindahkan item ke Recycle Bin.");
+      showToast(tr("toast_toRecycleFailed"));
     }
   };
 
   const doRename = (item?: FsItem) => {
     if (active.loc === "RecycleBin" || item?.originalPath) {
-      showToast("Pulihkan item terlebih dahulu untuk mengganti nama.");
+      showToast(tr("toast_restoreFirstRename"));
       return;
     }
     // Multi-selection → batch rename dialog.
@@ -2069,8 +2070,8 @@ export default function App() {
     }
     const target = item ?? (selectedItems.length === 1 ? selectedItems[0] : undefined);
     if (!target?.absPath) {
-      if (!item && selectedItems.length > 1) showToast("Pilih satu item untuk mengganti nama.");
-      else demoToast("Ganti nama");
+      if (!item && selectedItems.length > 1) showToast(tr("toast_selectOneRename"));
+      else demoToast(tr("cmd_rename"));
       return;
     }
     setRenamingId(target.id);
@@ -2115,10 +2116,10 @@ export default function App() {
         undo: [{ k: "rename", pairs: [{ src: newPath, name: item.name }] }],
         redo: [{ k: "rename", pairs: [{ src: oldPath, name }] }],
       });
-      showToast(`Diganti nama menjadi “${name}”.`);
+      showToast(tr("toast_renamedTo", { name }));
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? "";
-      showToast(/already exists/i.test(msg) ? `“${name}” sudah ada di folder ini.` : "Nama tidak valid.");
+      showToast(/already exists/i.test(msg) ? tr("toast_nameExists", { name }) : tr("toast_nameInvalid"));
     }
   };
 
@@ -2146,7 +2147,7 @@ export default function App() {
       ],
       redo: [{ k: "rename", pairs }],
     });
-    showToast(`${pairs.length} item diganti namanya.`);
+    showToast(tr("toast_batchRenamed", { count: pairs.length }));
   };
 
   const dupRootNow = (): string | null =>
@@ -2155,14 +2156,14 @@ export default function App() {
   const scanDuplicates = async () => {
     const api = window.winApi?.fs;
     const root = dupRootNow();
-    if (!api || !root) throw new Error("Tidak ada folder yang dapat dipindai dari lokasi ini.");
+    if (!api || !root) throw new Error(tr("toast_noFolderToScan"));
     return api.findDuplicates(root);
   };
 
   const scanSimilarDuplicates = async (maxDist: number) => {
     const api = window.winApi?.fs;
     const root = dupRootNow();
-    if (!api || !root) throw new Error("Tidak ada folder yang dapat dipindai dari lokasi ini.");
+    if (!api || !root) throw new Error(tr("toast_noFolderToScan"));
     return api.findSimilarImages(root, maxDist);
   };
 
@@ -2188,7 +2189,7 @@ export default function App() {
     await api.mapNetworkDrive(opts);
     refreshSys();
     await refreshMappedDrives();
-    showToast(`Drive ${opts.letter}: terhubung ke ${opts.unc}`);
+    showToast(tr("toast_driveConnected", { letter: opts.letter, unc: opts.unc }));
   };
 
   const handleDisconnectDrive = async (letter: string) => {
@@ -2197,7 +2198,7 @@ export default function App() {
     await api.disconnectNetworkDrive(letter);
     refreshSys();
     await refreshMappedDrives();
-    showToast(`Drive ${letter}: diputuskan.`);
+    showToast(tr("toast_driveDisconnected", { letter }));
   };
 
   const trashDuplicates = async (paths: string[]) => {
@@ -2215,9 +2216,9 @@ export default function App() {
       removeFromCaches(new Set(paths));
       invalidateLoc("RecycleBin");
       reloadCurrent();
-      showToast(`${paths.length} file duplikat dipindahkan ke Recycle Bin.`);
+      showToast(tr("toast_duplicatesMoved", { count: paths.length }));
     } catch {
-      showToast("Gagal memindahkan file duplikat.");
+      showToast(tr("toast_duplicatesFailed"));
     }
   };
 
@@ -2257,9 +2258,9 @@ export default function App() {
         undo: [{ k: "trash", paths: [created] }],
         redo: [{ k: "restoreByOrig", paths: [created] }],
       });
-      showToast(kind === "folder" ? "Folder baru dibuat." : "Dokumen teks dibuat.");
+      showToast(kind === "folder" ? tr("toast_newItemCreated") : tr("toast_newTextCreated"));
     } catch {
-      showToast("Gagal membuat item baru.");
+      showToast(tr("toast_newItemFailed"));
     }
   };
 
@@ -2267,7 +2268,7 @@ export default function App() {
     const api = window.winApi?.fs;
     const targets = targetsOf(item).filter((i) => i.absPath);
     if (!api || !targets.length) {
-      demoToast("Kompres ke ZIP");
+      demoToast(tr("ctx_compressZip"));
       return;
     }
     const dest = parentDir(targets[0].absPath!);
@@ -2279,10 +2280,10 @@ export default function App() {
         undo: [{ k: "trash", paths: [zipPath] }],
         redo: [{ k: "restoreByOrig", paths: [zipPath] }],
       });
-      showToast(`“${lastSegment(zipPath)}” dibuat.`);
+      showToast(tr("toast_zipCreated", { name: lastSegment(zipPath) }));
       refreshAfterExternalChange(zipPath);
     } catch {
-      showToast("Gagal membuat ZIP.");
+      showToast(tr("toast_zipFailed"));
       setRefreshing(false);
     }
   };
@@ -2299,10 +2300,10 @@ export default function App() {
         undo: [{ k: "trash", paths: [out] }],
         redo: [{ k: "restoreByOrig", paths: [out] }],
       });
-      showToast(`Diekstrak ke “${lastSegment(out)}”.`);
+      showToast(tr("toast_extractedTo", { name: lastSegment(out) }));
       refreshAfterExternalChange(out);
     } catch {
-      showToast("Gagal mengekstrak ZIP.");
+      showToast(tr("toast_zipExtractFailed"));
       setRefreshing(false);
     }
   };
@@ -2384,16 +2385,16 @@ export default function App() {
     if (!api) return;
     const filt = sources.filter((s) => !samePath(parentDir(s), destAbs));
     if (!filt.length) {
-      showToast("Item sudah berada di folder ini.");
+      showToast(tr("toast_alreadyHere"));
       return;
     }
     const sameDrive = filt[0].slice(0, 2).toLowerCase() === destAbs.slice(0, 2).toLowerCase();
     const mode = forceMode ?? (sameDrive ? "move" : "copy");
-    const result = await executeCopy(filt, destAbs, mode, "Gagal memindahkan item.");
+    const result = await executeCopy(filt, destAbs, mode, tr("toast_moveFailed"));
     if (!result) return;
     if (mode === "move") removeFromCaches(new Set(result.moved));
     invalidateLoc(dirLoc(destAbs));
-    showToast(mode === "move" ? "Item dipindahkan." : "Item disalin.");
+    showToast(mode === "move" ? tr("toast_movedDone") : tr("toast_copiedDone"));
     reloadCurrent();
   };
 
@@ -2422,19 +2423,19 @@ export default function App() {
     const dest =
       pathOfLoc(active.loc) ?? (active.loc === "Gallery" ? sys?.folders.pictures ?? null : null);
     if (!dest) {
-      showToast("Buka folder tujuan dulu untuk menempel file.");
+      showToast(tr("toast_openDestFirst"));
       return;
     }
     const filt = paths.filter((p) => !samePath(parentDir(p), dest));
     if (!filt.length) {
-      showToast("Item sudah berada di folder ini.");
+      showToast(tr("toast_alreadyHere"));
       return;
     }
-    const result = await executeCopy(filt, dest, "copy", "Gagal menyalin file.");
+    const result = await executeCopy(filt, dest, "copy", tr("toast_copyFailed"));
     if (!result) return;
     if (dirLoc(dest) === active.loc) reloadCurrent();
     else invalidateLoc(dirLoc(dest));
-    showToast(result.created.length > 1 ? `${result.created.length} item disalin.` : "File disalin.");
+    showToast(result.created.length > 1 ? tr("toast_copiedCount", { count: result.created.length }) : tr("toast_copiedOne"));
   };
 
   /* ---------------- pin to quick access ---------------- */
@@ -2444,13 +2445,13 @@ export default function App() {
     const existing = pinned.find((p) => samePath(p.path, item.absPath!));
     if (existing) {
       setPinned((ps) => ps.filter((p) => p !== existing));
-      showToast(`"${item.name}" dihapus dari Favorit.`);
+      showToast(tr("toast_favRemoved", { name: item.name }));
     } else {
       setPinned((ps) => [
         ...ps,
         { path: item.absPath!, name: item.name, kind: item.kind === "file" ? "file" : "folder" },
       ]);
-      showToast(`"${item.name}" ditambahkan ke Favorit.`);
+      showToast(tr("toast_favAdded", { name: item.name }));
     }
   };
 
@@ -2461,18 +2462,18 @@ export default function App() {
       .filter((t) => t.absPath && !t.zipPath)
       .map((t) => t.absPath!);
     if (!api?.copyItems || !dest || !targets.length) {
-      demoToast("Kirim ke");
+      demoToast(tr("ctx_sendTo"));
       return;
     }
     try {
       const created = await api.copyItems(targets, dest, "copy");
       showToast(
         created.length > 1
-          ? `${created.length} item dikirim ke "${lastSegment(dest)}".`
-          : `"${item.name}" dikirim ke "${lastSegment(dest)}".`,
+          ? tr("toast_sentCount", { count: created.length, dest: lastSegment(dest) })
+          : tr("toast_sentOne", { name: item.name, dest: lastSegment(dest) }),
       );
     } catch {
-      showToast("Gagal mengirim item.");
+      showToast(tr("toast_sendFailed"));
     }
   };
 
@@ -2561,7 +2562,7 @@ export default function App() {
   };
 
   const action = (label: string) => {
-    showToast(`“${label}” belum tersedia di versi UI shell ini.`);
+    showToast(tr("toast_shellUnavailable", { label }));
   };
 
   const toggleTagForSelection = (tagId: string) => {
@@ -2599,7 +2600,7 @@ export default function App() {
       if (selectedKeys.length) store.toggleTag(selectedKeys, tag.id);
     }
     setTagDialog(null);
-    showToast(`Tag “${tag.name}” ${exists ? "diperbarui" : "dibuat"}.`);
+    showToast(tr(exists ? "toast_tagUpdated" : "toast_tagCreated", { name: tag.name }));
   };
 
   const removeTag = (id: string) => {
@@ -2607,7 +2608,7 @@ export default function App() {
     store.deleteTag(id);
     setTagDialog(null);
     setTagManager(false);
-    if (tag) showToast(`Tag “${tag.name}” dihapus.`);
+    if (tag) showToast(tr("toast_tagDeleted", { name: tag.name }));
   };
 
   const tagCounts = store.tags.reduce<Record<string, number>>((acc, tag) => {
@@ -2649,7 +2650,7 @@ export default function App() {
     const api = window.winApi?.fs;
     if (!api?.openWith || !item.absPath) return;
     const ok = await api.openWith(exe, item.absPath).catch(() => false);
-    if (!ok) showToast(`Aplikasi ${exe} tidak ditemukan.`);
+    if (!ok) showToast(tr("toast_appNotFound", { exe }));
   };
 
   const pickAndOpenWith = async (item: FsItem) => {
@@ -2663,7 +2664,7 @@ export default function App() {
     const api = window.winApi?.fs;
     if (!api?.openWithEntry || !item.absPath) return;
     const ok = await api.openWithEntry(app, item.absPath).catch(() => false);
-    if (!ok) showToast(`Tidak dapat membuka "${item.name}" dengan ${app.label}.`);
+    if (!ok) showToast(tr("toast_cannotOpenWith", { name: item.name, app: app.label }));
   };
 
   const openStoreForExtension = (ext: string) => {
@@ -2684,13 +2685,13 @@ export default function App() {
     if (!api?.winrar || !item.absPath) return;
     const ok = await api.winrar(item.absPath, mode).catch(() => false);
     if (!ok) {
-      showToast("WinRAR tidak ditemukan.");
+      showToast(tr("toast_winrarNotFound"));
       return;
     }
     const stem = item.name.replace(/\.[^.]+$/, "");
-    if (mode === "extract-to") showToast(`Mengekstrak ke folder "${stem}"…`);
-    else if (mode === "extract-here") showToast(`Mengekstrak "${item.name}" di folder ini…`);
-    else if (mode === "extract-dialog") showToast("Membuka dialog ekstrak WinRAR…");
+    if (mode === "extract-to") showToast(tr("toast_extractingTo", { name: stem }));
+    else if (mode === "extract-here") showToast(tr("toast_extractingHere", { name: item.name }));
+    else if (mode === "extract-dialog") showToast(tr("toast_openingExtractDialog"));
     if (mode !== "open") {
       window.setTimeout(() => refreshAfterExternalChange(item.absPath!), 2500);
     }
@@ -2732,9 +2733,9 @@ export default function App() {
     const kws = keywordsForTargets(item);
     if (!kws.length) return;
     if (await copyTextToClipboard(kws.join(", "))) {
-      showToast(`Kata kunci disalin: ${kws.join(", ")}`);
+      showToast(tr("toast_keywordsCopied", { kws: kws.join(", ") }));
     } else {
-      showToast("Tidak dapat menyalin ke clipboard.");
+      showToast(tr("toast_clipboardFailed"));
     }
   };
 
@@ -2746,7 +2747,7 @@ export default function App() {
       if (t.kind !== "file" || !t.absPath || t.zipPath) continue;
       store.setComment(metaKeyOf(t, active.loc), text);
     }
-    showToast(`Kata kunci disimpan sebagai komentar (${kws.length} kata).`);
+    showToast(tr("toast_keywordsCommented", { count: kws.length }));
   };
 
   const driveCopyLink = async (item: FsItem) => {
@@ -2760,11 +2761,11 @@ export default function App() {
     if (copied) {
       showToast(
         link
-          ? "Tautan Google Drive disalin."
-          : "ID Drive tidak ditemukan — jalur lokal disalin.",
+          ? tr("toast_driveLinkCopied")
+          : tr("toast_driveIdFallback"),
       );
     } else {
-      showToast("Tidak dapat menyalin ke clipboard.");
+      showToast(tr("toast_clipboardFailed"));
     }
   };
 
@@ -2773,10 +2774,10 @@ export default function App() {
     if (!api?.createShortcut || !item.absPath) return;
     try {
       const p = await api.createShortcut(item.absPath, parentDir(item.absPath));
-      showToast(`Pintasan dibuat: ${lastSegment(p)}`);
+      showToast(tr("toast_shortcutMadeAt", { name: lastSegment(p) }));
       reloadCurrent();
     } catch {
-      showToast("Gagal membuat pintasan.");
+      showToast(tr("toast_shortcutFailed"));
     }
   };
 
@@ -2787,9 +2788,9 @@ export default function App() {
     const ok = await api.setDrivePinned(item.absPath, next).catch(() => false);
     if (ok) {
       setDrivePinnedByPath((m) => ({ ...m, [item.absPath!]: next }));
-      showToast(next ? "File ditandai tersedia offline." : "File dilepas dari offline.");
+      showToast(next ? tr("toast_offlineOn") : tr("toast_offlineOff"));
     } else {
-      showToast("Tidak dapat mengubah status offline berkas ini.");
+      showToast(tr("toast_offlineFailed"));
     }
   };
 
@@ -2797,7 +2798,7 @@ export default function App() {
     const api = window.winApi?.fs;
     if (!api?.openTerminalIn) return;
     const ok = await api.openTerminalIn(dirPath).catch(() => false);
-    if (!ok) showToast("Tidak dapat membuka terminal.");
+    if (!ok) showToast(tr("toast_terminalFailed"));
   };
 
   const writeMetadataToFiles = async (item: FsItem) => {
@@ -2838,8 +2839,8 @@ export default function App() {
     }
     showToast(
       done
-        ? `Metadata tertulis ke ${done} file.`
-        : "Tidak ada file yang dapat ditulis (hanya JPEG/PNG).",
+        ? tr("toast_iptcWritten", { count: done })
+        : tr("toast_iptcNone"),
     );
   };
 
@@ -2903,8 +2904,8 @@ export default function App() {
     }
     showToast(
       importedFiles
-        ? `Metadata diimpor dari ${importedFiles} file (${importedKeywords} kata kunci).`
-        : "Tidak ditemukan IPTC pada file terpilih.",
+        ? tr("toast_iptcImported", { count: importedFiles, keywords: importedKeywords })
+        : tr("toast_iptcNotFound"),
     );
   };
 
@@ -2914,7 +2915,7 @@ export default function App() {
   ) => {
     const api = window.winApi;
     if (!api?.newWindow) {
-      demoToast("Jendela baru");
+      demoToast(tr("toast_newWindow"));
       return;
     }
     void api.newWindow({ loc, ...inherit });
@@ -2928,13 +2929,13 @@ export default function App() {
 
   const closeTab = (id: string) => {
     if (tabs.length === 1) {
-      showToast("Tab terakhir tidak dapat ditutup.");
+      showToast(tr("toast_lastTab"));
       return;
     }
     const index = tabs.findIndex((t) => t.id === id);
     const closing = tabs[index];
     if (closing?.pinned) {
-      showToast("Lepaskan pin tab terlebih dahulu untuk menutupnya.");
+      showToast(tr("toast_unpinFirst"));
       return;
     }
     if (closing) {
@@ -2985,7 +2986,7 @@ export default function App() {
     const t = tabs.find((x) => x.id === id);
     if (!t || t.pinned) return;
     if (!window.winApi?.newWindow) {
-      showToast("Seret tab ke jendela baru hanya tersedia di aplikasi Electron.");
+      showToast(tr("toast_tearOffElectron"));
       return;
     }
     openNewWindow(t.loc, {
@@ -3011,7 +3012,7 @@ export default function App() {
   const reopenClosedTab = () => {
     const prev = closedTabsRef.current.pop();
     if (!prev) {
-      showToast("Tidak ada tab yang baru ditutup.");
+      showToast(tr("toast_noClosedTabs"));
       return;
     }
     const tab = makeTab(prev.loc, prev as unknown as Tab);
@@ -3291,7 +3292,7 @@ export default function App() {
                 onClick: () => {
                   const l = item.absPath![0].toUpperCase();
                   void handleDisconnectDrive(l).catch((e) =>
-                    showToast(e instanceof Error ? e.message : "Gagal memutuskan drive."),
+                    showToast(e instanceof Error ? e.message : tr("toast_driveDisconnectFailed")),
                   );
                 },
               },
@@ -4005,6 +4006,7 @@ export default function App() {
 
   return (
     <IconThemeProvider value={iconTheme}>
+      <TranslateContext.Provider value={tr}>
     <div
       className="app"
       onDragOver={(e) => {
@@ -4123,7 +4125,7 @@ export default function App() {
         search={active.search}
         onSearch={(q) => patch({ search: q, sel: [] })}
         focusSignal={focusSignal}
-        onInvalidPath={(value) => showToast(`“${value}” tidak dapat ditemukan di versi demo ini.`)}
+        onInvalidPath={(value) => showToast(tr("toast_notFoundDemo", { value }))}
         t={tr}
       />
 
@@ -4359,7 +4361,7 @@ export default function App() {
             showToast(
               n > 0
                 ? `Aturan tag diterapkan: tag ditambahkan ke ${n} item.`
-                : "Tidak ada item baru yang cocok dengan aturan.",
+                : tr("toast_rulesNone"),
             );
           }}
           onClose={() => setShowTagRules(false)}
@@ -4457,6 +4459,7 @@ export default function App() {
         </div>
       )}
     </div>
+      </TranslateContext.Provider>
     </IconThemeProvider>
   );
 }

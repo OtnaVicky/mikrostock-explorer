@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslate } from "../i18n";
 import { lastSegment, statRealPath } from "../fs";
 import { G, Icon, MSym } from "../icons";
 
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function ShortcutWizard({ onClose, onCreate }: Props) {
+  const t = useTranslate();
   const [target, setTarget] = useState("");
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
@@ -63,39 +65,39 @@ export function ShortcutWizard({ onClose, onCreate }: Props) {
       <div
         className="dialog props-dialog shortcut-wizard"
         role="dialog"
-        aria-label="Buat pintasan"
+        aria-label={t("ctx_createShortcut")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <MSym name="link" size={30} />
           <div className="props-titlebox">
-            <div className="props-name">Buat pintasan</div>
-            <div className="props-sub">Pilih item yang akan dirujuk pintasan ini</div>
+            <div className="props-name">{t("ctx_createShortcut")}</div>
+            <div className="props-sub">{t("dlg_shortcutSub")}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
 
         <div className="dialog-field">
-          <span>Ketik lokasi item:</span>
+          <span>{t("dlg_shortcutLoc")}</span>
           <div className="wizard-loc-row">
             <input
               value={target}
               spellCheck={false}
-              placeholder="C:\Pengguna\…\item"
+              placeholder={t("dlg_shortcutPh")}
               onChange={(e) => setTarget(e.target.value)}
             />
             <button type="button" className="dialog-btn" onClick={() => void pick()}>
-              Telusuri…
+              {t("dlg_browse")}
             </button>
           </div>
-          {exists === true && <div className="wizard-status ok">Target ditemukan.</div>}
-          {exists === false && <div className="wizard-status bad">Lokasi tidak ditemukan.</div>}
+          {exists === true && <div className="wizard-status ok">{t("dlg_targetFound")}</div>}
+          {exists === false && <div className="wizard-status bad">{t("dlg_locNotFound")}</div>}
         </div>
 
         <div className="dialog-field">
-          <span>Ketik nama untuk pintasan ini:</span>
+          <span>{t("dlg_shortcutName")}</span>
           <input
             value={name}
             spellCheck={false}

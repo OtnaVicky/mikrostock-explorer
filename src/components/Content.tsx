@@ -6,7 +6,7 @@ import { groupOf } from "../grouping";
 import { DriveIcon, FOLDER_DEFAULT_ICON, FOLDER_TAG_ICONS, FileIcon, G, GoogleDriveIcon, Icon, MSym, brandKindOf, isGoogleDriveItem } from "../icons";
 import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
 import type { GroupBy, SearchDate, SearchKind, SearchSize, SortKey, ViewMode } from "../types";
-import type { MsgKey, TranslateFn } from "../i18n";
+import { useTranslate, type MsgKey, type TranslateFn } from "../i18n";
 import { useScrollMetrics } from "../virtual";
 import { LabelBadge, TagChip } from "./Chip";
 import { MenuButton, MenuItem } from "./Menu";
@@ -455,6 +455,7 @@ function RenameInput({
   onCommit: (name: string) => void;
   onCancel: () => void;
 }) {
+  const t = useTranslate();
   const [value, setValue] = useState(initialName ?? item.name);
   const doneRef = useRef(false);
   const commit = () => {
@@ -473,7 +474,7 @@ function RenameInput({
       value={value}
       autoFocus
       spellCheck={false}
-      aria-label="Nama baru"
+      aria-label={t("rename_newName")}
       onChange={(e) => setValue(e.target.value)}
       onFocus={(e) => {
         const v = e.currentTarget.value;
@@ -725,6 +726,7 @@ export function IconView({
   onOpen,
   onContext,
 }: IconViewProps) {
+  const t = useTranslate();
   const scrollRef = useRef<HTMLDivElement>(null);
   const { metrics, metricsRef, sync } = useScrollMetrics(scrollRef);
 
@@ -796,7 +798,7 @@ export function IconView({
     >
       {isPc && (
         <div className="group-head">
-          <h2>Folder</h2>
+          <h2>{t("group_folders")}</h2>
         </div>
       )}
       {gridItems.length > 0 && (
@@ -932,9 +934,8 @@ function loadColState(): ColState {
 
 /* ---------------- column filters (details view) ---------------- */
 
-const NO_VALUE = "(Tidak ada)";
 
-function colValuesOf(col: ColId, item: FsItem, meta: ItemMeta, tags: TagDef[]): string[] {
+function colValuesOf(col: ColId, item: FsItem, meta: ItemMeta, tags: TagDef[], NO_VALUE: string): string[] {
   switch (col) {
     case "name":
       return [item.name];
@@ -1096,7 +1097,7 @@ function DetailsList({
       const meta = metaOf(item);
       return active.every((c) => {
         const ex = colFilters[c.id];
-        return colValuesOf(c.id, item, meta, tags).some((v) => !ex.includes(v));
+        return colValuesOf(c.id, item, meta, tags, tr("filter_noneParen")).some((v) => !ex.includes(v));
       });
     });
   }, [items, visibleDefs, colFilters, metaOf, tags]);
@@ -1105,7 +1106,7 @@ function DetailsList({
     if (!filterMenu) return [] as { value: string; count: number }[];
     const counts = new Map<string, number>();
     for (const item of items) {
-      for (const v of colValuesOf(filterMenu.col, item, metaOf(item), tags)) {
+      for (const v of colValuesOf(filterMenu.col, item, metaOf(item), tags, tr("filter_noneParen"))) {
         counts.set(v, (counts.get(v) ?? 0) + 1);
       }
     }
@@ -1365,7 +1366,7 @@ function DetailsList({
         ) : filteredItems.length === 0 ? (
           <div className="empty-state">
             <Icon g={G.filter} size={44} className="empty-icon" />
-            <p>Tidak ada item yang cocok dengan filter kolom.</p>
+            <p>{tr("filter_noneMatch")}</p>
           </div>
         ) : (
           <>
@@ -1532,6 +1533,7 @@ function TilesList({
   onContext: (e: MouseEvent, item?: FsItem) => void;
   emptyText: string;
 }) {
+  const t = useTranslate();
   return (
     <div className="tiles" onMouseDown={onMarqueeStart} onContextMenu={(e) => onContext(e)}>
       {items.length === 0 ? (
@@ -1613,14 +1615,14 @@ function TilesList({
                   <div className="tile-row-meta">Jenis: {item.type}</div>
                   {isDrive ? (
                     <div className="tile-row-meta">
-                      {fmtCapacity(item.freeBytes ?? 0)} tersedia dari {fmtCapacity(item.totalBytes ?? 0)}
+                      {t("tile_capacityOf", { free: fmtCapacity(item.freeBytes ?? 0), total: fmtCapacity(item.totalBytes ?? 0) })}
                     </div>
                   ) : (
                     <>
                       <div className="tile-row-meta">
-                        Ukuran: {item.kind === "folder" ? "—" : fmtSize(item.bytes)}
+                        {t("dlg_sizeLine", { size: item.kind === "folder" ? "—" : fmtSize(item.bytes) })}
                       </div>
-                      <div className="tile-row-meta">Tanggal diubah: {fmtDate(item.ts)}</div>
+                      <div className="tile-row-meta">{t("tile_modified", { date: fmtDate(item.ts) })}</div>
                     </>
                   )}
                 </div>
@@ -1969,7 +1971,9 @@ function HomeView({
   hideExtensions,
   onOpen,
   onContext,
+  tr,
 }: {
+  tr: TranslateFn;
   quickAccess: FsItem[];
   favorites: FsItem[];
   recent: FsItem[];
@@ -1997,20 +2001,20 @@ function HomeView({
 
   return (
     <div className="home">
-      <h1 className="page-title">Beranda</h1>
+      <h1 className="page-title">{tr("nav_home")}</h1>
 
       {favorites.length > 0 && (
         <>
           <div className="section-head">
-            <h2>Favorit</h2>
+            <h2>{tr("home_favorites")}</h2>
           </div>
           <div className="qa-grid">{favorites.map(card)}</div>
         </>
       )}
 
       <div className="section-head">
-        <h2>Akses cepat</h2>
-        <button type="button" className="mini-btn" title="Sematkan folder">
+        <h2>{tr("home_quickAccess")}</h2>
+        <button type="button" className="mini-btn" title={tr("home_pinFolder")}>
           <Icon g={G.pin} size={13} />
         </button>
       </div>
@@ -2020,14 +2024,14 @@ function HomeView({
 
 
       <div className="section-head">
-        <h2>Terbaru</h2>
+        <h2>{tr("home_recent")}</h2>
       </div>
       <div className="recent">
         <div className="recent-head">
-          <span>Nama</span>
-          <span>Tanggal diubah</span>
-          <span>Jenis</span>
-          <span className="dsize">Ukuran</span>
+          <span>{tr("sort_name")}</span>
+          <span>{tr("sort_date")}</span>
+          <span>{tr("pane_type")}</span>
+          <span className="dsize">{tr("pane_size")}</span>
         </div>
         {recent.map((item) => (
           <div className="recent-row" key={item.id} onDoubleClick={() => onOpen(item)}>
@@ -2058,11 +2062,11 @@ function HomeView({
 
 /* ------------------------------------------------------------------ */
 
-function groupByMonth(items: FsItem[]): { key: string; label: string; items: FsItem[] }[] {
+function groupByMonth(items: FsItem[], noDateLabel: string): { key: string; label: string; items: FsItem[] }[] {
   const groups = new Map<string, { label: string; sort: number; items: FsItem[] }>();
   for (const item of items) {
     let key = "none";
-    let label = "Tidak bertanggal";
+    let label = noDateLabel;
     let sort = -1;
     if (item.ts) {
       const d = new Date(item.ts);
@@ -2123,6 +2127,7 @@ function GalleryGrid({
   onContext: (e: MouseEvent, item?: FsItem) => void;
   emptyText: string;
 }) {
+  const t = useTranslate();
   if (items.length === 0) {
     return (
       <div className="empty-state">
@@ -2131,7 +2136,7 @@ function GalleryGrid({
       </div>
     );
   }
-  const groups = groupByMonth(items);
+  const groups = groupByMonth(items, t("group_noDate"));
   return (
     <>
     <div className="gallery-grid" onMouseDown={onMarqueeStart}>
@@ -2362,7 +2367,7 @@ function ContentHitsList({
         })}
         {!loading && hits.length === 0 && (
           <p className="fopt-note" style={{ marginLeft: 0, marginTop: 8 }}>
-            Tidak ada file teks yang berisi “{query}”.
+            {tr("empty_textSearch", { query })}
           </p>
         )}
       </div>
@@ -2419,10 +2424,10 @@ export function Content({
   t,
 }: ContentProps) {
   const emptyText = query
-    ? "Tidak ada item yang cocok dengan penelusuran Anda."
+    ? t("empty_search")
     : view.kind === "network"
-      ? "Tidak ada komputer jaringan yang ditemukan di jaringan Anda."
-      : "Folder ini kosong.";
+      ? t("empty_network")
+      : t("empty_folder");
 
   /* ---- marquee (rubber-band) selection ---- */
   const [marqueeRect, setMarqueeRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -2515,7 +2520,7 @@ export function Content({
     return (
       <div className="content-loading">
         <Icon g={G.refresh} size={22} className="load-spin" />
-        <p>Memuat…</p>
+        <p>{t("dlg_loading")}</p>
       </div>
     );
   }
@@ -2523,7 +2528,7 @@ export function Content({
   if (view.kind === "home") {
     return (
       <div className="content-scroll" onContextMenu={(e) => onContext(e)}>
-        <HomeView
+        <HomeView tr={t}
           quickAccess={items.filter((i) => i.kind === "folder" && !i.id.startsWith("pin:"))}
           favorites={items.filter((i) => i.id.startsWith("pin:"))}
           recent={items.filter((i) => i.kind !== "folder" && !i.id.startsWith("pin:"))}
@@ -2550,7 +2555,7 @@ export function Content({
         />
       )}
         <div className="gallery">
-          <h1 className="page-title">Galeri</h1>
+          <h1 className="page-title">{t("nav_gallery")}</h1>
           <GalleryGrid
             items={items}
             selected={selected}

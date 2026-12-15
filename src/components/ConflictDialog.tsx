@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslate } from "../i18n";
 import { lastSegment, type ConflictItem, type CopyDecision } from "../fs";
 import { MSym } from "../icons";
 
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function ConflictDialog({ items, onResolve }: Props) {
+  const t = useTranslate();
   const [decisions, setDecisions] = useState<Record<string, CopyDecision>>(() =>
     Object.fromEntries(items.map((i) => [i.src, "both" as CopyDecision])),
   );
@@ -27,22 +29,22 @@ export function ConflictDialog({ items, onResolve }: Props) {
       <div
         className="dialog conflict-dialog"
         role="dialog"
-        aria-label="File sudah ada di tujuan"
+        aria-label={t("dlg_conflictTitle")}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <h2 className="dialog-title">File sudah ada di folder tujuan</h2>
-        <p className="dialog-sub">Pilih tindakan untuk setiap item yang bentrok nama:</p>
+        <h2 className="dialog-title">{t("dlg_conflictHead")}</h2>
+        <p className="dialog-sub">{t("dlg_conflictSub")}</p>
 
         <div className="conflict-quick">
-          <span className="conflict-quick-label">Terapkan ke semua:</span>
+          <span className="conflict-quick-label">{t("dlg_applyAll")}</span>
           <button type="button" className="mini-btn" onClick={() => setAll("replace")}>
-            Gantikan
+            {t("dlg_replace")}
           </button>
           <button type="button" className="mini-btn" onClick={() => setAll("skip")}>
-            Lewati
+            {t("dlg_skip")}
           </button>
           <button type="button" className="mini-btn" onClick={() => setAll("both")}>
-            Biarkan keduanya
+            {t("dlg_keepBoth")}
           </button>
         </div>
 
@@ -55,19 +57,19 @@ export function ConflictDialog({ items, onResolve }: Props) {
                   {lastSegment(it.src)}
                 </div>
                 <div className="conflict-paths">
-                  <span>Sumber: {it.src}</span>
-                  <span>Tujuan: {it.dest}</span>
+                  <span>{t("dlg_source")} {it.src}</span>
+                  <span>{t("dlg_dest")} {it.dest}</span>
                 </div>
               </div>
               <select
                 className="conflict-select"
                 value={decisions[it.src] ?? "both"}
-                aria-label={`Tindakan untuk ${lastSegment(it.src)}`}
+                aria-label={t("dlg_actionFor", { name: lastSegment(it.src) })}
                 onChange={(e) => setOne(it.src, e.target.value as CopyDecision)}
               >
-                <option value="both">Biarkan keduanya</option>
-                <option value="replace">Gantikan</option>
-                <option value="skip">Lewati</option>
+                <option value="both">{t("dlg_keepBoth")}</option>
+                <option value="replace">{t("dlg_replace")}</option>
+                <option value="skip">{t("dlg_skip")}</option>
               </select>
             </div>
           ))}
@@ -76,10 +78,10 @@ export function ConflictDialog({ items, onResolve }: Props) {
         <div className="dialog-actions">
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={() => onResolve(null)}>
-            Batal
+            {t("cancel")}
           </button>
           <button type="button" className="dialog-btn primary" onClick={() => onResolve(decisions)}>
-            Lanjutkan
+            {t("dlg_continue")}
           </button>
         </div>
       </div>

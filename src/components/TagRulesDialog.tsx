@@ -1,5 +1,6 @@
 import type { TagDef } from "../meta";
 import { G, Icon, MSym } from "../icons";
+import { useTranslate, type MsgKey } from "../i18n";
 
 export interface TagRule {
   id: string;
@@ -19,19 +20,20 @@ interface Props {
   onClose: () => void;
 }
 
-const KIND_LABEL: Record<TagRule["kind"], string> = {
-  contains: "Nama mengandung",
-  ext: "Ekstensi",
-  regex: "Regex pada nama",
+const KIND_LABEL: Record<TagRule["kind"], MsgKey> = {
+  contains: "dlg_ruleContains",
+  ext: "dlg_ruleExt",
+  regex: "dlg_ruleRegex",
 };
 
-const KIND_PLACEHOLDER: Record<TagRule["kind"], string> = {
-  contains: "mis. pantai, IMG_, 2026",
-  ext: "mis. jpg, png (pisahkan koma)",
-  regex: "mis. ^IMG_\\d+$",
+const KIND_PLACEHOLDER: Record<TagRule["kind"], MsgKey> = {
+  contains: "dlg_rulePhContains",
+  ext: "dlg_rulePhExt",
+  regex: "dlg_rulePhRegex",
 };
 
 export function TagRulesDialog({ rules, tags, autoApply, onAutoApply, onChange, onApplyNow, onClose }: Props) {
+  const t = useTranslate();
   const patch = (id: string, p: Partial<TagRule>) =>
     onChange(rules.map((r) => (r.id === id ? { ...r, ...p } : r)));
 
@@ -57,16 +59,16 @@ export function TagRulesDialog({ rules, tags, autoApply, onAutoApply, onChange, 
       <div
         className="dialog props-dialog batch-dialog"
         role="dialog"
-        aria-label="Aturan tag otomatis"
+        aria-label={t("dlg_tagRulesTitle")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <MSym name="sell" size={30} />
           <div className="props-titlebox">
-            <div className="props-name">Aturan tag otomatis</div>
-            <div className="props-sub">Tag ditambahkan otomatis bila nama berkas cocok dengan pola</div>
+            <div className="props-name">{t("dlg_tagRulesTitle")}</div>
+            <div className="props-sub">{t("dlg_tagRulesSub")}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
@@ -74,8 +76,7 @@ export function TagRulesDialog({ rules, tags, autoApply, onAutoApply, onChange, 
         <div className="tagrules-list">
           {rules.length === 0 && (
             <p className="fopt-note" style={{ marginLeft: 0 }}>
-              Belum ada aturan. Contoh: nama mengandung “pantai” → tag <em>Sedang berjalan</em>; ekstensi “jpg” → tag
-              karya baru.
+              {t("dlg_ruleEmpty")}
             </p>
           )}
           {rules.map((r) => (
@@ -84,16 +85,16 @@ export function TagRulesDialog({ rules, tags, autoApply, onAutoApply, onChange, 
                 type="checkbox"
                 checked={r.enabled}
                 onChange={(e) => patch(r.id, { enabled: e.target.checked })}
-                aria-label="Aktifkan aturan"
+                aria-label={t("dlg_enableRule")}
               />
               <select
                 value={r.kind}
                 onChange={(e) => patch(r.id, { kind: e.target.value as TagRule["kind"] })}
-                aria-label="Jenis pola"
+                aria-label={t("dlg_ruleKindAria")}
               >
                 {(Object.keys(KIND_LABEL) as TagRule["kind"][]).map((k) => (
                   <option key={k} value={k}>
-                    {KIND_LABEL[k]}
+                    {t(KIND_LABEL[k])}
                   </option>
                 ))}
               </select>
@@ -101,15 +102,15 @@ export function TagRulesDialog({ rules, tags, autoApply, onAutoApply, onChange, 
                 className="tagrules-pattern"
                 value={r.pattern}
                 spellCheck={false}
-                placeholder={KIND_PLACEHOLDER[r.kind]}
+                placeholder={t(KIND_PLACEHOLDER[r.kind])}
                 onChange={(e) => patch(r.id, { pattern: e.target.value })}
-                aria-label="Pola"
+                aria-label={t("dlg_patternAria")}
               />
               <span className="tagrules-arrow">→</span>
               <select
                 value={r.tagId}
                 onChange={(e) => patch(r.id, { tagId: e.target.value })}
-                aria-label="Tag yang ditambahkan"
+                aria-label={t("dlg_addedTagAria")}
               >
                 {tags.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -120,7 +121,7 @@ export function TagRulesDialog({ rules, tags, autoApply, onAutoApply, onChange, 
               <button
                 type="button"
                 className="pane-close"
-                title="Hapus aturan"
+                title={t("dlg_deleteRule")}
                 onClick={() => onChange(rules.filter((x) => x.id !== r.id))}
               >
                 <MSym name="delete" size={16} />
@@ -130,24 +131,24 @@ export function TagRulesDialog({ rules, tags, autoApply, onAutoApply, onChange, 
         </div>
 
         <button type="button" className="dialog-btn" onClick={addRule} disabled={tags.length === 0}>
-          + Tambah aturan
+          {t("dlg_addRule")}
         </button>
 
         <label className="fopt-row" style={{ marginTop: 10 }}>
           <input type="checkbox" checked={autoApply} onChange={(e) => onAutoApply(e.target.checked)} />
-          Terapkan otomatis setiap kali folder dibuka
+          {t("dlg_autoApply")}
         </label>
         <p className="fopt-note" style={{ marginLeft: 0 }}>
-          Aturan hanya menambahkan tag (tidak pernah menghapus). Tag yang sudah ada pada berkas tidak diduplikasi.
+          {t("dlg_ruleNote")}
         </p>
 
         <div className="dialog-actions">
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={onApplyNow} disabled={!rules.some((r) => r.enabled)}>
-            Terapkan ke folder ini sekarang
+            {t("dlg_applyNow")}
           </button>
           <button type="button" className="dialog-btn primary" onClick={onClose}>
-            Selesai
+            {t("done")}
           </button>
         </div>
       </div>

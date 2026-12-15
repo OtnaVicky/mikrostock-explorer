@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslate } from "../i18n";
 import { G, Icon } from "../icons";
 
 export interface MappedDrive {
@@ -29,6 +30,7 @@ export function NetworkDriveDialog({
   onDisconnect,
   onClose,
 }: Props) {
+  const t = useTranslate();
   const [letter, setLetter] = useState(freeLetters[0] ?? "Z");
   const [unc, setUnc] = useState("");
   const [useCreds, setUseCreds] = useState(false);
@@ -56,7 +58,7 @@ export function NetworkDriveDialog({
     setStatus("");
     const target = unc.trim();
     if (!/^\\\\[^\\]+\\[^\\]+/.test(target)) {
-      setError("Alamat folder harus berbentuk \\\\server\\share.");
+      setError(t("dlg_uncFormat"));
       return;
     }
     setBusy(true);
@@ -68,11 +70,11 @@ export function NetworkDriveDialog({
         password: useCreds && password ? password : undefined,
         persistent,
       });
-      setStatus(`Drive ${letter}: terhubung ke ${target}.`);
+      setStatus(`${t("toast_driveConnected", { letter, unc: target })}.`)
       setPassword("");
       void refreshMapped();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal menghubungkan drive jaringan.");
+      setError(e instanceof Error ? e.message : t("dlg_netConnectFailed"));
     } finally {
       setBusy(false);
     }
@@ -84,10 +86,10 @@ export function NetworkDriveDialog({
     setBusy(true);
     try {
       await onDisconnect(l);
-      setStatus(`Drive ${l}: diputuskan.`);
+      setStatus(t("toast_driveDisconnected", { letter: l }));
       void refreshMapped();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memutuskan drive jaringan.");
+      setError(e instanceof Error ? e.message : t("dlg_netDisconnectFailed"));
     } finally {
       setBusy(false);
     }
@@ -103,22 +105,22 @@ export function NetworkDriveDialog({
       <div
         className="dialog props-dialog batch-dialog"
         role="dialog"
-        aria-label="Drive jaringan"
+        aria-label={t("dlg_netDrive")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <Icon g={G.folderOpen} size={30} />
           <div className="props-titlebox">
-            <div className="props-name">Drive Jaringan</div>
-            <div className="props-sub">Petakan atau putuskan drive jaringan</div>
+            <div className="props-name">{t("dlg_netDrive")}</div>
+            <div className="props-sub">{t("dlg_netDriveSub")}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose} disabled={busy}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose} disabled={busy}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
 
         <div className="dialog-field">
-          <span>Drive:</span>
+          <span>{t("dlg_drive")}</span>
           <select value={letter} onChange={(e) => setLetter(e.target.value)} disabled={busy || !freeLetters.length}>
             {freeLetters.map((l) => (
               <option key={l} value={l}>
@@ -128,7 +130,7 @@ export function NetworkDriveDialog({
           </select>
         </div>
         <div className="dialog-field">
-          <span>Folder:</span>
+          <span>{t("dlg_folderLabel")}</span>
           <input
             value={unc}
             spellCheck={false}
@@ -140,22 +142,22 @@ export function NetworkDriveDialog({
 
         <label className="fopt-row">
           <input type="checkbox" checked={useCreds} onChange={(e) => setUseCreds(e.target.checked)} disabled={busy} />
-          Sambungkan dengan kredensial berbeda
+          {t("dlg_diffCred")}
         </label>
         {useCreds && (
           <>
             <div className="dialog-field">
-              <span>Nama pengguna:</span>
+              <span>{t("dlg_username")}</span>
               <input
                 value={user}
                 spellCheck={false}
-                placeholder="mis. DOMAIN\user atau user"
+                placeholder={t("dlg_userExample")}
                 onChange={(e) => setUser(e.target.value)}
                 disabled={busy}
               />
             </div>
             <div className="dialog-field">
-              <span>Kata sandi:</span>
+              <span>{t("dlg_password")}</span>
               <input
                 type="password"
                 value={password}
@@ -172,7 +174,7 @@ export function NetworkDriveDialog({
             onChange={(e) => setPersistent(e.target.checked)}
             disabled={busy}
           />
-          Sambungkan ulang saat masuk Windows
+          {t("dlg_reconnectLogin")}
         </label>
 
         {error && <div className="wizard-status bad">{error}</div>}
@@ -181,7 +183,7 @@ export function NetworkDriveDialog({
         <div className="dialog-actions">
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={onClose} disabled={busy}>
-            Batal
+            {t("cancel")}
           </button>
           <button
             type="button"
@@ -189,17 +191,17 @@ export function NetworkDriveDialog({
             onClick={() => void submitMap()}
             disabled={busy || !freeLetters.length}
           >
-            {busy ? "Menghubungkan…" : "Sambungkan"}
+            {busy ? t("dlg_connecting") : t("dlg_connect")}
           </button>
         </div>
 
         <div className="fopt-group" style={{ marginTop: 14 }}>
           <div className="props-name" style={{ fontSize: 13, marginBottom: 6 }}>
-            Drive jaringan terpetakan
+            {t("dlg_netMapped")}
           </div>
           {mapped.length === 0 ? (
             <p className="fopt-note" style={{ marginLeft: 0 }}>
-              Belum ada drive jaringan yang terpetakan.
+              {t("dlg_netNone")}
             </p>
           ) : (
             mapped.map((d) => (
@@ -214,7 +216,7 @@ export function NetworkDriveDialog({
                   disabled={busy}
                   onClick={() => void submitDisconnect(d.letter)}
                 >
-                  Putuskan
+                  {t("dlg_disconnect")}
                 </button>
               </div>
             ))

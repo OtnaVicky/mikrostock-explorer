@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslate } from "../i18n";
 import { G, Icon, MSym } from "../icons";
 
 interface Props {
@@ -23,6 +24,7 @@ const parentDir = (p: string) => {
 };
 
 export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onClose }: Props) {
+  const t = useTranslate();
   const [mode, setMode] = useState<"exact" | "similar">("exact");
   const [threshold, setThreshold] = useState(10);
   const [phase, setPhase] = useState<"scanning" | "done" | "error">("scanning");
@@ -42,7 +44,7 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
       setChecked(new Set(r.groups.flatMap((g) => g.files.slice(1))));
       setPhase("done");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Pemindaian gagal.");
+      setError(e instanceof Error ? e.message : t("dlg_scanFailed"));
       setPhase("error");
     }
   }, [onScan, onScanSimilar, mode, threshold]);
@@ -100,21 +102,21 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
       <div
         className="dialog props-dialog dup-dialog"
         role="dialog"
-        aria-label="Cari file duplikat"
+        aria-label={t("dlg_duplicates")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <MSym name="content_copy" size={30} />
           <div className="props-titlebox">
-            <div className="props-name">Cari file duplikat</div>
+            <div className="props-name">{t("dlg_duplicates")}</div>
             <div className="props-sub">{rootLabel}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose} disabled={busy}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose} disabled={busy}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
 
-        <div className="fopt-group" role="tablist" aria-label="Mode pemindaian duplikat">
+        <div className="fopt-group" role="tablist" aria-label={t("dlg_dupMode")}>
           <label className="fopt-row" style={{ marginTop: 0 }}>
             <input
               type="radio"
@@ -122,7 +124,7 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
               checked={mode === "exact"}
               onChange={() => setMode("exact")}
             />
-            Duplikat persis (hash SHA-256)
+            {t("dlg_dupExact")}
           </label>
           <label className="fopt-row">
             <input
@@ -131,15 +133,15 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
               checked={mode === "similar"}
               onChange={() => setMode("similar")}
             />
-            Gambar mirip (perceptual hash)
+            {t("dlg_dupSimilar")}
           </label>
           {mode === "similar" && (
             <label className="fopt-row">
-              Kemiripan:
+              {t("dlg_dupSimilarity")}
               <select value={threshold} onChange={(e) => setThreshold(Number(e.target.value))}>
-                <option value={5}>Sangat mirip (jarak ≤ 5)</option>
-                <option value={10}>Mirip (jarak ≤ 10)</option>
-                <option value={16}>Longgar (jarak ≤ 16)</option>
+                <option value={5}>{t("dlg_dupVerySimilar")}</option>
+                <option value={10}>{t("dlg_dupSimilarOpt")}</option>
+                <option value={16}>{t("dlg_dupLoose")}</option>
               </select>
             </label>
           )}
@@ -148,7 +150,7 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
         {phase === "scanning" && (
           <div className="dup-status">
             <MSym name="progress_activity" size={18} />{" "}
-            {mode === "similar" ? "Memindai gambar dan menghitung perceptual hash…" : "Memindai file dan menghitung hash isi…"}
+            {mode === "similar" ? t("dlg_dupScanningSimilar") : t("dlg_dupScanning")}
           </div>
         )}
 
@@ -158,10 +160,10 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
             <div className="dialog-actions">
               <div className="dialog-gap" />
               <button type="button" className="dialog-btn" onClick={onClose}>
-                Tutup
+                {t("close")}
               </button>
               <button type="button" className="dialog-btn primary" onClick={() => void scan()}>
-                Coba lagi
+                {t("dlg_retry")}
               </button>
             </div>
           </>
@@ -170,21 +172,21 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
         {phase === "done" && (
           <>
             <dl className="props-rows">
-              <dt>File dipindai</dt>
+              <dt>{t("dlg_scannedFiles")}</dt>
               <dd>{scanned}</dd>
-              <dt>Grup duplikat</dt>
+              <dt>{t("dlg_dupGroups")}</dt>
               <dd>{groups.length}</dd>
-              <dt>Ruang terbuang</dt>
+              <dt>{t("dlg_wastedSpace")}</dt>
               <dd>{fmtBytes(totalWasted)}</dd>
-              <dt>Terpilih</dt>
+              <dt>{t("dlg_selected")}</dt>
               <dd>
-                {selectedPaths.length} file ({fmtBytes(selectedBytes)})
+                {t("status_items", { count: selectedPaths.length })} ({fmtBytes(selectedBytes)})
               </dd>
             </dl>
 
             {groups.length === 0 ? (
               <p className="fopt-note" style={{ marginLeft: 0, marginTop: 12 }}>
-                Tidak ditemukan file duplikat di folder ini.
+                {t("dlg_noDuplicates")}
               </p>
             ) : (
               <div className="dup-scroll">
@@ -192,24 +194,23 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
                   <div key={g.hash} className="dup-group">
                     <div className="dup-group-head">
                       <span className="dup-hash">#{g.hash.slice(0, 8)}</span>
-                      {g.maxDist != null && <span className="dup-hash">jarak ≤ {g.maxDist}</span>}
+                      {g.maxDist != null && <span className="dup-hash">{t("dlg_distance", { dist: g.maxDist })}</span>}
                       <span>
-                        {fmtBytes(g.size)} × {g.files.length} salinan — terbuang{" "}
-                        {fmtBytes(g.size * (g.files.length - 1))}
+                        {t("dlg_copiesWasted", { size: fmtBytes(g.size), count: g.files.length, wasted: fmtBytes(g.size * (g.files.length - 1)) })}
                       </span>
                       <span className="dialog-gap" />
                       <button type="button" className="dup-mini-btn" onClick={() => setGroupChecked(g, "all")}>
-                        Semua
+                        {t("chip_all")}
                       </button>
                       <button
                         type="button"
                         className="dup-mini-btn"
                         onClick={() => setGroupChecked(g, "except-first")}
                       >
-                        Kecuali pertama
+                        {t("dlg_exceptFirst")}
                       </button>
                       <button type="button" className="dup-mini-btn" onClick={() => setGroupChecked(g, "none")}>
-                        Tidak ada
+                        {t("dlg_none")}
                       </button>
                     </div>
                     {g.files.map((f) => (
@@ -237,13 +238,13 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
                 className="dialog-btn"
                 disabled={busy}
                 onClick={() => void scan()}
-                title="Pindai ulang"
+                title={t("dlg_rescan")}
               >
-                Pindai ulang
+                {t("dlg_rescan")}
               </button>
               <div className="dialog-gap" />
               <button type="button" className="dialog-btn" onClick={onClose} disabled={busy}>
-                Tutup
+                {t("close")}
               </button>
               <button
                 type="button"
@@ -251,7 +252,7 @@ export function DuplicateDialog({ rootLabel, onScan, onScanSimilar, onTrash, onC
                 disabled={!selectedPaths.length || busy}
                 onClick={() => void trash()}
               >
-                {busy ? "Memindahkan…" : `Pindahkan ${selectedPaths.length || ""} ke Recycle Bin`}
+                {busy ? t("dlg_moving") : t("dlg_moveToBin", { count: selectedPaths.length })}
               </button>
             </div>
           </>

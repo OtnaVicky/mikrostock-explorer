@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslate } from "../i18n";
 import { G, Icon, MSym } from "../icons";
 import { TAG_COLORS, TAG_ICON_GROUPS, type TagDef } from "../meta";
 import { TagChip } from "./Chip";
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function TagDialog({ initial, defaultColor, onSave, onDelete, onClose }: Props) {
+  const t = useTranslate();
   const [name, setName] = useState(initial?.name ?? "");
   const [icon, setIcon] = useState(initial?.icon ?? "label");
   const [color, setColor] = useState(initial?.color ?? defaultColor ?? TAG_COLORS[0]);
@@ -21,7 +23,7 @@ export function TagDialog({ initial, defaultColor, onSave, onDelete, onClose }: 
   const trimmed = name.trim();
   const preview: TagDef = {
     id: initial?.id ?? "preview",
-    name: trimmed || "Nama tag",
+    name: trimmed || t("dlg_tagName"),
     icon,
     color,
     custom: true,
@@ -46,21 +48,21 @@ export function TagDialog({ initial, defaultColor, onSave, onDelete, onClose }: 
     >
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="tag-dialog-title">
         <h2 className="dialog-title" id="tag-dialog-title">
-          {initial ? "Ubah tag" : "Tag baru"}
+          {initial ? t("dlg_editTag") : t("dlg_newTagTitle")}
         </h2>
-        <p className="dialog-sub">Beri nama, ikon, dan warna supaya mudah dikenali.</p>
+        <p className="dialog-sub">{t("dlg_tagDialogSub")}</p>
 
         <div className="dialog-preview">
           <TagChip tag={preview} />
         </div>
 
         <label className="dialog-field">
-          <span>Nama</span>
+          <span>{t("sort_name")}</span>
           <input
             autoFocus
             value={name}
             maxLength={28}
-            placeholder="Contoh: Revisi klien"
+            placeholder={t("dlg_tagExample")}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") save();
@@ -69,7 +71,7 @@ export function TagDialog({ initial, defaultColor, onSave, onDelete, onClose }: 
         </label>
 
         <div className="dialog-field">
-          <span>Ikon</span>
+          <span>{t("dlg_icon")}</span>
           <div className="icon-groups">
             {TAG_ICON_GROUPS.map((g, i) => (
               <button
@@ -98,7 +100,7 @@ export function TagDialog({ initial, defaultColor, onSave, onDelete, onClose }: 
         </div>
 
         <div className="dialog-field">
-          <span>Warna</span>
+          <span>{t("dlg_color")}</span>
           <div className="color-grid">
             {TAG_COLORS.map((c) => (
               <button
@@ -110,7 +112,7 @@ export function TagDialog({ initial, defaultColor, onSave, onDelete, onClose }: 
                 onClick={() => setColor(c)}
               />
             ))}
-            <label className="color-custom" title="Warna khusus">
+            <label className="color-custom" title={t("dlg_colorCustom")}>
               <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
               <MSym name="palette" size={15} />
             </label>
@@ -121,15 +123,15 @@ export function TagDialog({ initial, defaultColor, onSave, onDelete, onClose }: 
           {initial && onDelete && (
             <button type="button" className="dialog-btn danger" onClick={() => onDelete(initial.id)}>
               <Icon g={G.delete} size={14} />
-              <span>Hapus</span>
+              <span>{t("cmd_delete")}</span>
             </button>
           )}
           <span className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={onClose}>
-            Batal
+            {t("cancel")}
           </button>
           <button type="button" className="dialog-btn primary" disabled={!trimmed} onClick={save}>
-            Simpan
+            {t("save")}
           </button>
         </div>
       </div>

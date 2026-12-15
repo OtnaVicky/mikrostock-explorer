@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTranslate } from "../i18n";
 import type { FsItem } from "../data";
 import { G, Icon, MSym } from "../icons";
 
@@ -25,6 +26,7 @@ const splitName = (item: FsItem): { base: string; ext: string } => {
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function BatchRenameDialog({ items, onApply, onClose }: Props) {
+  const t = useTranslate();
   const [mode, setMode] = useState<"replace" | "enumerate" | "exifdate">("replace");
   const [exifTemplate, setExifTemplate] = useState("{YYYY}-{MM}-{DD}_{hh}{mm}{ss}_{original}");
   const [exifTs, setExifTs] = useState<Record<string, number>>({});
@@ -76,7 +78,7 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
       try {
         regex = new RegExp(useRegex ? find : escapeRegExp(find), caseSensitive ? "g" : "gi");
       } catch {
-        regErr = "Pola regex tidak valid.";
+        regErr = t("dlg_regexInvalid");
       }
     }
     const seen = new Map<string, number>();
@@ -109,11 +111,11 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
       const newName = ext ? `${newBase}.${ext}` : newBase;
       const changed = changedOf(item, newName);
       let err: string | null = null;
-      if (!newBase.trim()) err = "Nama kosong";
-      else if (/[/\\:*?"<>|]/.test(newName)) err = "Karakter tidak valid";
+      if (!newBase.trim()) err = t("dlg_emptyName");
+      else if (/[/\\:*?"<>|]/.test(newName)) err = t("dlg_invalidChars");
       const key = newName.toLowerCase();
       if (!err && changed) {
-        if (seen.has(key)) err = "Bentrok dengan baris lain";
+        if (seen.has(key)) err = t("dlg_nameConflict");
         else seen.set(key, idx);
       }
       return { item, newName, changed, error: err };
@@ -141,7 +143,7 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
       await onApply(applyPairs.map((r) => ({ src: r.item.absPath!, name: r.newName })));
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal mengganti nama. Ada nama yang bentrok dengan file yang sudah ada.");
+      setError(e instanceof Error ? e.message : t("dlg_renameFailed"));
       setBusy(false);
     }
   };
@@ -156,66 +158,66 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
       <div
         className="dialog props-dialog batch-dialog"
         role="dialog"
-        aria-label="Ganti nama banyak item"
+        aria-label={t("dlg_batchRename")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <MSym name="drive_file_rename_outline" size={30} />
           <div className="props-titlebox">
-            <div className="props-name">Ganti nama banyak item</div>
-            <div className="props-sub">{items.length} item terpilih</div>
+            <div className="props-name">{t("dlg_batchRename")}</div>
+            <div className="props-sub">{t("status_selected", { count: items.length })}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose} disabled={busy}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose} disabled={busy}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
 
-        <div className="fopt-group" role="tablist" aria-label="Mode ganti nama">
+        <div className="fopt-group" role="tablist" aria-label={t("dlg_batchMode")}>
           <label className="fopt-row" style={{ marginTop: 0 }}>
             <input type="radio" name="batch-mode" checked={mode === "replace"} onChange={() => setMode("replace")} />
-            Cari dan ganti teks pada nama
+            {t("dlg_batchReplace")}
           </label>
           <label className="fopt-row">
             <input type="radio" name="batch-mode" checked={mode === "enumerate"} onChange={() => setMode("enumerate")} />
-            Beri nomor berurutan dari templat
+            {t("dlg_batchEnumerate")}
           </label>
           <label className="fopt-row">
             <input type="radio" name="batch-mode" checked={mode === "exifdate"} onChange={() => setMode("exifdate")} />
-            Berdasarkan tanggal EXIF foto
+            {t("dlg_batchExif")}
           </label>
         </div>
 
         {mode === "replace" ? (
           <>
             <div className="dialog-field">
-              <span>Cari:</span>
-              <input value={find} spellCheck={false} placeholder="Teks yang dicari pada nama file…" onChange={(e) => setFind(e.target.value)} />
+              <span>{t("dlg_find")}</span>
+              <input value={find} spellCheck={false} placeholder={t("dlg_findPh")} onChange={(e) => setFind(e.target.value)} />
             </div>
             <div className="dialog-field">
-              <span>Ganti dengan:</span>
-              <input value={replace} spellCheck={false} placeholder="Teks pengganti ($1, $2… bila regex)" onChange={(e) => setReplace(e.target.value)} />
+              <span>{t("dlg_replaceWith")}</span>
+              <input value={replace} spellCheck={false} placeholder={t("dlg_replacePh")} onChange={(e) => setReplace(e.target.value)} />
             </div>
             <label className="fopt-row">
               <input type="checkbox" checked={useRegex} onChange={(e) => setUseRegex(e.target.checked)} />
-              Gunakan pola regex (grup: $1, $2, …)
+              {t("dlg_useRegex")}
             </label>
             <label className="fopt-row">
               <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} />
-              Bedakan huruf besar/kecil
+              {t("dlg_caseSensitive")}
             </label>
           </>
         ) : mode === "enumerate" ? (
           <>
             <div className="dialog-field">
-              <span>Templat nama:</span>
+              <span>{t("dlg_templateName")}</span>
               <input value={template} spellCheck={false} onChange={(e) => setTemplate(e.target.value)} />
               <p className="fopt-note" style={{ marginLeft: 0 }}>
-                Token: {"{n}"} = nomor urut, {"{original}"} = nama lama (tanpa ekstensi).
+                {t("dlg_templateToken")}
               </p>
             </div>
             <div className="wizard-loc-row">
               <label className="batch-num-label">
-                Mulai dari
+                {t("dlg_startFrom")}
                 <input
                   type="number"
                   value={startNum}
@@ -224,12 +226,12 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
                 />
               </label>
               <label className="batch-num-label">
-                Nol di depan
+                {t("dlg_pad")}
                 <select value={pad} onChange={(e) => setPad(Number(e.target.value))}>
-                  <option value={0}>Tidak ada</option>
-                  <option value={2}>2 digit (01)</option>
-                  <option value={3}>3 digit (001)</option>
-                  <option value={4}>4 digit (0001)</option>
+                  <option value={0}>{t("dlg_none")}</option>
+                  <option value={2}>{t("dlg_pad2")}</option>
+                  <option value={3}>{t("dlg_pad3")}</option>
+                  <option value={4}>{t("dlg_pad4")}</option>
                 </select>
               </label>
             </div>
@@ -237,32 +239,30 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
         ) : (
           <>
             <div className="dialog-field">
-              <span>Templat tanggal:</span>
+              <span>{t("dlg_templateDate")}</span>
               <input value={exifTemplate} spellCheck={false} onChange={(e) => setExifTemplate(e.target.value)} />
               <p className="fopt-note" style={{ marginLeft: 0 }}>
-                Token: {"{YYYY} {MM} {DD} {hh} {mm} {ss}"} dari EXIF DateTimeOriginal, {"{original}"} = nama lama,{" "}
-                {"{n}"} = nomor urut.
-                {exifLoading ? " Membaca EXIF…" : ""}
+                {t("dlg_exifToken")} {exifLoading ? ` ${t("dlg_readingExif")}` : ""}
               </p>
             </div>
             <div className="dialog-field">
-              <span>Preset:</span>
+              <span>{t("dlg_preset")}</span>
               <select
                 value=""
                 onChange={(e) => {
                   if (e.target.value) setExifTemplate(e.target.value);
                 }}
               >
-                <option value="">Pilih preset…</option>
+                <option value="">{t("dlg_choosePreset")}</option>
                 <option value="{YYYY}-{MM}-{DD}_{hh}{mm}{ss}_{original}">2026-12-13_143022_asli</option>
                 <option value="IMG_{YYYY}{MM}{DD}_{hh}{mm}{ss}_{n}">IMG_20261213_143022_1</option>
                 <option value="{YYYY}{MM}{DD} - {original}">{`20261213 - asli`}</option>
-                <option value="{YYYY}-{MM}-{DD}">{`2026-12-13 (tanggal saja)`}</option>
+                <option value="{YYYY}-{MM}-{DD}">{t("dlg_exifDateOnly")}</option>
               </select>
             </div>
             <div className="wizard-loc-row">
               <label className="batch-num-label">
-                Mulai dari
+                {t("dlg_startFrom")}
                 <input
                   type="number"
                   value={startNum}
@@ -271,18 +271,17 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
                 />
               </label>
               <label className="batch-num-label">
-                Nol di depan
+                {t("dlg_pad")}
                 <select value={pad} onChange={(e) => setPad(Number(e.target.value))}>
-                  <option value={0}>Tidak ada</option>
-                  <option value={2}>2 digit (01)</option>
-                  <option value={3}>3 digit (001)</option>
-                  <option value={4}>4 digit (0001)</option>
+                  <option value={0}>{t("dlg_none")}</option>
+                  <option value={2}>{t("dlg_pad2")}</option>
+                  <option value={3}>{t("dlg_pad3")}</option>
+                  <option value={4}>{t("dlg_pad4")}</option>
                 </select>
               </label>
             </div>
             <p className="fopt-note" style={{ marginLeft: 0 }}>
-              Foto tanpa EXIF memakai tanggal modifikasi file. Gabungkan {"{original}"} atau {"{n}"} bila beberapa foto
-              berbagi detik yang sama agar tidak bentrok.
+              {t("dlg_exifFallbackNote")}
             </p>
           </>
         )}
@@ -290,7 +289,7 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
         {regexError && <div className="wizard-status bad">{regexError}</div>}
         {error && <div className="wizard-status bad">{error}</div>}
 
-        <div className="batch-list" aria-label="Pratinjau nama baru">
+        <div className="batch-list" aria-label={t("dlg_previewNew")}>
           {rows.map((r) => (
             <div key={r.item.id} className={`batch-row${r.changed ? " changed" : ""}`}>
               <input
@@ -298,7 +297,7 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
                 checked={checked.has(r.item.id)}
                 disabled={!r.changed}
                 onChange={() => toggle(r.item.id)}
-                aria-label={`Pilih ${r.item.name}`}
+                aria-label={t("dlg_selectItem", { name: r.item.name })}
               />
               <span className="batch-old">{r.item.name}</span>
               <span className="batch-arrow">→</span>
@@ -310,11 +309,11 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
 
         <div className="dialog-actions">
           <span className="batch-summary">
-            {applyPairs.length} dari {rows.length} item akan diganti namanya
+            {t("dlg_summaryRename", { applied: applyPairs.length, total: rows.length })}
           </span>
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={onClose} disabled={busy}>
-            Batal
+            {t("cancel")}
           </button>
           <button
             type="button"
@@ -322,7 +321,7 @@ export function BatchRenameDialog({ items, onApply, onClose }: Props) {
             disabled={!applyPairs.length || blockingError || busy}
             onClick={() => void apply()}
           >
-            {busy ? "Mengganti…" : "Ganti nama"}
+            {busy ? t("dlg_renaming") : t("cmd_rename")}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { fmtSize } from "../format";
 import { G, Icon, MSym } from "../icons";
+import { useTranslate } from "../i18n";
 
 export type UpdateState =
   | { kind: "available"; version: string; releaseNotes: string }
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function UpdateDialog({ state, onDownload, onCancelDownload, onInstall, onClose }: Props) {
+  const t = useTranslate();
   return (
     <div
       className="dialog-scrim"
@@ -25,22 +27,22 @@ export function UpdateDialog({ state, onDownload, onCancelDownload, onInstall, o
       <div
         className="dialog props-dialog update-dialog"
         role="dialog"
-        aria-label="Pembaruan aplikasi"
+        aria-label={t("dlg_updateTitle")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <MSym name="autorenew" size={30} />
           <div className="props-titlebox">
             <div className="props-name">
-              {state.kind === "ready" ? "Pembaruan siap dipasang" : "Pembaruan tersedia"}
+              {state.kind === "ready" ? t("dlg_updateReady") : t("dlg_updateAvailable")}
             </div>
             <div className="props-sub">
-              {state.kind === "available" && `Versi ${state.version} telah tersedia`}
-              {state.kind === "downloading" && "Mengunduh pembaruan…"}
-              {state.kind === "ready" && "Unduhan selesai"}
+              {state.kind === "available" && t("dlg_updateVersion", { version: state.version })}
+              {state.kind === "downloading" && t("dlg_updating")}
+              {state.kind === "ready" && t("dlg_downloadDone")}
             </div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
@@ -51,10 +53,10 @@ export function UpdateDialog({ state, onDownload, onCancelDownload, onInstall, o
             <div className="dialog-actions">
               <div className="dialog-gap" />
               <button type="button" className="dialog-btn" onClick={onClose}>
-                Nanti saja
+                {t("dlg_later")}
               </button>
               <button type="button" className="dialog-btn primary" onClick={onDownload}>
-                Unduh
+                {t("dlg_download")}
               </button>
             </div>
           </>
@@ -66,12 +68,12 @@ export function UpdateDialog({ state, onDownload, onCancelDownload, onInstall, o
               <span style={{ width: `${Math.round(state.percent)}%` }} />
             </div>
             <div className="copy-progress-meta">
-              {fmtSize(state.transferred)} dari {fmtSize(state.total)} · {Math.round(state.percent)}%
+              {t("dlg_ofSize", { from: fmtSize(state.transferred), to: fmtSize(state.total) })} · {Math.round(state.percent)}%
             </div>
             <div className="dialog-actions">
               <div className="dialog-gap" />
               <button type="button" className="dialog-btn" onClick={onCancelDownload}>
-                Batalkan unduhan
+                {t("dlg_cancelDownload")}
               </button>
             </div>
           </>
@@ -80,16 +82,15 @@ export function UpdateDialog({ state, onDownload, onCancelDownload, onInstall, o
         {state.kind === "ready" && (
           <>
             <p className="dialog-sub">
-              Mikrostock Explorer akan ditutup dan diperbarui ke versi terbaru. Pastikan pekerjaan Anda sudah
-              disimpan.
+              {t("dlg_updateRestartNote")}
             </p>
             <div className="dialog-actions">
               <div className="dialog-gap" />
               <button type="button" className="dialog-btn" onClick={onClose}>
-                Nanti saja
+                {t("dlg_later")}
               </button>
               <button type="button" className="dialog-btn primary" onClick={onInstall}>
-                Mulai ulang &amp; pasang
+                {t("dlg_restartInstall")}
               </button>
             </div>
           </>

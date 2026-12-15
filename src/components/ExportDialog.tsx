@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslate } from "../i18n";
 import { STOCK_PROFILES } from "../fs";
 import { G, Icon, MSym } from "../icons";
 
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Props) {
+  const t = useTranslate();
   const [format, setFormat] = useState<"csv" | "json" | "stock">("csv");
   const [profileId, setProfileId] = useState("generic");
   const [scope, setScope] = useState<"folder" | "selected">("folder");
@@ -45,22 +47,22 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
       <div
         className="dialog props-dialog export-dialog"
         role="dialog"
-        aria-label="Ekspor metadata"
+        aria-label={t("dlg_export")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <MSym name="download" size={30} />
           <div className="props-titlebox">
-            <div className="props-name">Ekspor metadata</div>
-            <div className="props-sub">Salin katalog tag, label, dan komentar ke file</div>
+            <div className="props-name">{t("dlg_export")}</div>
+            <div className="props-sub">{t("dlg_exportSub")}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
 
         <div className="dialog-field">
-          <span>Format</span>
+          <span>{t("dlg_format")}</span>
           <div className="fopt-group">
             <label className="fopt-row" style={{ marginTop: 0 }}>
               <input
@@ -69,7 +71,7 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
                 checked={format === "csv"}
                 onChange={() => setFormat("csv")}
               />
-              CSV (Excel) — kolom: Nama, Path, Jenis, Ukuran, TanggalDiubah, Tag, Label, Komentar
+              {t("dlg_formatCsv")}
             </label>
             <label className="fopt-row">
               <input
@@ -87,19 +89,19 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
                 checked={format === "stock"}
                 onChange={() => setFormat("stock")}
               />
-              Siap unggah (marketplace) — kolom: Nama file, Judul, Deskripsi, Kata kunci, Kategori, Tag internal
+              {t("dlg_formatStock")}
             </label>
           </div>
         </div>
 
         {format === "stock" && (
           <div className="dialog-field">
-            <span>Marketplace</span>
+            <span>{t("dlg_marketplace")}</span>
             <select
               className="fopt-select"
               value={profileId}
               onChange={(e) => setProfileId(e.target.value)}
-              aria-label="Marketplace tujuan"
+              aria-label={t("dlg_marketplaceTarget")}
             >
               {STOCK_PROFILES.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -109,14 +111,14 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
             </select>
             <p className="fopt-note" style={{ marginLeft: 0 }}>
               {activeProfile.labelName
-                ? `Hanya item berlabel ${activeProfile.labelName} yang disertakan (maks. ${activeProfile.keywordLimit} kata kunci).`
-                : "Semua item dalam cakupan disertakan."}
+                ? t("dlg_exportProfileNote", { label: activeProfile.labelName, limit: activeProfile.keywordLimit })
+                : t("dlg_exportAllInScope")}
             </p>
           </div>
         )}
 
         <div className="dialog-field">
-          <span>Cakupan</span>
+          <span>{t("dlg_scope")}</span>
           <div className="fopt-group">
             <label className="fopt-row" style={{ marginTop: 0 }}>
               <input
@@ -125,7 +127,7 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
                 checked={scope === "folder"}
                 onChange={() => setScope("folder")}
               />
-              Folder saat ini (termasuk subfolder)
+              {t("dlg_scopeFolder")}
             </label>
             <label className="fopt-row">
               <input
@@ -135,7 +137,7 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
                 checked={scope === "selected"}
                 onChange={() => setScope("selected")}
               />
-              Item yang dipilih{hasSelection ? "" : " (pilih item dulu)"}
+              {t("dlg_scopeSelected")}{hasSelection ? "" : ` (${t("dlg_pickFirst")})`}
             </label>
           </div>
         </div>
@@ -146,11 +148,11 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
             checked={includeFolders}
             onChange={(e) => setIncludeFolders(e.target.checked)}
           />
-          Sertakan folder dalam ekspor
+          {t("dlg_includeFolders")}
         </label>
 
         <div className="dialog-field">
-          <span>Nama file</span>
+          <span>{t("dlg_fileName")}</span>
           <input
             value={filename}
             spellCheck={false}
@@ -160,21 +162,21 @@ export function ExportDialog({ destLabel, hasSelection, onExport, onClose }: Pro
             }}
           />
           <p className="fopt-note" style={{ marginLeft: 0 }}>
-            Disimpan di: {destLabel} — nilai Tag/Label di dalam sel dipisahkan dengan “|”.
+            {t("dlg_savedAt", { dest: destLabel })}
           </p>
         </div>
 
         <div className="dialog-actions">
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={onClose}>
-            Batal
+            {t("cancel")}
           </button>
           <button
             type="button"
             className="dialog-btn primary"
             onClick={() => onExport({ format, profile: profileId, scope, includeFolders, filename: filename.trim() || `metadata-stok.${format === "json" ? "json" : "csv"}` })}
           >
-            Ekspor
+            {t("dlg_exportBtn")}
           </button>
         </div>
       </div>

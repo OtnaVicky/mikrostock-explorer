@@ -139,7 +139,7 @@ export function DetailsPane({
             <MSym name="sell" size={30} />
             <p>{t("pane_emptyHint")}</p>
             <p className="pane-empty-tip">
-              Tips: klik kanan item → <b>Tag &amp; label</b>
+              {t("pane_tips")}
             </p>
           </div>
         ) : (
@@ -149,7 +149,7 @@ export function DetailsPane({
                 {singleMedia ? (
                   <div
                     className="pane-thumb clickable"
-                    title="Buka dengan aplikasi bawaan Windows"
+                    title={t("pane_openDefault")}
                     onClick={() => onPreview?.(single)}
                   >
                     <img className="pane-thumb-img" src={singleMedia} alt="" draggable={false} />
@@ -157,7 +157,7 @@ export function DetailsPane({
                 ) : isVideoItem(single) && single.absPath ? (
                   <div
                     className="pane-thumb clickable"
-                    title="Buka dengan aplikasi bawaan Windows"
+                    title={t("pane_openDefault")}
                     onClick={() => onPreview?.(single)}
                   >
                     <VideoPoster item={single} className="pane-thumb-img" iconSize={60} />
@@ -165,7 +165,7 @@ export function DetailsPane({
                 ) : shellThumbEligible(single) ? (
                   <div
                     className="pane-thumb clickable"
-                    title="Buka dengan aplikasi bawaan Windows"
+                    title={t("pane_openDefault")}
                     onClick={() => onPreview?.(single)}
                   >
                     <DocThumbImage item={single} className="pane-thumb-img shell-thumb-img" iconSize={60} docPreviews={docPreviews} />
@@ -339,7 +339,7 @@ export function DetailsPane({
                       )}
                       {exif.fNumber !== undefined && (
                         <>
-                          <dt>Apertur</dt>
+                          <dt>{t("pane_aperture")}</dt>
                           <dd>{fmtFNumber(exif.fNumber)}</dd>
                         </>
                       )}
@@ -351,13 +351,13 @@ export function DetailsPane({
                       )}
                       {exif.focalMm !== undefined && (
                         <>
-                          <dt>Fokal</dt>
+                          <dt>{t("pane_focal")}</dt>
                           <dd>{fmtFocal(exif.focalMm, exif.focal35Mm)}</dd>
                         </>
                       )}
                       {exif.width && exif.height && (
                         <>
-                          <dt>Resolusi</dt>
+                          <dt>{t("pane_resolution")}</dt>
                           <dd>
                             {exif.width.toLocaleString("id-ID")} × {exif.height.toLocaleString("id-ID")}
                           </dd>

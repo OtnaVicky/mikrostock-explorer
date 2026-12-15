@@ -106,7 +106,7 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
             <button
               type="button"
               className="nav-header-toggle"
-              title={onedriveOpen ? "Ciutkan" : "Perluas"}
+              title={onedriveOpen ? t("nav_collapse") : t("nav_expand")}
               onClick={() => setOnedriveOpen((o) => !o)}
             >
               <Icon g={G.chevronDown} size={10} className={"nav-header-chevron" + (onedriveOpen ? "" : " closed")} />
@@ -133,7 +133,7 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
             <button
               type="button"
               className="nav-header-toggle"
-              title={pcOpen ? "Ciutkan" : "Perluas"}
+              title={pcOpen ? t("nav_collapse") : t("nav_expand")}
               onClick={() => setPcOpen((o) => !o)}
             >
               <Icon g={G.chevronDown} size={10} className={"nav-header-chevron" + (pcOpen ? "" : " closed")} />

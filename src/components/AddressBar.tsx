@@ -336,7 +336,7 @@ export function AddressBar({
                       (dropLoc && dropLoc === crumb.key ? " drop-target" : "")
                     }
                     title={
-                      i === crumbs.length - 1 ? `${currentPathText} — ${t("addr_editPath")}` : crumb.label
+                      i === crumbs.length - 1 ? `${currentPathText} — ${t("addr_editPath")}` : crumb.label === "PC Ini" ? t("nav_thisPC") : crumb.label
                     }
                     onClick={() => {
                       if (i === crumbs.length - 1) beginEdit();
@@ -359,14 +359,14 @@ export function AddressBar({
                     }
                   >
                     {i === 0 && <Icon g={crumb.key === "Home" ? G.home : G.pc} size={14} className="crumb-icon" />}
-                    <span>{crumb.label}</span>
+                    <span>{crumb.label === "PC Ini" ? t("nav_thisPC") : crumb.label}</span>
                   </button>
                 </span>
                 {i === 0 && hiddenIdx.length > 0 && (
                   <button
                     type="button"
                     className="crumb crumb-overflow-btn"
-                    title="Folder induk lainnya"
+                    title={t("addr_parentFolders")}
                     onClick={() => setOverflowOpen((o) => !o)}
                   >
                     <Icon g={G.chevronRight} size={10} />
@@ -408,7 +408,7 @@ export function AddressBar({
                     <span className="menu-item-icon">
                       <Icon g={G.folderOpen} size={14} />
                     </span>
-                    <span className="menu-item-label">{c.label}</span>
+                    <span className="menu-item-label">{c.label === "PC Ini" ? t("nav_thisPC") : c.label}</span>
                   </button>
                 );
               })}
@@ -449,7 +449,7 @@ export function AddressBar({
               (e.target as HTMLInputElement).blur();
             }
           }}
-          aria-label="Telusuri nama, komentar, tag, atau label"
+          aria-label={t("search_aria")}
         />
         {search && (
           <button type="button" className="search-clear" title={t("cmd_delete")} onClick={() => onSearch("")}>
@@ -459,9 +459,9 @@ export function AddressBar({
         {suggestOpen && suggestions.length > 0 && (
           <>
             <div className="history-scrim" onMouseDown={() => setSuggestOpen(false)} />
-            <div className="history-menu search-suggest-menu flyout" role="listbox" aria-label="Saran pencarian">
+            <div className="history-menu search-suggest-menu flyout" role="listbox" aria-label={t("search_suggestions")}>
               <div className="search-suggest-head">
-                <span>Riwayat pencarian</span>
+                <span>{t("search_history")}</span>
                 <button
                   type="button"
                   className="search-suggest-clear"
@@ -474,7 +474,7 @@ export function AddressBar({
                     setSuggestOpen(false);
                   }}
                 >
-                  Hapus riwayat
+                  {t("search_clearHistory")}
                 </button>
               </div>
               {suggestions.map((s, i) => (

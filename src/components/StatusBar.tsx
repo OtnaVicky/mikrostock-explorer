@@ -23,7 +23,7 @@ export function StatusBar({ count, selectedCount, selectedSize, mode, onMode, t 
         <button
           type="button"
           className={"view-toggle" + (mode !== "list" && mode !== "details" && mode !== "tiles" && mode !== "content" ? " active" : "")}
-          title="Ikon sedang"
+          title={t("view_medium")}
           onClick={() => onMode("medium")}
         >
           <Icon g={G.grid} size={14} />

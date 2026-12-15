@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslate } from "../i18n";
 import type { FsItem } from "../data";
 import { fmtDate, fmtSize } from "../format";
 import { FileIcon, G, Icon, MSym } from "../icons";
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Props) {
+  const t = useTranslate();
   const [status, setStatus] = useState("");
   const single = items.length === 1 ? items[0] : null;
   const api = window.winApi?.fs;
@@ -28,24 +30,24 @@ export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Pro
       document.execCommand("copy");
       ta.remove();
     }
-    setStatus(`Disalin: ${label}`);
+    setStatus(t("dlg_copiedLabel", { label }));
   };
 
   const summaryOf = (item: FsItem): string => {
     const m = metaOf(item);
     const lines = [item.name];
-    if (item.absPath) lines.push(`Jalur: ${item.absPath}`);
-    if (typeof item.bytes === "number") lines.push(`Ukuran: ${fmtSize(item.bytes)}`);
-    if (item.ts) lines.push(`Diubah: ${fmtDate(item.ts)}`);
+    if (item.absPath) lines.push(t("dlg_pathLine", { path: item.absPath }));
+    if (typeof item.bytes === "number") lines.push(t("dlg_sizeLine", { size: fmtSize(item.bytes) }));
+    if (item.ts) lines.push(t("dlg_modifiedLine", { date: fmtDate(item.ts) }));
     const tagNames = m.tags
       .map((id) => tags.find((t) => t.id === id)?.name)
       .filter((n): n is string => !!n);
     const labelNames = m.labels
       .map((id) => LABELS.find((l) => l.id === id)?.name)
       .filter((n): n is string => !!n);
-    if (tagNames.length) lines.push(`Tag: ${tagNames.join(", ")}`);
-    if (labelNames.length) lines.push(`Label: ${labelNames.join(", ")}`);
-    if (m.comment.trim()) lines.push(`Komentar: ${m.comment.trim()}`);
+    if (tagNames.length) lines.push(t("dlg_tagLine", { tags: tagNames.join(", ") }));
+    if (labelNames.length) lines.push(t("dlg_labelLine", { labels: labelNames.join(", ") }));
+    if (m.comment.trim()) lines.push(t("dlg_commentLine", { comment: m.comment.trim() }));
     return lines.join("\n");
   };
 
@@ -53,9 +55,9 @@ export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Pro
     if (!single?.absPath || !api) return;
     try {
       await api.openWith(appPath, single.absPath);
-      setStatus(`Membuka dengan ${appPath.split("\\").pop()}…`);
+      setStatus(t("dlg_openingWith", { app: appPath.split("\\").pop() ?? appPath }));
     } catch {
-      setStatus("Aplikasi tidak dapat dijalankan.");
+      setStatus(t("dlg_appFailed"));
     }
   };
 
@@ -80,18 +82,18 @@ export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Pro
       <div
         className="dialog props-dialog share-dialog"
         role="dialog"
-        aria-label="Bagikan"
+        aria-label={t("cmd_share")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           {single ? <FileIcon item={single} size={34} /> : <MSym name="checklist" size={30} />}
           <div className="props-titlebox">
-            <div className="props-name">Bagikan</div>
+            <div className="props-name">{t("cmd_share")}</div>
             <div className="props-sub" title={single ? single.name : undefined}>
-              {single ? single.name : `${items.length} item`}
+              {single ? single.name : t("status_items", { count: items.length })}
             </div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
@@ -108,7 +110,7 @@ export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Pro
             }
           >
             <MSym name="link" size={18} />
-            <span>Salin jalur file</span>
+            <span>{t("dlg_copyPathFile")}</span>
           </button>
           <button
             type="button"
@@ -116,13 +118,13 @@ export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Pro
             onClick={() => void copyText(items.map(summaryOf).join("\n\n"), "ringkasan")}
           >
             <MSym name="notes" size={18} />
-            <span>Salin ringkasan (tag, label, komentar)</span>
+            <span>{t("dlg_copySummary")}</span>
           </button>
         </div>
 
         {single && single.kind === "file" && (
           <>
-            <div className="props-meta-title">Buka dengan</div>
+            <div className="props-meta-title">{t("ctx_openWith")}</div>
             <div className="share-list">
               <button
                 type="button"
@@ -132,7 +134,7 @@ export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Pro
                 }}
               >
                 <MSym name="open_in_new" size={18} />
-                <span>Aplikasi default</span>
+                <span>{t("dlg_defaultApp")}</span>
               </button>
               {apps.map((a) => (
                 <button key={a.name} type="button" className="share-row" onClick={() => void openWith(a.path)}>
@@ -142,7 +144,7 @@ export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Pro
               ))}
               <button type="button" className="share-row" onClick={() => void pickAndOpen()}>
                 <MSym name="apps" size={18} />
-                <span>Pilih aplikasi lain…</span>
+                <span>{t("dlg_chooseOtherApp")}</span>
               </button>
             </div>
           </>
@@ -152,7 +154,7 @@ export function ShareDialog({ items, tags, metaOf, onClose, onOpenDefault }: Pro
           <span className="props-status">{status}</span>
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn" onClick={onClose}>
-            Tutup
+            {t("close")}
           </button>
         </div>
       </div>
