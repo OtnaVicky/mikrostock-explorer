@@ -281,6 +281,7 @@ export function CommandBar({
 
       <MenuButton
         className="cmd-label"
+        align="right"
         title={t("cmd_sort")}
         menu={(close) => (
           <>
@@ -384,6 +385,7 @@ export function CommandBar({
 
       <MenuButton
         className="cmd-label"
+        align="right"
         title={t("cmd_view")}
         menu={(close) => (
           <>

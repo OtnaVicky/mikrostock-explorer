@@ -423,7 +423,7 @@ input {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 0 8px;
+  padding: 0 12px 0 8px;
   background: var(--mica);
 }
 
@@ -635,22 +635,14 @@ input {
   position: relative;
 }
 
+/* Rendered through a portal at the document root; Menu.tsx sets the
+   fixed top/left based on the item rect and viewport (flipping to the
+   left side when the right side has no room), so it is never clipped
+   by the parent flyout's overflow. */
 .menu-submenu {
-  display: none;
-  top: -6px;
-  left: 100%;
+  position: fixed;
   min-width: 230px;
   z-index: 70;
-}
-
-.menu-item-wrap:hover > .menu-submenu,
-.menu-item-wrap.open > .menu-submenu {
-  display: block;
-}
-
-.flyout.align-right .menu-submenu {
-  left: auto;
-  right: 100%;
 }
 
 .menu-item-sub-arrow {
