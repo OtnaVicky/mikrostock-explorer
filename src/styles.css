@@ -710,7 +710,8 @@ input {
   display: flex;
   align-items: center;
   gap: 0;
-  padding: 0 2px;
+  padding: 0 28px 0 2px;
+  cursor: text;
   background: var(--field);
   border: 1px solid var(--stroke);
   border-radius: 4px;
@@ -753,6 +754,31 @@ input {
 
 .crumb:hover {
   background: var(--hover);
+}
+
+.crumb.current {
+  cursor: text;
+}
+
+.crumb-edit-btn {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-3);
+  z-index: 2;
+}
+
+.crumb-edit-btn:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 
 .crumb-icon {
@@ -1398,6 +1424,18 @@ input {
   box-shadow: inset 0 0 0 1px var(--sel-border);
 }
 
+/* virtualized details rows: spacers keep the full scroll height */
+.vd-spacer {
+  flex: none;
+}
+
+.details-body .vd-head {
+  height: 33px;
+  box-sizing: border-box;
+  padding: 9px 12px 4px;
+  margin: 0 4px;
+}
+
 .dcell {
   min-width: 0;
   padding: 0 8px;
@@ -1800,8 +1838,8 @@ input {
 .marks {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  height: 14px;
+  gap: 4px;
+  height: 20px;
   max-width: 100%;
   overflow: hidden;
 }
@@ -1823,10 +1861,200 @@ input {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
+.mark-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 999px;
+  color: #fff;
+  flex: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
 .marks-more {
-  font-size: 9px;
+  font-size: 10px;
+  font-weight: 600;
   line-height: 1;
-  color: var(--text-3);
+  color: var(--text-2);
+  background: var(--hover);
+  border-radius: 999px;
+  padding: 3px 6px;
+  flex: none;
+}
+
+/* marketplace labels centered on the folder art */
+.file-icon-img {
+  object-fit: contain;
+  flex: none;
+}
+
+/* PDF first page inside the right-hand page area of the custom PDF icon */
+.pdf-icon-frame {
+  position: relative;
+  display: inline-flex;
+  line-height: 0;
+}
+
+.pdf-icon-frame .file-icon-img {
+  position: relative;
+  z-index: 1;
+}
+
+.pdf-frame-thumb {
+  position: absolute;
+  left: 33%;
+  top: 9.5%;
+  width: 56%;
+  height: 79%;
+  overflow: hidden;
+  background: #fff;
+}
+
+.pdf-frame-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: none;
+}
+
+.pdf-frame-thumb svg {
+  width: 100%;
+  height: 100%;
+}
+
+.folder-icon-img {
+  object-fit: contain;
+  flex: none;
+}
+
+/* first file inside the folder, peeking out behind the front panel */
+.folder-preview {
+  position: absolute;
+  left: 50%;
+  top: 25%;
+  width: 44%;
+  height: 8.5%;
+  transform: translateX(-50%);
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.folder-preview-empty {
+  background: transparent;
+  box-shadow: none;
+}
+
+.folder-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.folder-preview > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.grid.density-small .folder-preview {
+  display: none;
+}
+
+.grid.density-small .folder-labels {
+  transform: translate(-50%, -50%) scale(0.5);
+}
+
+.grid.density-medium .folder-preview {
+  width: 44%;
+}
+
+.grid.density-medium .folder-labels {
+  transform: translate(-50%, -50%) scale(0.88);
+}
+
+.grid.density-large .folder-preview {
+  width: 40%;
+}
+
+.grid.density-large .folder-labels.has-more .label-badge {
+  width: 20px !important;
+  height: 20px !important;
+  font-size: 9px !important;
+}
+
+.grid.density-large .folder-labels.has-more .folder-labels-more {
+  min-width: 20px;
+  height: 20px;
+  font-size: 9px;
+  padding: 0 2px;
+}
+
+.grid.density-xlarge .folder-preview {
+  width: 38%;
+}
+
+.grid.density-xlarge .folder-labels.has-more .label-badge {
+  width: 26px !important;
+  height: 26px !important;
+  font-size: 11px !important;
+}
+
+.grid.density-xlarge .folder-labels.has-more .folder-labels-more {
+  min-width: 26px;
+  height: 26px;
+  font-size: 11px;
+}
+
+.folder-labels.on-custom-icon {
+  top: 59%;
+}
+
+.folder-labels {
+  position: absolute;
+  left: 50%;
+  top: 74%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.folder-labels .label-badge {
+  margin-left: -5px;
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.35),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.folder-labels .label-badge:first-child {
+  margin-left: 0;
+}
+
+.folder-labels-more {
+  margin-left: -5px;
+  min-width: 23px;
+  height: 23px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(30, 30, 30, 0.85);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 .label-badge {
@@ -1840,6 +2068,105 @@ input {
   letter-spacing: -0.02em;
   user-select: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+/* video thumbnails: filmstrip sprocket holes + play sign */
+.video-frame {
+  position: relative;
+  display: inline-flex;
+  line-height: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.video-frame::before,
+.video-frame::after,
+.gallery-thumb.video-strip::before,
+.gallery-thumb.video-strip::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  z-index: 2;
+  pointer-events: none;
+  background-color: rgba(10, 10, 10, 0.88);
+  background-image: radial-gradient(circle, #e8e8e8 1.3px, transparent 1.7px);
+  background-size: 7px 10px;
+  background-position: center;
+  background-repeat: repeat-y;
+}
+
+.video-frame::before,
+.gallery-thumb.video-strip::before {
+  left: 0;
+}
+
+.video-frame::after,
+.gallery-thumb.video-strip::after {
+  right: 0;
+}
+
+.gallery-thumb.video-strip {
+  overflow: hidden;
+}
+
+.gallery-thumb.video-strip::before,
+.gallery-thumb.video-strip::after {
+  width: 9px;
+  background-size: 9px 13px;
+}
+
+.video-play-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.video-play-badge svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 1px;
+}
+
+.tile-row .video-play-badge,
+.content-row .video-play-badge {
+  width: 18px;
+  height: 18px;
+  right: 8px;
+  bottom: 5px;
+}
+
+.tile-row .video-play-badge svg,
+.content-row .video-play-badge svg {
+  width: 9px;
+  height: 9px;
+}
+
+.gallery-thumb .video-play-badge {
+  width: 28px;
+  height: 28px;
+  right: 14px;
+  bottom: 10px;
+}
+
+.gallery-thumb .video-play-badge svg {
+  width: 14px;
+  height: 14px;
 }
 
 .lb-square {
@@ -2983,25 +3310,27 @@ input {
 /* ---------------- icon size densities & group-by headers ---------------- */
 
 .grid.density-small {
-  grid-template-columns: repeat(auto-fill, 80px);
+  grid-template-columns: repeat(auto-fill, 92px);
 }
 
 .grid.density-small .tile {
-  min-height: 96px;
+  min-height: 118px;
 }
 
 .grid.density-small .tile-art {
-  height: 36px;
+  height: 48px;
 }
 
-.grid.density-small .tile-art svg {
-  width: 32px;
-  height: 32px;
+.grid.density-small .tile-art svg,
+.grid.density-small .tile-art img.folder-icon-img,
+.grid.density-small .tile-art img.file-icon-img {
+  width: 48px;
+  height: 48px;
 }
 
 .grid.density-small .tile-thumb {
-  width: 48px;
-  height: 36px;
+  width: 64px;
+  height: 48px;
 }
 
 .grid.density-small .tile-name {
@@ -3010,52 +3339,162 @@ input {
 }
 
 .grid.density-medium {
-  grid-template-columns: repeat(auto-fill, 94px);
+  grid-template-columns: repeat(auto-fill, 144px);
 }
 
 .grid.density-medium .tile {
-  min-height: 108px;
+  min-height: 170px;
 }
 
 .grid.density-medium .tile-art {
-  height: 48px;
+  height: 96px;
 }
 
-.grid.density-medium .tile-art svg {
-  width: 44px;
-  height: 44px;
+.grid.density-medium .tile-art svg,
+.grid.density-medium .tile-art img.folder-icon-img,
+.grid.density-medium .tile-art img.file-icon-img {
+  width: 96px;
+  height: 96px;
 }
 
 .grid.density-medium .tile-thumb {
-  width: 58px;
-  height: 44px;
+  width: 112px;
+  height: 84px;
+}
+
+.grid.density-medium .tile-name {
+  font-size: 12px;
+  height: 32px;
+}
+
+.grid.density-large {
+  grid-template-columns: repeat(auto-fill, 184px);
+}
+
+.grid.density-large .tile {
+  min-height: 204px;
+}
+
+.grid.density-large .tile-art {
+  height: 128px;
+}
+
+.grid.density-large .tile-art svg,
+.grid.density-large .tile-art img.folder-icon-img,
+.grid.density-large .tile-art img.file-icon-img {
+  width: 128px;
+  height: 128px;
+}
+
+.grid.density-large .tile-thumb {
+  width: 140px;
+  height: 104px;
+}
+
+.grid.density-large .tile-name {
+  font-size: 13px;
+  height: 34px;
+}
+
+/* labels spread across the folder front panel (left / center / right) */
+.grid.density-large .folder-labels {
+  width: 72%;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.grid.density-large .folder-labels .label-badge,
+.grid.density-large .folder-labels-more {
+  margin-left: 0;
+}
+
+.grid.density-large .folder-labels .label-badge {
+  width: 28px !important;
+  height: 28px !important;
+  font-size: 12px !important;
+}
+
+.grid.density-large .folder-labels > .label-badge:only-child {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.grid.density-large .video-play-badge {
+  width: 27px;
+  height: 27px;
+}
+
+.grid.density-large .video-play-badge svg {
+  width: 13px;
+  height: 13px;
 }
 
 .grid.density-xlarge {
-  grid-template-columns: repeat(auto-fill, 150px);
+  grid-template-columns: repeat(auto-fill, 248px);
 }
 
 .grid.density-xlarge .tile {
-  min-height: 172px;
+  min-height: 236px;
 }
 
 .grid.density-xlarge .tile-art {
-  height: 92px;
+  height: 160px;
 }
 
-.grid.density-xlarge .tile-art svg {
-  width: 82px;
-  height: 82px;
+.grid.density-xlarge .tile-art svg,
+.grid.density-xlarge .tile-art img.folder-icon-img,
+.grid.density-xlarge .tile-art img.file-icon-img {
+  width: 160px;
+  height: 160px;
 }
 
 .grid.density-xlarge .tile-thumb {
-  width: 110px;
-  height: 84px;
+  width: 192px;
+  height: 144px;
 }
 
 .grid.density-xlarge .tile-name {
   font-size: 13px;
   height: 34px;
+}
+
+.grid.density-xlarge .folder-labels {
+  width: 78%;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.grid.density-xlarge .folder-labels .label-badge,
+.grid.density-xlarge .folder-labels-more {
+  margin-left: 0;
+}
+
+.grid.density-xlarge .folder-labels .label-badge {
+  width: 34px !important;
+  height: 34px !important;
+  font-size: 15px !important;
+}
+
+.grid.density-xlarge .folder-labels > .label-badge:only-child {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.grid.density-xlarge .folder-labels-more {
+  min-width: 34px;
+  height: 34px;
+  font-size: 13px;
+}
+
+.grid.density-xlarge .video-play-badge {
+  width: 34px;
+  height: 34px;
+  right: 14px;
+}
+
+.grid.density-xlarge .video-play-badge svg {
+  width: 16px;
+  height: 16px;
 }
 
 .group-head-row {

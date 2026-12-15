@@ -1,15 +1,66 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent, type UIEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent, type CSSProperties, type ReactNode, type UIEvent } from "react";
 import type { FsItem, FolderView } from "../data";
 import { fmtCapacity, fmtDate, fmtSize } from "../format";
-import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor, mediaUrlForPath, shellThumbEligible } from "../fs";
+import { dirLoc, isKnownExt, isVideoItem, mediaSrcFor, mediaUrlForPath, shellThumbEligible, specialFolderKind } from "../fs";
 import { groupOf } from "../grouping";
-import { DriveIcon, FileIcon, G, GoogleDriveIcon, Icon, brandKindOf, isGoogleDriveItem } from "../icons";
+import { DriveIcon, FOLDER_DEFAULT_ICON, FOLDER_TAG_ICONS, FileIcon, G, GoogleDriveIcon, Icon, MSym, brandKindOf, isGoogleDriveItem } from "../icons";
 import { LABELS, type ItemMeta, type LabelDef, type TagDef } from "../meta";
 import type { GroupBy, SearchDate, SearchKind, SearchSize, SortKey, ViewMode } from "../types";
-import { LabelBadge, TagChip, TagDot } from "./Chip";
+import { useScrollMetrics } from "../virtual";
+import { LabelBadge, TagChip } from "./Chip";
 import { MenuButton, MenuItem } from "./Menu";
 import { VideoPoster } from "./VideoPoster";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+/* ---------------- virtualization metrics (must match styles.css) ---------------- */
+
+/** Width / height of one tile per icon density. */
+const GRID_METRICS: Record<string, { col: number; row: number }> = {
+  small: { col: 92, row: 118 },
+  medium: { col: 144, row: 170 },
+  large: { col: 184, row: 204 },
+  xlarge: { col: 248, row: 236 },
+};
+const GRID_GAP_X = 4;
+const GRID_GAP_Y = 2;
+const GRID_PAD_X = 4;
+const GRID_PAD_Y = 4;
+const GRID_PAD_BOTTOM = 16;
+const GRID_HEAD_H = 32;
+/** Only rows within this distance of the viewport are mounted. */
+const OVERSCAN = 420;
+/** Height of one row in the Detail table. */
+const DETAIL_ROW_H = 28;
+const DETAIL_HEAD_H = 33;
+/** Height of one row in the Konten view. */
+const CONTENT_ROW_H = 56;
+const CONTENT_HEAD_H = 30;
+/** Row geometry for Ubin (Tiles). */
+const TILE_ROW_STEP = 78;
+const TILE_ROW_H = 72;
+const TILE_HEAD_H = 33;
+/** Daftar column geometry (must match .list-cols). */
+const LIST_ROW_H = 26;
+const LIST_COL_W = 232;
+const LIST_COL_GAP = 12;
+const LIST_PAD_Y = 14;
+
+/**
+ * Row geometry for the Konten/Ubin/Daftar views, whose virtualization is not
+ * wired yet. Kept together with the grid/detail metrics above so the values
+ * stay in one place when those views are migrated.
+ */
+export const PENDING_VIEW_METRICS = {
+  contentRowH: CONTENT_ROW_H,
+  contentHeadH: CONTENT_HEAD_H,
+  tileRowStep: TILE_ROW_STEP,
+  tileRowH: TILE_ROW_H,
+  tileHeadH: TILE_HEAD_H,
+  listRowH: LIST_ROW_H,
+  listColW: LIST_COL_W,
+  listColGap: LIST_COL_GAP,
+  listPadY: LIST_PAD_Y,
+} as const;
 
 interface ContentProps {
   view: FolderView;
@@ -76,35 +127,76 @@ function sortIndicator(key: SortKey, sortKey: SortKey, sortDir: 1 | -1) {
 
 /* ------------------------------------------------------------------ */
 
+/** Resolve an item's tag/label ids to their definitions (order preserved). */
+function marksOf(item: FsItem, tags: TagDef[], metaOf: (item: FsItem) => ItemMeta) {
+  const meta = metaOf(item);
+  return {
+    meta,
+    tagDefs: meta.tags.map((id) => tags.find((t) => t.id === id)).filter((t): t is TagDef => !!t),
+    labelDefs: meta.labels
+      .map((id) => LABELS.find((l) => l.id === id))
+      .filter((l): l is LabelDef => !!l),
+  };
+}
+
+/** Folder body color: the first tag's color, tinted folders only. */
+function folderTintOf(item: FsItem, tags: TagDef[], metaOf: (item: FsItem) => ItemMeta): string | undefined {
+  if (item.kind !== "folder") return undefined;
+  return marksOf(item, tags, metaOf).tagDefs[0]?.color;
+}
+
+/** Custom folder artwork for a folder: its first tag's icon, else the default. */
+function folderAssetOf(item: FsItem, tags: TagDef[], metaOf: (item: FsItem) => ItemMeta): string | undefined {
+  if (item.kind !== "folder" || specialFolderKind(item.absPath)) return undefined;
+  const first = marksOf(item, tags, metaOf).tagDefs[0];
+  return (first && FOLDER_TAG_ICONS[first.id]) || FOLDER_DEFAULT_ICON;
+}
+
 function ItemMarks({
   item,
   tags,
   metaOf,
+  hideLabels = false,
 }: {
   item: FsItem;
   tags: TagDef[];
   metaOf: (item: FsItem) => ItemMeta;
+  /** Folders show their labels in the middle of the folder art instead. */
+  hideLabels?: boolean;
 }) {
-  const meta = metaOf(item);
-  const tagDefs = meta.tags.map((id) => tags.find((t) => t.id === id)).filter((t): t is TagDef => !!t);
-  const labelDefs = meta.labels
-    .map((id) => LABELS.find((l) => l.id === id))
-    .filter((l): l is LabelDef => !!l);
-  const total = tagDefs.length + labelDefs.length;
-  if (!total) return <span className="marks marks-empty" />;
+  const { tagDefs, labelDefs } = marksOf(item, tags, metaOf);
+  // Folder icons already show Selesai/Berjalan/Belum via their artwork,
+  // so their pills under the folder name are redundant and hidden.
+  const visibleTagDefs =
+    item.kind === "folder"
+      ? tagDefs.filter((t) => t.id !== "selesai" && t.id !== "berjalan" && t.id !== "belum")
+      : tagDefs;
+  const shownTotal = visibleTagDefs.length + (hideLabels ? 0 : labelDefs.length);
+  if (!shownTotal) return <span className="marks marks-empty" />;
 
   const budget = 4;
-  const shownTags = tagDefs.slice(0, budget);
-  const shownLabels = labelDefs.slice(0, Math.max(0, budget - shownTags.length));
+  const shownTags = visibleTagDefs.slice(0, budget);
+  const shownLabels = hideLabels
+    ? []
+    : labelDefs.slice(0, Math.max(0, budget - shownTags.length));
+  const hidden = shownTotal - shownTags.length - shownLabels.length;
   return (
     <span className="marks">
       {shownTags.map((t) => (
-        <TagDot key={t.id} tag={t} />
+        <span
+          key={t.id}
+          className="mark-tag"
+          style={{ background: t.color } as CSSProperties}
+          title={t.name}
+          aria-label={t.name}
+        >
+          <MSym name={t.icon} size={12} fill />
+        </span>
       ))}
       {shownLabels.map((l) => (
-        <LabelBadge key={l.id} label={l} size={13} />
+        <LabelBadge key={l.id} label={l} size={18} />
       ))}
-      {total > budget && <span className="marks-more">+{total - budget}</span>}
+      {hidden > 0 && <span className="marks-more">+{hidden}</span>}
     </span>
   );
 }
@@ -324,6 +416,28 @@ function PdfThumbImage({
   return <FileIcon item={item} size={iconSize} />;
 }
 
+/** Custom PDF artwork with the first page rendered inside its right-hand page area. */
+function PdfIconThumb({
+  item,
+  iconSize,
+  docPreviews,
+}: {
+  item: FsItem;
+  iconSize: number;
+  docPreviews?: boolean;
+}) {
+  return (
+    <span className="pdf-icon-frame">
+      {docPreviews !== false && (
+        <span className="pdf-frame-thumb" aria-hidden="true">
+          <PdfThumbImage item={item} className="pdf-frame-img" iconSize={iconSize} />
+        </span>
+      )}
+      <FileIcon item={item} size={iconSize} />
+    </span>
+  );
+}
+
 export function DocThumbImage(props: {
   item: FsItem;
   className?: string;
@@ -432,6 +546,27 @@ function CloudBadge({ state }: { state: "pinned" | "online" }) {
   );
 }
 
+/** Play sign overlay marking a thumbnail as video (vs. photo/other files). */
+function PlayBadge() {
+  return (
+    <span className="video-play-badge" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M8 5v14l11-7z" />
+      </svg>
+    </span>
+  );
+}
+
+/** Filmstrip frame (sprocket holes on both edges) + play sign for videos. */
+function VideoFrame({ children }: { children: ReactNode }) {
+  return (
+    <span className="video-frame">
+      {children}
+      <PlayBadge />
+    </span>
+  );
+}
+
 function Tile({
   item,
   selected,
@@ -451,6 +586,7 @@ function Tile({
   onSelect,
   onOpen,
   onContext,
+  style,
 }: {
   item: FsItem;
   selected: boolean;
@@ -470,9 +606,18 @@ function Tile({
   onSelect: (item: FsItem, e: MouseEvent) => void;
   onOpen: (item: FsItem) => void;
   onContext: (e: MouseEvent, item?: FsItem) => void;
+  style?: CSSProperties;
 }) {
   const destLoc =
     (item.kind === "folder" || item.kind === "drive") && item.absPath ? dirLoc(item.absPath) : null;
+  const { tagDefs, labelDefs } = marksOf(item, tags, metaOf);
+  const isFolder = item.kind === "folder";
+  const folderTint = isFolder ? tagDefs[0]?.color : undefined;
+  const isSpecialFolder = isFolder && !!specialFolderKind(item.absPath);
+  const folderAsset =
+    isFolder && !isSpecialFolder
+      ? (tagDefs[0] && FOLDER_TAG_ICONS[tagDefs[0].id]) || FOLDER_DEFAULT_ICON
+      : undefined;
   return (
     <div
       className={
@@ -481,6 +626,7 @@ function Tile({
         (destLoc && dropLoc === destLoc ? " drop-target" : "") +
         (focusId === item.id ? " focused" : "")
       }
+      style={style}
       tabIndex={0}
       title={item.name}
       data-item-id={item.id}
@@ -498,20 +644,38 @@ function Tile({
       }}
     >
       <div className="tile-art">
-        {mediaSrcFor(item) ? (
+        {isFolder ? (
+          <FileIcon item={item} size={56} tint={folderTint} asset={folderAsset} />
+        ) : mediaSrcFor(item) ? (
           <img className="tile-thumb tile-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
-        ) : isVideoItem(item) && item.absPath ? (
-          <VideoPoster item={item} className="tile-thumb tile-thumb-img" iconSize={56} />
+        ) : isVideoItem(item) ? (
+          <VideoFrame><VideoPoster item={item} className="tile-thumb tile-thumb-img" iconSize={56} /></VideoFrame>
         ) : item.thumb ? (
           <div className="tile-thumb" style={{ background: item.thumb }} />
         ) : shellThumbEligible(item) ? (
-          <DocThumbImage item={item} className="tile-thumb tile-thumb-img shell-thumb-img" iconSize={56} docPreviews={docPreviews} />
+          <PdfIconThumb item={item} iconSize={56} docPreviews={docPreviews} />
         ) : eligibleShellIcon(item) ? (
           <ShellIcon item={item} size={56} className="shell-icon-img" />
         ) : (
           <FileIcon item={item} size={56} />
         )}
         {item.cloud && <CloudBadge state={item.cloud} />}
+        {isFolder && labelDefs.length > 0 && (
+          <span
+            className={
+              "folder-labels" +
+              (labelDefs.length > 3 ? " has-more" : "") +
+              (!isSpecialFolder ? " on-custom-icon" : "")
+            }
+            title={labelDefs.map((l) => l.name).join(", ")}
+            aria-label={labelDefs.map((l) => l.name).join(", ")}
+          >
+            {labelDefs.slice(0, 3).map((l) => (
+              <LabelBadge key={l.id} label={l} size={23} />
+            ))}
+            {labelDefs.length > 3 && <span className="folder-labels-more">+{labelDefs.length - 3}</span>}
+          </span>
+        )}
       </div>
       {renamingId === item.id && onCommitRename ? (
         <RenameInput
@@ -523,7 +687,216 @@ function Tile({
       ) : (
         <div className="tile-name">{displayName(item, !!hideExtensions)}</div>
       )}
-      <ItemMarks item={item} tags={tags} metaOf={metaOf} />
+      <ItemMarks item={item} tags={tags} metaOf={metaOf} hideLabels={isFolder} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+interface IconViewProps {
+  items: FsItem[];
+  viewKind: FolderView["kind"];
+  mode: ViewMode;
+  groupBy?: GroupBy;
+  selected: Set<string>;
+  tags: TagDef[];
+  metaOf: (item: FsItem) => ItemMeta;
+  renamingId?: string | null;
+  hideExtensions?: boolean;
+  docPreviews?: boolean;
+  focusId?: string | null;
+  dropLoc?: string | null;
+  emptyText: string;
+  onCommitRename?: (item: FsItem, name: string) => void;
+  onCancelRename?: () => void;
+  onItemDragStart?: (item: FsItem, e: ReactDragEvent) => void;
+  onItemDragEnd?: () => void;
+  onDragOverDest?: (loc: string | null, e?: ReactDragEvent) => void;
+  onDropDest?: (loc: string | null, e: ReactDragEvent) => void;
+  onMarqueeStart?: (e: MouseEvent) => void;
+  onSelect: (item: FsItem, e: MouseEvent) => void;
+  onOpen: (item: FsItem) => void;
+  onContext: (e: MouseEvent, item?: FsItem) => void;
+}
+
+/**
+ * Icon/grid view. Only the tile rows intersecting the viewport (plus a small
+ * overscan) are mounted, so folders with thousands of items stay responsive.
+ */
+/* Grid virtualisasi disiapkan untuk migrasi berikutnya; grid lama masih dipakai. */
+export function IconView({
+  items,
+  viewKind,
+  mode,
+  groupBy,
+  selected,
+  tags,
+  metaOf,
+  renamingId,
+  hideExtensions,
+  docPreviews,
+  focusId,
+  dropLoc,
+  emptyText,
+  onCommitRename,
+  onCancelRename,
+  onItemDragStart,
+  onItemDragEnd,
+  onDragOverDest,
+  onDropDest,
+  onMarqueeStart,
+  onSelect,
+  onOpen,
+  onContext,
+}: IconViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const { metrics, metricsRef, sync } = useScrollMetrics(scrollRef);
+
+  const isPc = viewKind === "pc";
+  const gridItems = useMemo(
+    () => (isPc ? items.filter((i) => i.kind !== "drive") : items),
+    [items, isPc],
+  );
+
+  const cell = GRID_METRICS[mode] ?? GRID_METRICS.large;
+  const rowH = cell.row + GRID_GAP_Y;
+  const available = Math.max(0, metrics.width - 16);
+  const cols = Math.max(
+    1,
+    Math.floor((available - GRID_PAD_X * 2 + GRID_GAP_X) / (cell.col + GRID_GAP_X)),
+  );
+
+  const layout = useMemo(() => {
+    type Row = { key: string; label?: string; y: number; items: FsItem[] };
+    const rows: Row[] = [];
+    const pos = new Map<string, { x: number; y: number }>();
+    let y = GRID_PAD_Y;
+    for (let i = 0; i < gridItems.length; i++) {
+      const item = gridItems[i];
+      if (groupBy && groupBy !== "none") {
+        const g = groupOf(item, groupBy);
+        const prev = i > 0 ? groupOf(gridItems[i - 1], groupBy) : null;
+        if (!prev || prev.key !== g.key) {
+          rows.push({ key: `h:${g.key}:${i}`, label: g.label, y, items: [] });
+          y += GRID_HEAD_H;
+        }
+      }
+      let last = rows[rows.length - 1];
+      if (!last || last.label !== undefined || last.items.length >= cols) {
+        last = { key: `r:${i}`, y, items: [] };
+        rows.push(last);
+        y += rowH;
+      }
+      pos.set(item.id, { x: GRID_PAD_X + last.items.length * (cell.col + GRID_GAP_X), y: last.y });
+      last.items.push(item);
+    }
+    return { rows, pos, height: y + GRID_PAD_BOTTOM };
+  }, [gridItems, groupBy, cols, rowH, cell.col]);
+
+  const minY = metrics.top - OVERSCAN;
+  const maxY = metrics.top + metrics.height + OVERSCAN;
+  const visibleRows = layout.rows.filter((r) => r.y + rowH >= minY && r.y <= maxY);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !focusId) return;
+    const p = layout.pos.get(focusId);
+    if (!p) return;
+    const m = metricsRef.current;
+    if (p.y < m.top || p.y + rowH > m.top + m.height) {
+      el.scrollTop = Math.max(0, p.y - Math.floor(m.height / 3));
+      sync();
+    }
+  }, [focusId, layout, rowH, metricsRef, sync]);
+
+  return (
+    <div
+      className="content-scroll"
+      ref={scrollRef}
+      data-nav="grid"
+      data-cols={cols}
+      onMouseDown={onMarqueeStart}
+      onContextMenu={(e) => onContext(e)}
+    >
+      {isPc && (
+        <div className="group-head">
+          <h2>Folder</h2>
+        </div>
+      )}
+      {gridItems.length > 0 && (
+        <div className={"grid virtual density-" + mode} style={{ height: layout.height }}>
+          {visibleRows.map((row) =>
+            row.label !== undefined ? (
+              <div
+                key={row.key}
+                className="group-head-row vg-head"
+                style={{ top: row.y, left: GRID_PAD_X, right: GRID_PAD_X }}
+              >
+                {row.label}
+              </div>
+            ) : (
+              row.items.map((item) => {
+                const p = layout.pos.get(item.id)!;
+                return (
+                  <Tile
+                    key={item.id}
+                    item={item}
+                    style={{ left: p.x, top: p.y, width: cell.col }}
+                    selected={selected.has(item.id)}
+                    tags={tags}
+                    metaOf={metaOf}
+                    renamingId={renamingId}
+                    hideExtensions={hideExtensions}
+                    docPreviews={docPreviews}
+                    focusId={focusId}
+                    onCommitRename={onCommitRename}
+                    onCancelRename={onCancelRename}
+                    dropLoc={dropLoc}
+                    onItemDragStart={onItemDragStart}
+                    onItemDragEnd={onItemDragEnd}
+                    onDragOverDest={onDragOverDest}
+                    onDropDest={onDropDest}
+                    onSelect={onSelect}
+                    onOpen={onOpen}
+                    onContext={onContext}
+                  />
+                );
+              })
+            ),
+          )}
+        </div>
+      )}
+
+      {isPc && (
+        <>
+          <div className="group-head">
+            <h2>Perangkat dan drive</h2>
+          </div>
+          <div className="drive-grid">
+            {items
+              .filter((i) => i.kind === "drive")
+              .map((item) => (
+                <DriveCard
+                  key={item.id}
+                  item={item}
+                  dropLoc={dropLoc}
+                  onDragOverDest={onDragOverDest}
+                  onDropDest={onDropDest}
+                  onOpen={onOpen}
+                  onContext={onContext}
+                />
+              ))}
+          </div>
+        </>
+      )}
+
+      {items.length === 0 && (
+        <div className="empty-state">
+          <Icon g={G.folderOpen} size={44} className="empty-icon" />
+          <p>{emptyText}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -778,6 +1151,179 @@ function DetailsList({
     setFilterQuery("");
   };
 
+  /* ---- virtualized rows: only entries near the viewport are mounted ---- */
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const { metrics, metricsRef, sync } = useScrollMetrics(bodyRef);
+
+  const entries = useMemo(() => {
+    type Entry = { key: string; y: number; h: number; head?: string; item?: FsItem };
+    const out: Entry[] = [];
+    let y = 0;
+    filteredItems.forEach((item, idx) => {
+      const g = groupBy && groupBy !== "none" ? groupOf(item, groupBy) : null;
+      const prevG = g && idx > 0 ? groupOf(filteredItems[idx - 1], groupBy!) : null;
+      if (g && (!prevG || prevG.key !== g.key)) {
+        out.push({ key: `h:${g.key}:${idx}`, y, h: DETAIL_HEAD_H, head: g.label });
+        y += DETAIL_HEAD_H;
+      }
+      out.push({ key: item.id, y, h: DETAIL_ROW_H, item });
+      y += DETAIL_ROW_H;
+    });
+    return { list: out, total: y, index: new Map(out.filter((e) => e.item).map((e) => [e.item!.id, e])) };
+  }, [filteredItems, groupBy]);
+
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !focusId) return;
+    const e = entries.index.get(focusId);
+    if (!e) return;
+    const m = metricsRef.current;
+    if (e.y < m.top || e.y + DETAIL_ROW_H > m.top + m.height) {
+      el.scrollTop = Math.max(0, e.y - Math.floor(m.height / 3));
+      sync();
+    }
+  }, [focusId, entries, metricsRef, sync]);
+
+  const minY = metrics.top - OVERSCAN;
+  const maxY = metrics.top + metrics.height + OVERSCAN;
+  const visibleEntries = entries.list.filter((e) => e.y + e.h >= minY && e.y <= maxY);
+  const firstY = visibleEntries.length ? visibleEntries[0].y : 0;
+  const lastEntry = visibleEntries[visibleEntries.length - 1];
+  const bottomH = lastEntry ? Math.max(0, entries.total - (lastEntry.y + lastEntry.h)) : 0;
+
+  const renderRow = (item: FsItem) => {
+    const meta = metaOf(item);
+    const tag = meta.tags
+      .map((id) => tags.find((t) => t.id === id))
+      .find((t): t is TagDef => !!t);
+    const labels = meta.labels
+      .map((id) => LABELS.find((l) => l.id === id))
+      .filter((l): l is LabelDef => !!l);
+    const extra = Math.max(0, meta.tags.length - 1) + Math.max(0, labels.length - 2);
+    const destLoc =
+      (item.kind === "folder" || item.kind === "drive") && item.absPath
+        ? dirLoc(item.absPath)
+        : null;
+    return (
+      <div
+        key={item.id}
+        className={
+          "drow" +
+          (selected.has(item.id) ? " selected" : "") +
+          (destLoc && dropLoc === destLoc ? " drop-target" : "") +
+          (focusId === item.id ? " focused" : "")
+        }
+        style={{ gridTemplateColumns: colTemplate }}
+        tabIndex={0}
+        data-item-id={item.id}
+        draggable={!!item.absPath && !item.originalPath && renamingId !== item.id}
+        onMouseDown={(e) => {
+          if (e.button === 0 || e.ctrlKey) onSelect(item, e);
+        }}
+        onDoubleClick={() => onOpen(item)}
+        onContextMenu={(e) => onContext(e, item)}
+        onDragStart={(e) => onItemDragStart?.(item, e)}
+        onDragEnd={() => onItemDragEnd?.()}
+        onDragOver={destLoc ? (e) => onDragOverDest?.(destLoc, e) : undefined}
+        onDragLeave={destLoc ? () => onDragOverDest?.(null) : undefined}
+        onDrop={destLoc ? (e) => onDropDest?.(destLoc, e) : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onOpen(item);
+        }}
+      >
+        {visibleDefs.map((c) => {
+          switch (c.id) {
+            case "name":
+              return (
+                <div key={c.id} className="dcell dcol-name">
+                  {mediaSrcFor(item) ? (
+                    <img className="mini-thumb mini-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
+                  ) : isVideoItem(item) && item.absPath ? (
+                    <VideoPoster item={item} className="mini-thumb mini-thumb-img" iconSize={17} />
+                  ) : item.thumb ? (
+                    <span className="mini-thumb" style={{ background: item.thumb }} />
+                  ) : eligibleShellIcon(item) ? (
+                    <ShellIcon item={item} size={17} className="shell-icon-img" />
+                  ) : (
+                    <FileIcon item={item} size={17} tint={folderTintOf(item, tags, metaOf)} asset={folderAssetOf(item, tags, metaOf)} />
+                  )}
+                  <span className="dname">
+                    {renamingId === item.id && onCommitRename ? (
+                      <RenameInput
+                        item={item}
+                        initialName={displayName(item, !!hideExtensions)}
+                        onCommit={(n) => onCommitRename(item, n)}
+                        onCancel={onCancelRename ?? (() => {})}
+                      />
+                    ) : (
+                      <>
+                        <span className="dname-text">{displayName(item, !!hideExtensions)}</span>
+                        {showPath && item.path && <span className="dname-path">{item.path}</span>}
+                      </>
+                    )}
+                  </span>
+                </div>
+              );
+            case "marks":
+              return (
+                <div key={c.id} className="dcell dmarks">
+                  {!tag && labels.length === 0 ? (
+                    <span className="dnone">—</span>
+                  ) : (
+                    <>
+                      {tag && <TagChip tag={tag} />}
+                      {labels.slice(0, 2).map((label) => (
+                        <LabelBadge key={label.id} label={label} size={15} />
+                      ))}
+                      {extra > 0 && <span className="dmore">+{extra}</span>}
+                    </>
+                  )}
+                </div>
+              );
+            case "modified":
+              return (
+                <div key={c.id} className="dcell dsecondary">
+                  {fmtDate(item.ts)}
+                </div>
+              );
+            case "created":
+              return (
+                <div key={c.id} className="dcell dsecondary">
+                  {item.created ? fmtDate(item.created) : "—"}
+                </div>
+              );
+            case "accessed":
+              return (
+                <div key={c.id} className="dcell dsecondary">
+                  {item.accessed ? fmtDate(item.accessed) : "—"}
+                </div>
+              );
+            case "type":
+              return (
+                <div key={c.id} className="dcell dsecondary">
+                  {item.type}
+                </div>
+              );
+            case "size":
+              return (
+                <div key={c.id} className="dcell dsize">
+                  {item.kind === "folder" || item.kind === "drive" ? "" : fmtSize(item.bytes)}
+                </div>
+              );
+            case "comment":
+              return (
+                <div key={c.id} className="dcell dsecondary dcomment" title={meta.comment || undefined}>
+                  {meta.comment || "—"}
+                </div>
+              );
+            default:
+              return null;
+          }
+        })}
+      </div>
+    );
+  };
+
   return (
     <>
     <div className="details">
@@ -832,7 +1378,7 @@ function DetailsList({
           );
         })}
       </div>
-      <div className="details-body" onMouseDown={onMarqueeStart} onContextMenu={(e) => onContext(e)}>
+      <div ref={bodyRef} className="details-body" onMouseDown={onMarqueeStart} onContextMenu={(e) => onContext(e)}>
         {items.length === 0 ? (
           <div className="empty-state">
             <Icon g={G.folderOpen} size={44} className="empty-icon" />
@@ -844,145 +1390,19 @@ function DetailsList({
             <p>Tidak ada item yang cocok dengan filter kolom.</p>
           </div>
         ) : (
-          filteredItems.map((item, idx) => {
-            const meta = metaOf(item);
-            const tag = meta.tags
-              .map((id) => tags.find((t) => t.id === id))
-              .find((t): t is TagDef => !!t);
-            const labels = meta.labels
-              .map((id) => LABELS.find((l) => l.id === id))
-              .filter((l): l is LabelDef => !!l);
-            const extra = Math.max(0, meta.tags.length - 1) + Math.max(0, labels.length - 2);
-            const destLoc =
-              (item.kind === "folder" || item.kind === "drive") && item.absPath
-                ? dirLoc(item.absPath)
-                : null;
-            const g = groupBy && groupBy !== "none" ? groupOf(item, groupBy) : null;
-            const prevG = g && idx > 0 ? groupOf(filteredItems[idx - 1], groupBy!) : null;
-            const showHead = !!g && (!prevG || prevG.key !== g.key);
-
-            return (
-              <Fragment key={item.id}>
-                {showHead && <div className="group-row">{g?.label}</div>}
-              <div
-                key={item.id}
-                className={
-                  "drow" +
-                  (selected.has(item.id) ? " selected" : "") +
-                  (destLoc && dropLoc === destLoc ? " drop-target" : "") +
-                  (focusId === item.id ? " focused" : "")
-                }
-                style={{ gridTemplateColumns: colTemplate }}
-                tabIndex={0}
-                data-item-id={item.id}
-                draggable={!!item.absPath && !item.originalPath && renamingId !== item.id}
-                onMouseDown={(e) => {
-                  if (e.button === 0 || e.ctrlKey) onSelect(item, e);
-                }}
-                onDoubleClick={() => onOpen(item)}
-                onContextMenu={(e) => onContext(e, item)}
-                onDragStart={(e) => onItemDragStart?.(item, e)}
-                onDragEnd={() => onItemDragEnd?.()}
-                onDragOver={destLoc ? (e) => onDragOverDest?.(destLoc, e) : undefined}
-                onDragLeave={destLoc ? () => onDragOverDest?.(null) : undefined}
-                onDrop={destLoc ? (e) => onDropDest?.(destLoc, e) : undefined}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") onOpen(item);
-                }}
-              >
-                {visibleDefs.map((c) => {
-                  switch (c.id) {
-                    case "name":
-                      return (
-                        <div key={c.id} className="dcell dcol-name">
-                          {mediaSrcFor(item) ? (
-                            <img className="mini-thumb mini-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
-                          ) : isVideoItem(item) && item.absPath ? (
-                            <VideoPoster item={item} className="mini-thumb mini-thumb-img" iconSize={17} />
-                          ) : item.thumb ? (
-                            <span className="mini-thumb" style={{ background: item.thumb }} />
-                          ) : eligibleShellIcon(item) ? (
-                            <ShellIcon item={item} size={17} className="shell-icon-img" />
-                          ) : (
-                            <FileIcon item={item} size={17} />
-                          )}
-                          <span className="dname">
-                            {renamingId === item.id && onCommitRename ? (
-                              <RenameInput
-                                item={item}
-                                initialName={displayName(item, !!hideExtensions)}
-                                onCommit={(n) => onCommitRename(item, n)}
-                                onCancel={onCancelRename ?? (() => {})}
-                              />
-                            ) : (
-                              <>
-                                <span className="dname-text">{displayName(item, !!hideExtensions)}</span>
-                                {showPath && item.path && <span className="dname-path">{item.path}</span>}
-                              </>
-                            )}
-                          </span>
-                        </div>
-                      );
-                    case "marks":
-                      return (
-                        <div key={c.id} className="dcell dmarks">
-                          {!tag && labels.length === 0 ? (
-                            <span className="dnone">—</span>
-                          ) : (
-                            <>
-                              {tag && <TagChip tag={tag} />}
-                              {labels.slice(0, 2).map((label) => (
-                                <LabelBadge key={label.id} label={label} size={15} />
-                              ))}
-                              {extra > 0 && <span className="dmore">+{extra}</span>}
-                            </>
-                          )}
-                        </div>
-                      );
-                    case "modified":
-                      return (
-                        <div key={c.id} className="dcell dsecondary">
-                          {fmtDate(item.ts)}
-                        </div>
-                      );
-                    case "created":
-                      return (
-                        <div key={c.id} className="dcell dsecondary">
-                          {item.created ? fmtDate(item.created) : "—"}
-                        </div>
-                      );
-                    case "accessed":
-                      return (
-                        <div key={c.id} className="dcell dsecondary">
-                          {item.accessed ? fmtDate(item.accessed) : "—"}
-                        </div>
-                      );
-                    case "type":
-                      return (
-                        <div key={c.id} className="dcell dsecondary">
-                          {item.type}
-                        </div>
-                      );
-                    case "size":
-                      return (
-                        <div key={c.id} className="dcell dsize">
-                          {item.kind === "folder" || item.kind === "drive" ? "" : fmtSize(item.bytes)}
-                        </div>
-                      );
-                    case "comment":
-                      return (
-                        <div key={c.id} className="dcell dsecondary dcomment" title={meta.comment || undefined}>
-                          {meta.comment || "—"}
-                        </div>
-                      );
-                    default:
-                      return null;
-                  }
-                })}
-              </div>
-              </Fragment>
-            );
-          })
+          <>
+            <div className="vd-spacer" style={{ height: firstY }} />
+            {visibleEntries.map((e) =>
+              e.head !== undefined ? (
+                <div key={e.key} className="group-row vd-head">
+                  {e.head}
+                </div>
+              ) : (
+                renderRow(e.item!)
+              ),
+            )}
+            <div className="vd-spacer" style={{ height: bottomH }} />
+          </>
         )}
       </div>
     </div>
@@ -1181,8 +1601,8 @@ function TilesList({
                 <div className="tile-row-icon">
                   {mediaSrcFor(item) ? (
                     <img className="tile-row-thumb" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
-                  ) : isVideoItem(item) && item.absPath ? (
-                    <VideoPoster item={item} className="tile-row-thumb" iconSize={40} />
+                  ) : isVideoItem(item) ? (
+                    <VideoFrame><VideoPoster item={item} className="tile-row-thumb" iconSize={40} /></VideoFrame>
                   ) : isDrive ? (
                     isGoogleDriveItem(item) ? (
                       <GoogleDriveIcon size={40} />
@@ -1190,11 +1610,11 @@ function TilesList({
                       <DriveIcon size={40} />
                     )
                   ) : shellThumbEligible(item) ? (
-                    <DocThumbImage item={item} className="tile-row-thumb shell-thumb-img" iconSize={40} docPreviews={docPreviews} />
+                    <PdfIconThumb item={item} iconSize={40} docPreviews={docPreviews} />
                   ) : eligibleShellIcon(item) ? (
                     <ShellIcon item={item} size={40} className="shell-icon-img" />
                   ) : (
-                    <FileIcon item={item} size={40} />
+                    <FileIcon item={item} size={40} tint={folderTintOf(item, tags, metaOf)} asset={folderAssetOf(item, tags, metaOf)} />
                   )}
                   {item.cloud && <CloudBadge state={item.cloud} />}
                 </div>
@@ -1333,7 +1753,7 @@ function CompactList({
         ) : eligibleShellIcon(item) ? (
           <ShellIcon item={item} size={17} className="shell-icon-img" />
         ) : (
-          <FileIcon item={item} size={17} />
+          <FileIcon item={item} size={17} tint={folderTintOf(item, tags, metaOf)} asset={folderAssetOf(item, tags, metaOf)} />
         )}
         {renamingId === item.id && onCommitRename ? (
           <RenameInput
@@ -1455,8 +1875,8 @@ function ContentView({
         <div className="content-thumb">
           {mediaSrcFor(item) ? (
             <img className="content-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
-          ) : isVideoItem(item) && item.absPath ? (
-            <VideoPoster item={item} className="content-thumb-img" iconSize={40} />
+          ) : isVideoItem(item) ? (
+            <VideoFrame><VideoPoster item={item} className="content-thumb-img" iconSize={40} /></VideoFrame>
           ) : isDrive ? (
             isGoogleDriveItem(item) ? (
               <GoogleDriveIcon size={44} />
@@ -1464,11 +1884,11 @@ function ContentView({
               <DriveIcon size={44} />
             )
           ) : shellThumbEligible(item) ? (
-            <DocThumbImage item={item} className="content-thumb-img shell-thumb-img" iconSize={44} docPreviews={docPreviews} />
+            <PdfIconThumb item={item} iconSize={44} docPreviews={docPreviews} />
           ) : eligibleShellIcon(item) ? (
             <ShellIcon item={item} size={44} className="shell-icon-img" />
           ) : (
-            <FileIcon item={item} size={44} />
+            <FileIcon item={item} size={44} tint={folderTintOf(item, tags, metaOf)} asset={folderAssetOf(item, tags, metaOf)} />
           )}
           {item.cloud && <CloudBadge state={item.cloud} />}
         </div>
@@ -1756,10 +2176,14 @@ function GalleryGrid({
               onDragStart={(e) => onItemDragStart?.(item, e)}
               onDragEnd={() => onItemDragEnd?.()}
             >
-          <div className="gallery-thumb" style={{ background: item.thumb ?? "#d8d8d8" }}>
+          <div
+            className={"gallery-thumb" + (isVideoItem(item) ? " video-strip" : "")}
+            style={{ background: item.thumb ?? "#d8d8d8" }}
+          >
             {mediaSrcFor(item) && (
               <img className="gallery-thumb-img" src={mediaSrcFor(item)!} alt="" draggable={false} loading="lazy" decoding="async" />
             )}
+            {isVideoItem(item) && <PlayBadge />}
             <span className="gallery-marks">
               <ItemMarks item={item} tags={tags} metaOf={metaOf} />
             </span>
