@@ -16,3 +16,6 @@ review.html
 review-shots/
 
 signing/
+
+# Illustrator working sources; canonical exports live in src/assets/
+/Icon/
