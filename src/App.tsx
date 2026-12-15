@@ -104,7 +104,7 @@ function makeTab(loc: string, base?: Tab): Tab {
     loc,
     hist: [loc],
     hi: 0,
-    view: base?.view ?? "large",
+    view: base?.view ?? "medium",
     sortKey: base?.sortKey ?? "name",
     sortDir: base?.sortDir ?? 1,
     groupBy: base?.groupBy ?? "none",
@@ -247,6 +247,33 @@ function saveFolderView(loc: string, settings: FolderViewSettings) {
 }
 
 /** Most recently modified files across the shell folders (Beranda → Terbaru). */
+/**
+ * One-time migration for the medium default view: drop the saved view from
+ * per-folder memories (sort/groupBy are kept) and reset restored tabs to
+ * "medium", so every icon display starts at Ikon sedang. Choices made after
+ * this migration are saved again as usual.
+ */
+function migrateFolderViewDefaultOnce() {
+  try {
+    if (localStorage.getItem("mse-folderviews-default-medium") === "1") return;
+    const all = loadAllFolderViews() as Record<string, Partial<FolderViewSettings>>;
+    for (const loc of Object.keys(all)) {
+      if (all[loc]) delete all[loc].view;
+    }
+    localStorage.setItem(FOLDER_VIEWS_KEY, JSON.stringify(all));
+    const sessRaw = localStorage.getItem("mse-session");
+    if (sessRaw) {
+      const sess = JSON.parse(sessRaw);
+      if (sess && Array.isArray(sess.tabs)) {
+        sess.tabs = sess.tabs.map((t: Record<string, unknown>) => ({ ...t, view: "medium" }));
+        localStorage.setItem("mse-session", JSON.stringify(sess));
+      }
+    }
+    localStorage.setItem("mse-folderviews-default-medium", "1");
+  } catch {}
+}
+migrateFolderViewDefaultOnce();
+
 /* ---------------- session restore (tabs) ---------------- */
 
 interface SavedTab {
@@ -294,7 +321,7 @@ function initialTabsState(): { tabs: Tab[]; activeId: string } {
           loc: hist[hi],
           hist,
           hi,
-          view: VIEW_MODES.includes(s.view) ? s.view : "large",
+          view: VIEW_MODES.includes(s.view) ? s.view : "medium",
           sortKey: SORT_KEYS.includes(s.sortKey) ? s.sortKey : "name",
           sortDir: s.sortDir === -1 ? -1 : 1,
           groupBy: GROUP_BYS.includes(s.groupBy) ? s.groupBy : "none",
@@ -833,9 +860,9 @@ export default function App() {
       if (!hits.length) continue;
       const key = metaKeyOf(item, loc);
       const existing = store.get(key);
-      const merged = [...new Set([...(existing?.tags ?? []), ...hits.map((h) => h.tagId)])];
-      if (merged.length === (existing?.tags?.length ?? 0)) continue;
-      store.applyMeta(key, { tags: merged });
+      // Tags are single-select: an already-tagged item keeps its current tag.
+      if (existing?.tags?.length) continue;
+      store.applyMeta(key, { tags: [hits[0].tagId] });
       touched++;
     }
     return touched;
@@ -2452,7 +2479,7 @@ export default function App() {
   /** Resolve typed address-bar text ("PC Ini > Gambar", "C:\\Users\\Humas", "Gambar"). */
   const navigateFromText = async (raw: string): Promise<boolean> => {
     if (!HAS_FS || !sys) return false;
-    const value = raw.trim();
+    const value = raw.trim().replace(/^"(.*)"$/, "$1").trim();
     if (!value) return false;
 
     const f = sys.folders;
@@ -3578,10 +3605,10 @@ export default function App() {
         : []),
       {
         type: "item",
-        label: "Ikon besar",
+        label: "Ikon sedang",
         icon: G.grid,
-        checked: active.view === "large",
-        onClick: () => patch({ view: "large" }),
+        checked: active.view === "medium",
+        onClick: () => patch({ view: "medium" }),
       },
       {
         type: "item",

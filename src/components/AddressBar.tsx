@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { resolvePath, type Crumb } from "../data";
-import { isDirLoc } from "../fs";
+import { isDirLoc, pathOfLoc, zipLocParts } from "../fs";
 import { G, Icon } from "../icons";
 
 interface Props {
@@ -38,6 +38,28 @@ function loadSearchHistory(): string[] {
   } catch {
     return [];
   }
+}
+
+/** Strip surrounding quotes from a pasted "Copy as path" value. */
+function stripOuterQuotes(v: string): string {
+  return v.trim().replace(/^"(.*)"$/, "$1");
+}
+
+/** Real editable path for the current location (falls back to crumb labels). */
+function editablePathText(crumbs: Crumb[]): string {
+  for (let i = crumbs.length - 1; i >= 0; i--) {
+    const k = crumbs[i].key;
+    if (k && isDirLoc(k)) {
+      const p = pathOfLoc(k);
+      if (p) return p;
+    }
+  }
+  for (let i = crumbs.length - 1; i >= 0; i--) {
+    const k = crumbs[i].key;
+    const zp = k ? zipLocParts(k) : null;
+    if (zp) return zp.inner ? `${zp.zipPath}\\${zp.inner.replace(/\//g, "\\")}` : zp.zipPath;
+  }
+  return crumbs.map((c) => c.label).join(" > ");
 }
 
 export function AddressBar({
@@ -134,7 +156,7 @@ export function AddressBar({
       if (hiddenIdx.length) setHiddenIdx([]);
       return;
     }
-    const avail = box.clientWidth - 10;
+    const avail = box.clientWidth - 38; // right padding + edit button
     const total = widths.reduce((a, b) => a + b, 0);
     let next: number[] = [];
     if (total > avail && crumbs.length > 2) {
@@ -169,8 +191,10 @@ export function AddressBar({
     return () => ro.disconnect();
   }, []);
 
+  const currentPathText = editablePathText(crumbs);
+
   const beginEdit = () => {
-    setValue(crumbs.map((c) => c.label).join(" > "));
+    setValue(editablePathText(crumbs));
     setEditing(true);
   };
 
@@ -193,21 +217,22 @@ export function AddressBar({
   }, [searchFocusSignal]);
 
   const commit = async () => {
-    const key = resolvePath(value);
+    const raw = stripOuterQuotes(value);
+    if (!raw || raw === currentPathText || raw === crumbs.map((c) => c.label).join(" > ")) {
+      setEditing(false);
+      return;
+    }
+    const key = resolvePath(raw);
     if (key) {
       onNavigate(key);
       setEditing(false);
       return;
     }
-    if (value.trim() === "" || value.trim() === crumbs.map((c) => c.label).join(" > ")) {
+    if (onNavigateText && (await onNavigateText(raw).catch(() => false))) {
       setEditing(false);
       return;
     }
-    if (onNavigateText && (await onNavigateText(value.trim()).catch(() => false))) {
-      setEditing(false);
-      return;
-    }
-    onInvalidPath(value.trim());
+    onInvalidPath(raw);
   };
 
   return (
@@ -269,6 +294,7 @@ export function AddressBar({
         <div
           ref={boxRef}
           className={"breadcrumb" + (editing ? " editing" : "")}
+          title="Klik untuk mengetik atau menempel path folder (Ctrl+L)"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) beginEdit();
           }}
@@ -279,6 +305,8 @@ export function AddressBar({
               className="address-input"
               value={value}
               spellCheck={false}
+              placeholder="Ketik atau tempel path folder, lalu Enter"
+              title="Tempel path folder lain lalu Enter — Esc untuk membatalkan"
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void commit();
@@ -304,9 +332,12 @@ export function AddressBar({
                       (i === crumbs.length - 1 ? " current" : "") +
                       (dropLoc && dropLoc === crumb.key ? " drop-target" : "")
                     }
-                    title={crumb.label}
+                    title={
+                      i === crumbs.length - 1 ? `${currentPathText} — klik untuk edit path` : crumb.label
+                    }
                     onClick={() => {
-                      if (crumb.key) onNavigate(crumb.key);
+                      if (i === crumbs.length - 1) beginEdit();
+                      else if (crumb.key) onNavigate(crumb.key);
                     }}
                     onDragOver={
                       crumb.key && isDirLoc(crumb.key) && onDragOverDest
@@ -343,6 +374,17 @@ export function AddressBar({
             ))
           )}
         </div>
+        {!editing && (
+          <button
+            type="button"
+            className="crumb-edit-btn"
+            title="Edit path — ketik atau tempel path folder (Ctrl+L)"
+            aria-label="Edit path"
+            onClick={beginEdit}
+          >
+            <Icon g={G.rename} size={12} />
+          </button>
+        )}
         {overflowOpen && hiddenIdx.length > 0 && (
           <>
             <div className="history-scrim" onMouseDown={() => setOverflowOpen(false)} />

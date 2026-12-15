@@ -7,6 +7,19 @@ const META_KEY = "mse-meta";
 
 const EMPTY_META: ItemMeta = { tags: [], labels: [], comment: "" };
 
+/** Tags are single-select: an item carries at most one tag at a time. */
+function normalizeTags(tags: string[] | undefined): string[] {
+  return tags?.length ? [tags[0]] : [];
+}
+
+function normalizeMetaRecord(record: Record<string, ItemMeta>): Record<string, ItemMeta> {
+  const out: Record<string, ItemMeta> = {};
+  for (const [key, value] of Object.entries(record)) {
+    out[key] = { ...value, tags: normalizeTags(value?.tags) };
+  }
+  return out;
+}
+
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -101,7 +114,7 @@ export function useMetaStore(): MetaStore {
   const [tags, setTags] = useState<TagDef[]>(() => mergeTagDefs(readJson<TagDef[]>(TAGS_KEY, [])));
 
   const [meta, setMeta] = useState<Record<string, ItemMeta>>(() =>
-    readJson<Record<string, ItemMeta> | null>(META_KEY, null) ?? SEED_META,
+    normalizeMetaRecord(readJson<Record<string, ItemMeta> | null>(META_KEY, null) ?? SEED_META),
   );
 
   const storeReadyRef = useRef(false);
@@ -118,7 +131,7 @@ export function useMetaStore(): MetaStore {
         if (!alive) return;
         if (data && Array.isArray(data.tags) && data.meta && typeof data.meta === "object") {
           setTags(mergeTagDefs(data.tags));
-          setMeta(data.meta);
+          setMeta(normalizeMetaRecord(data.meta));
         } else {
           await api.set({ tags, meta }).catch(() => {});
         }
@@ -154,7 +167,8 @@ export function useMetaStore(): MetaStore {
     setMeta((prev) => {
       const copy = { ...prev };
       for (const key of keys) {
-        const next = fn(copy[key] ?? EMPTY_META);
+        const next = { ...fn(copy[key] ?? EMPTY_META) };
+        next.tags = normalizeTags(next.tags);
         if (!next.tags.length && !next.labels.length && !next.comment.trim()) {
           delete copy[key];
         } else {
@@ -165,11 +179,12 @@ export function useMetaStore(): MetaStore {
     });
   };
 
+  /** Single-select: clicking the active tag clears it, any other tag replaces it. */
   const toggleTag = (keys: string[], tagId: string) => {
     const all = keys.length > 0 && keys.every((key) => (meta[key] ?? EMPTY_META).tags.includes(tagId));
     write(keys, (m) => ({
       ...m,
-      tags: all ? m.tags.filter((id) => id !== tagId) : Array.from(new Set([...m.tags, tagId])),
+      tags: all ? [] : [tagId],
     }));
   };
 

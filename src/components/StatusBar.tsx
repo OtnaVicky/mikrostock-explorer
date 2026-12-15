@@ -21,18 +21,18 @@ export function StatusBar({ count, selectedCount, selectedSize, mode, onMode }: 
         <button
           type="button"
           className={"view-toggle" + (mode !== "list" && mode !== "details" && mode !== "tiles" && mode !== "content" ? " active" : "")}
-          title="Ikon besar"
-          onClick={() => onMode("large")}
+          title="Ikon sedang"
+          onClick={() => onMode("medium")}
         >
           <Icon g={G.grid} size={14} />
         </button>
         <button
           type="button"
           className={"view-toggle" + (mode === "list" || mode === "details" || mode === "content" ? " active" : "")}
-          title="Daftar"
-          onClick={() => onMode("list")}
+          title="Detail"
+          onClick={() => onMode("details")}
         >
-          <Icon g={G.list} size={14} />
+          <Icon g={G.details} size={14} />
         </button>
       </div>
     </footer>

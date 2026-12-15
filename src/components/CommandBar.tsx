@@ -379,18 +379,10 @@ export function CommandBar({
         menu={(close) => (
           <>
             <MenuItem
-              label="Ikon kecil"
-              checked={viewMode === "small"}
+              label="Ikon ekstra besar"
+              checked={viewMode === "xlarge"}
               onClick={() => {
-                onView("small");
-                close();
-              }}
-            />
-            <MenuItem
-              label="Ikon sedang"
-              checked={viewMode === "medium"}
-              onClick={() => {
-                onView("medium");
+                onView("xlarge");
                 close();
               }}
             />
@@ -403,10 +395,18 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ikon ekstra besar"
-              checked={viewMode === "xlarge"}
+              label="Ikon sedang"
+              checked={viewMode === "medium"}
               onClick={() => {
-                onView("xlarge");
+                onView("medium");
+                close();
+              }}
+            />
+            <MenuItem
+              label="Ikon kecil"
+              checked={viewMode === "small"}
+              onClick={() => {
+                onView("small");
                 close();
               }}
             />
