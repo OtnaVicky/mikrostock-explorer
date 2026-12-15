@@ -1,6 +1,28 @@
 import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
 import type { FsItem } from "./data";
 import { specialFolderKind, type SpecialFolderKind } from "./fs";
+import folderDefaultIcon from "./assets/folder-icons/folder-default.svg";
+import folderTagSelesaiIcon from "./assets/folder-icons/tag-selesai.svg";
+import folderTagBerjalanIcon from "./assets/folder-icons/tag-berjalan.svg";
+import folderTagBelumIcon from "./assets/folder-icons/tag-belum.svg";
+import filePdfIcon from "./assets/file-icons/file-pdf.svg";
+import fileZipIcon from "./assets/file-icons/file-zip.svg";
+
+/** Custom folder artwork (src/assets/folder-icons): default + per built-in tag. */
+export const FOLDER_DEFAULT_ICON = folderDefaultIcon;
+export const FOLDER_TAG_ICONS: Record<string, string> = {
+  selesai: folderTagSelesaiIcon,
+  berjalan: folderTagBerjalanIcon,
+  belum: folderTagBelumIcon,
+};
+
+/** Custom file-type artwork (src/assets/file-icons) overriding the built-in brand glyphs. */
+const CUSTOM_FILE_ICONS: Partial<Record<string, string>> = {
+  PDF: filePdfIcon,
+  ZIP: fileZipIcon,
+  RAR: fileZipIcon,
+  "7Z": fileZipIcon,
+};
 
 /** Glyphs from the "Segoe Fluent Icons" font that ships with Windows 11. */
 export const G = {
@@ -161,7 +183,22 @@ export function isOneDriveItem(item: FsItem): boolean {
   return item.kind === "folder" && /^onedrive/i.test(item.name.trim());
 }
 
-function FolderBase({ size = 48, emblem }: { size?: number; emblem?: ReactNode }) {
+/** Mix a hex color toward white (pct > 0) or black (pct < 0). Null when unparseable. */
+function tintShade(hex: string, pct: number): string | null {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  const amt = Math.min(1, Math.abs(pct) / 100);
+  const target = pct >= 0 ? 255 : 0;
+  const ch = [0, 2, 4].map((i) => {
+    const c = parseInt(h.slice(i, i + 2), 16);
+    return Math.round(c + (target - c) * amt).toString(16).padStart(2, "0");
+  });
+  return `#${ch.join("")}`;
+}
+
+function FolderBase({ size = 48, emblem, tint }: { size?: number; emblem?: ReactNode; tint?: string }) {
   const isFill = useIconTheme() === "fill";
   const raw = useId();
   const uid = raw.replace(/[^a-zA-Z0-9]/g, "");
@@ -169,21 +206,26 @@ function FolderBase({ size = 48, emblem }: { size?: number; emblem?: ReactNode }
   const front = `ff${uid}`;
   const gloss = `fg${uid}`;
   const clip = `fc${uid}`;
+  const tab = `ft${uid}`;
   const frontPath =
-    "M4.6 21.9a2.1 2.1 0 0 1 2.1-2.1h34.6a2.1 2.1 0 0 1 2.1 2.1v8.6a5.1 5.1 0 0 1-5.1 5.1H9.7a5.1 5.1 0 0 1-5.1-5.1z";
+    "M8.4 28h31.6a2 2 0 0 1 2 2v10.8a2.2 2.2 0 0 1-2.2 2.2H8.4a2.2 2.2 0 0 1-2.2-2.2V30a2 2 0 0 1 2.2-2z";
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id={back} x1="24" y1="8.6" x2="24" y2="36" gradientUnits="userSpaceOnUse">
-          <stop stopColor={isFill ? "#F6B23C" : "#F7C55C"} />
-          <stop offset="1" stopColor={isFill ? "#D98206" : "#E9A82C"} />
+        <linearGradient id={back} x1="24" y1="9" x2="24" y2="45" gradientUnits="userSpaceOnUse">
+          <stop stopColor={tintShade(tint ?? "", 38) ?? (isFill ? "#F6B23C" : "#F7C55C")} />
+          <stop offset="1" stopColor={tintShade(tint ?? "", -6) ?? (isFill ? "#D98206" : "#E9A82C")} />
         </linearGradient>
-        <linearGradient id={front} x1="24" y1="19.8" x2="24" y2="38" gradientUnits="userSpaceOnUse">
+        <linearGradient id={front} x1="24" y1="28" x2="24" y2="43" gradientUnits="userSpaceOnUse">
           <stop stopColor={isFill ? "#FFDF7E" : "#FFEBA4"} />
           <stop offset="0.55" stopColor={isFill ? "#FFC22E" : "#FFD45E"} />
           <stop offset="1" stopColor={isFill ? "#F09A00" : "#F7B733"} />
         </linearGradient>
-        <linearGradient id={gloss} x1="24" y1="19.8" x2="24" y2="28.4" gradientUnits="userSpaceOnUse">
+        <linearGradient id={tab} x1="20" y1="6" x2="20" y2="14.5" gradientUnits="userSpaceOnUse">
+          <stop stopColor={tintShade(tint ?? "", 14) ?? "#FBBF24"} />
+          <stop offset="1" stopColor={tintShade(tint ?? "", -8) ?? "#F59E0B"} />
+        </linearGradient>
+        <linearGradient id={gloss} x1="24" y1="28" x2="24" y2="36" gradientUnits="userSpaceOnUse">
           <stop stopColor="#FFFFFF" stopOpacity={isFill ? "0.42" : "0.5"} />
           <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
         </linearGradient>
@@ -191,25 +233,21 @@ function FolderBase({ size = 48, emblem }: { size?: number; emblem?: ReactNode }
           <path d={frontPath} />
         </clipPath>
       </defs>
-      <ellipse
-        cx="24"
-        cy="42.1"
-        rx="16.2"
-        ry="2.1"
-        fill="#7A4B00"
-        fillOpacity={isFill ? "0.2" : "0.13"}
+      <path
+        d="M6.4 9h35.2a2.4 2.4 0 0 1 2.4 2.4v31.2a2.4 2.4 0 0 1-2.4 2.4H6.4a2.4 2.4 0 0 1-2.4-2.4V11.4A2.4 2.4 0 0 1 6.4 9z"
+        fill={`url(#${back})`}
       />
       <path
-        d="M4.6 13.9a4.6 4.6 0 0 1 4.6-4.6h9.7c1.2 0 2.3.5 3.2 1.3l2.4 2.3c.9.8 2 1.3 3.2 1.3h11.1a4.6 4.6 0 0 1 4.6 4.6v15.8a5 5 0 0 1-5 5H9.6a5 5 0 0 1-5-5z"
-        fill={`url(#${back})`}
+        d="M12 14.5V9a3 3 0 0 1 3-3h4.6c1.5 0 2.9.6 3.9 1.7l2.1 2.3c.8.9 2 1.4 3.2 1.4H30v3.1z"
+        fill={`url(#${tab})`}
       />
       <path d={frontPath} fill={`url(#${front})`} />
       <g clipPath={`url(#${clip})`}>
-        <rect x="4" y="19.8" width="40" height="9.4" fill={`url(#${gloss})`} />
-        <rect x="4" y="33.4" width="40" height="6.4" fill="#8A4B00" fillOpacity={isFill ? "0.16" : "0.08"} />
+        <rect x="6" y="28" width="36" height="8" fill={`url(#${gloss})`} />
+        <rect x="6" y="38" width="36" height="5" fill="#8A4B00" fillOpacity={isFill ? "0.16" : "0.08"} />
       </g>
       <path
-        d="M6.7 21.9a1.2 1.2 0 0 1 1.2-1.2h32.2a1.2 1.2 0 0 1 1.2 1.2"
+        d="M10 30.5h28"
         stroke="#FFFFFF"
         strokeOpacity={isFill ? "0.5" : "0.62"}
         strokeWidth="1"
@@ -220,8 +258,8 @@ function FolderBase({ size = 48, emblem }: { size?: number; emblem?: ReactNode }
   );
 }
 
-export function FolderIcon({ size = 48 }: { size?: number }) {
-  return <FolderBase size={size} />;
+export function FolderIcon({ size = 48, tint }: { size?: number; tint?: string }) {
+  return <FolderBase size={size} tint={tint} />;
 }
 
 type SpecialEmblemKind = SpecialFolderKind | "recycle" | "network";
@@ -317,16 +355,19 @@ function SpecialGlyph({ kind }: { kind: SpecialEmblemKind }) {
 export function SpecialFolderIcon({
   kind,
   size = 48,
+  tint,
 }: {
   kind: SpecialEmblemKind;
   size?: number;
+  tint?: string;
 }) {
   if (size < 26) return <CompactSpecialIcon kind={kind} size={size} />;
   return (
     <FolderBase
       size={size}
+      tint={tint}
       emblem={
-        <g>
+        <g transform="translate(6.2 14.3) scale(0.74)">
           <rect x="16.6" y="21.2" width="14.8" height="14.8" rx="3.8" fill="#FFFFFF" />
           <rect
             x="16.6"
@@ -1291,18 +1332,30 @@ function BrandFileIcon({ kind, size = 16 }: { kind: BrandKind; size?: number }) 
   );
 }
 
-export function FileIcon({ item, size = 16 }: { item: FsItem; size?: number }) {
+export function FileIcon({ item, size = 16, tint, asset }: { item: FsItem; size?: number; tint?: string; asset?: string }) {
   const theme = useIconTheme();
   if (isGoogleDriveItem(item)) return <GoogleDriveIcon size={size} />;
   if (isOneDriveItem(item)) return <OneDriveIcon size={size} />;
   if (item.kind === "folder") {
     const special = specialFolderKind(item.absPath);
-    return special ? <SpecialFolderIcon kind={special} size={size} /> : <FolderIcon size={size} />;
+    // Folder sistem tetap bergambar bawaan; folder biasa memakai aset kustom
+    // (per tag bila diberikan, selain itu folder-default), tint hanya warisan.
+    if (special) return <SpecialFolderIcon kind={special} size={size} />;
+    const src = asset ?? (tint ? null : FOLDER_DEFAULT_ICON);
+    return src ? (
+      <img className="folder-icon-img" src={src} width={size} height={size} alt="" draggable={false} />
+    ) : (
+      <FolderIcon size={size} tint={tint} />
+    );
   }
   if (item.kind === "drive") return <DriveIcon size={size} />;
   if (item.kind === "shortcut") return <ShortcutIcon size={size} />;
 
   const ext = (item.ext ?? "").toUpperCase();
+  const customFileIcon = CUSTOM_FILE_ICONS[ext];
+  if (customFileIcon) {
+    return <img className="file-icon-img" src={customFileIcon} width={size} height={size} alt="" draggable={false} />;
+  }
   const brand = brandKindOf(ext);
   if (brand) return <BrandFileIcon kind={brand} size={size} />;
   if (theme === "fill") return <FillFileIcon item={item} size={size} />;

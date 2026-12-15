@@ -59,7 +59,8 @@ export function LabelBadge({ label, size = 18 }: { label: LabelDef; size?: numbe
   const long = label.short.length > 2;
   return (
     <span
-      className={"label-badge lb-" + label.shape + (long ? " lb-long" : "")}
+      // Semua label memakai latar bulat; warnanya mengikuti agensi masing-masing.
+      className={"label-badge lb-circle" + (long ? " lb-long" : "")}
       style={
         {
           "--lb": label.color,
