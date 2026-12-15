@@ -3,6 +3,7 @@ import { LABELS, type TagDef } from "../meta";
 import type { GroupBy, SortKey, Theme, ViewMode } from "../types";
 import { LabelBadge } from "./Chip";
 import { MenuButton, MenuItem, MenuSeparator } from "./Menu";
+import { LANGUAGES, type LangCode, type TranslateFn } from "../i18n";
 
 interface Props {
   hasSelection: boolean;
@@ -52,6 +53,10 @@ interface Props {
   onTogglePanel: () => void;
   theme: Theme;
   onTheme: (t: Theme) => void;
+  t: TranslateFn;
+  lang: LangCode;
+  onLang: (l: LangCode) => void;
+  onOpenChangelog: () => void;
 }
 
 export function CommandBar({
@@ -102,17 +107,21 @@ export function CommandBar({
   onTogglePanel,
   theme,
   onTheme,
+  t,
+  lang,
+  onLang,
+  onOpenChangelog,
 }: Props) {
   return (
     <div className="commandbar">
       <MenuButton
         className="cmd-new"
-        title="Buat item baru"
+        title={t("cmd_newTitle")}
         menu={(close) => (
           <>
             <MenuItem
               icon={G.newFolder}
-              label="Folder"
+              label={t("new_folder")}
               shortcut="Ctrl+Shift+N"
               onClick={() => {
                 close();
@@ -121,7 +130,7 @@ export function CommandBar({
             />
             <MenuItem
               icon={G.document}
-              label="Dokumen teks"
+              label={t("new_text")}
               onClick={() => {
                 close();
                 onNewText();
@@ -129,7 +138,7 @@ export function CommandBar({
             />
             <MenuItem
               icon={G.share}
-              label="Pintasan"
+              label={t("new_shortcut")}
               onClick={() => {
                 close();
                 onNewShortcut();
@@ -139,7 +148,7 @@ export function CommandBar({
         )}
       >
         <Icon g={G.add} size={16} />
-        <span>Baru</span>
+        <span>{t("cmd_new")}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
 
@@ -148,7 +157,7 @@ export function CommandBar({
       <button
         type="button"
         className="cmd-icon"
-        title="Potong (Ctrl+X)"
+        title={`${t("cmd_cut")} (Ctrl+X)`}
         disabled={!hasSelection}
         onClick={() => onCut()}
       >
@@ -157,7 +166,7 @@ export function CommandBar({
       <button
         type="button"
         className="cmd-icon"
-        title="Salin (Ctrl+C)"
+        title={`${t("cmd_copy")} (Ctrl+C)`}
         disabled={!hasSelection}
         onClick={() => onCopy()}
       >
@@ -166,7 +175,7 @@ export function CommandBar({
       <button
         type="button"
         className="cmd-icon"
-        title="Tempel (Ctrl+V)"
+        title={`${t("cmd_paste")} (Ctrl+V)`}
         disabled={!canPaste}
         onClick={() => onPaste()}
       >
@@ -178,19 +187,19 @@ export function CommandBar({
       <button
         type="button"
         className="cmd-icon"
-        title="Ganti nama (F2)"
+        title={`${t("cmd_rename")} (F2)`}
         disabled={!hasSelection}
         onClick={() => onRename()}
       >
         <Icon g={G.rename} size={16} />
       </button>
-      <button type="button" className="cmd-icon" title="Bagikan" disabled={!hasSelection} onClick={() => onShare()}>
+      <button type="button" className="cmd-icon" title={t("cmd_share")} disabled={!hasSelection} onClick={() => onShare()}>
         <Icon g={G.share} size={16} />
       </button>
       <button
         type="button"
         className="cmd-icon"
-        title="Hapus (Del)"
+        title={`${t("cmd_delete")} (Del)`}
         disabled={!hasSelection}
         onClick={() => onDelete()}
       >
@@ -201,7 +210,7 @@ export function CommandBar({
 
       <MenuButton
         className="cmd-label"
-        title="Beri tag pada item terpilih"
+        title={t("cmd_tagTitle")}
         disabled={!hasSelection}
         menu={(close) => (
           <>
@@ -219,7 +228,7 @@ export function CommandBar({
             ))}
             <MenuSeparator />
             <MenuItem
-              label="Tag baru…"
+              label={t("new_tag")}
               iconNode={<MSym name="add" size={15} />}
               onClick={() => {
                 close();
@@ -227,7 +236,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Kelola tag…"
+              label={t("manage_tags")}
               iconNode={<MSym name="tune" size={15} />}
               onClick={() => {
                 close();
@@ -238,13 +247,13 @@ export function CommandBar({
         )}
       >
         <MSym name="sell" size={16} />
-        <span>Tag</span>
+        <span>{t("cmd_tag")}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
 
       <MenuButton
         className="cmd-label"
-        title="Beri label marketplace"
+        title={t("cmd_labelTitle")}
         disabled={!hasSelection}
         menu={(close) => (
           <>
@@ -264,7 +273,7 @@ export function CommandBar({
         )}
       >
         <MSym name="storefront" size={16} />
-        <span>Label</span>
+        <span>{t("cmd_label")}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
 
@@ -272,11 +281,11 @@ export function CommandBar({
 
       <MenuButton
         className="cmd-label"
-        title="Urutkan"
+        title={t("cmd_sort")}
         menu={(close) => (
           <>
             <MenuItem
-              label="Nama"
+              label={t("sort_name")}
               checked={sortKey === "name"}
               onClick={() => {
                 onSort("name");
@@ -284,7 +293,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Tanggal diubah"
+              label={t("sort_date")}
               checked={sortKey === "date"}
               onClick={() => {
                 onSort("date");
@@ -292,7 +301,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Jenis"
+              label={t("sort_type")}
               checked={sortKey === "type"}
               onClick={() => {
                 onSort("type");
@@ -300,7 +309,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ukuran"
+              label={t("sort_size")}
               checked={sortKey === "size"}
               onClick={() => {
                 onSort("size");
@@ -309,7 +318,7 @@ export function CommandBar({
             />
             <MenuSeparator />
             <MenuItem
-              label="Naik"
+              label={t("sort_asc")}
               checked={sortDir === 1}
               onClick={() => {
                 onSort(sortKey, 1);
@@ -317,7 +326,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Turun"
+              label={t("sort_desc")}
               checked={sortDir === -1}
               onClick={() => {
                 onSort(sortKey, -1);
@@ -326,7 +335,7 @@ export function CommandBar({
             />
             <MenuSeparator />
             <MenuItem
-              label="Tidak dikelompokkan"
+              label={t("group_none")}
               checked={groupBy === "none"}
               onClick={() => {
                 onGroupBy("none");
@@ -334,7 +343,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Nama"
+              label={t("sort_name")}
               checked={groupBy === "name"}
               onClick={() => {
                 onGroupBy("name");
@@ -342,7 +351,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Tanggal diubah"
+              label={t("sort_date")}
               checked={groupBy === "date"}
               onClick={() => {
                 onGroupBy("date");
@@ -350,7 +359,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Jenis"
+              label={t("sort_type")}
               checked={groupBy === "type"}
               onClick={() => {
                 onGroupBy("type");
@@ -358,7 +367,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ukuran"
+              label={t("sort_size")}
               checked={groupBy === "size"}
               onClick={() => {
                 onGroupBy("size");
@@ -369,17 +378,17 @@ export function CommandBar({
         )}
       >
         <Icon g={G.sort} size={16} />
-        <span>Urutkan</span>
+        <span>{t("cmd_sort")}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
 
       <MenuButton
         className="cmd-label"
-        title="Tampilkan"
+        title={t("cmd_view")}
         menu={(close) => (
           <>
             <MenuItem
-              label="Ikon ekstra besar"
+              label={t("view_xlarge")}
               checked={viewMode === "xlarge"}
               onClick={() => {
                 onView("xlarge");
@@ -387,7 +396,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ikon besar"
+              label={t("view_large")}
               checked={viewMode === "large"}
               onClick={() => {
                 onView("large");
@@ -395,7 +404,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ikon sedang"
+              label={t("view_medium")}
               checked={viewMode === "medium"}
               onClick={() => {
                 onView("medium");
@@ -403,7 +412,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ikon kecil"
+              label={t("view_small")}
               checked={viewMode === "small"}
               onClick={() => {
                 onView("small");
@@ -412,7 +421,7 @@ export function CommandBar({
             />
             <MenuSeparator />
             <MenuItem
-              label="Daftar"
+              label={t("view_list")}
               checked={viewMode === "list"}
               onClick={() => {
                 onView("list");
@@ -420,7 +429,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Detail"
+              label={t("view_details")}
               checked={viewMode === "details"}
               onClick={() => {
                 onView("details");
@@ -428,7 +437,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ubin"
+              label={t("view_tiles")}
               checked={viewMode === "tiles"}
               onClick={() => {
                 onView("tiles");
@@ -436,7 +445,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Konten"
+              label={t("view_content")}
               checked={viewMode === "content"}
               onClick={() => {
                 onView("content");
@@ -445,7 +454,7 @@ export function CommandBar({
             />
             <MenuSeparator />
             <MenuItem
-              label="Panel detail"
+              label={t("view_detailsPane")}
               icon={G.details}
               checked={panelOpen}
               onClick={() => {
@@ -454,7 +463,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Segarkan"
+              label={t("refresh")}
               icon={G.refresh}
               onClick={() => {
                 onRefresh();
@@ -465,18 +474,18 @@ export function CommandBar({
         )}
       >
         <Icon g={G.view} size={16} />
-        <span>Tampilkan</span>
+        <span>{t("cmd_view")}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
 
       <MenuButton
         className="cmd-more"
         align="right"
-        title="Opsi lainnya"
+        title={t("more_options")}
         menu={(close) => (
           <>
             <MenuItem
-              label="Pilih semua"
+              label={t("select_all")}
               icon={G.selectAll}
               shortcut="Ctrl+A"
               onClick={() => {
@@ -485,7 +494,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Balikkan pilihan"
+              label={t("invert")}
               onClick={() => {
                 onInvert();
                 close();
@@ -493,7 +502,7 @@ export function CommandBar({
             />
             <MenuSeparator />
             <MenuItem
-              label="Segarkan"
+              label={t("refresh")}
               icon={G.refresh}
               onClick={() => {
                 onRefresh();
@@ -501,7 +510,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Urungkan"
+              label={t("undo")}
               icon={G.undo}
               shortcut="Ctrl+Z"
               disabled={!canUndo}
@@ -511,7 +520,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ulangi"
+              label={t("redo")}
               icon={G.redo}
               shortcut="Ctrl+Y"
               disabled={!canRedo}
@@ -522,7 +531,7 @@ export function CommandBar({
             />
             <MenuSeparator />
             <MenuItem
-              label="Periksa pembaruan"
+              label={t("check_update")}
               iconNode={<MSym name="autorenew" size={16} />}
               onClick={() => {
                 close();
@@ -530,7 +539,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Ekspor metadata…"
+              label={t("export_meta")}
               iconNode={<MSym name="download" size={16} />}
               onClick={() => {
                 close();
@@ -538,7 +547,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Impor metadata…"
+              label={t("import_meta")}
               iconNode={<MSym name="upload" size={16} />}
               onClick={() => {
                 close();
@@ -546,7 +555,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Cari file duplikat…"
+              label={t("find_duplicates")}
               iconNode={<MSym name="content_copy" size={16} />}
               disabled={duplicatesDisabled}
               onClick={() => {
@@ -555,7 +564,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Aturan tag otomatis…"
+              label={t("tag_rules")}
               iconNode={<MSym name="sell" size={16} />}
               onClick={() => {
                 close();
@@ -563,7 +572,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Petakan drive jaringan…"
+              label={t("map_network")}
               iconNode={<Icon g={G.folderOpen} size={16} />}
               onClick={() => {
                 close();
@@ -571,7 +580,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Tema ikon gradasi"
+              label={t("icon_theme_grad")}
               iconNode={<Icon g={G.picture} size={16} />}
               checked={iconThemeFilled}
               onClick={() => {
@@ -580,7 +589,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Opsi"
+              label={t("options")}
               iconNode={<MSym name="tune" size={16} />}
               onClick={() => {
                 close();
@@ -588,7 +597,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Kelola tag…"
+              label={t("manage_tags")}
               iconNode={<MSym name="sell" size={16} />}
               onClick={() => {
                 close();
@@ -596,7 +605,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Tag baru…"
+              label={t("new_tag")}
               iconNode={<MSym name="add" size={16} />}
               onClick={() => {
                 close();
@@ -605,7 +614,7 @@ export function CommandBar({
             />
             <MenuSeparator />
             <MenuItem
-              label="Tema terang"
+              label={t("theme_light")}
               icon={G.sun}
               checked={theme === "light"}
               onClick={() => {
@@ -614,7 +623,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Tema gelap"
+              label={t("theme_dark")}
               icon={G.moon}
               checked={theme === "dark"}
               onClick={() => {
@@ -623,7 +632,7 @@ export function CommandBar({
               }}
             />
             <MenuItem
-              label="Tema sistem"
+              label={t("theme_system")}
               iconNode={<MSym name="contrast" size={16} />}
               checked={theme === "system"}
               onClick={() => {
@@ -632,8 +641,29 @@ export function CommandBar({
               }}
             />
             <MenuSeparator />
+            <MenuItem label={t("language")} iconNode={<MSym name="language" size={16} />} disabled />
+            {LANGUAGES.map((l) => (
+              <MenuItem
+                key={l.code}
+                label={l.label}
+                checked={lang === l.code}
+                onClick={() => {
+                  onLang(l.code);
+                  close();
+                }}
+              />
+            ))}
+            <MenuSeparator />
             <MenuItem
-              label="Tentang Mikrostock Explorer"
+              label={t("changelog")}
+              iconNode={<MSym name="history" size={16} />}
+              onClick={() => {
+                close();
+                onOpenChangelog();
+              }}
+            />
+            <MenuItem
+              label={t("about")}
               icon={G.info}
               onClick={() => {
                 close();

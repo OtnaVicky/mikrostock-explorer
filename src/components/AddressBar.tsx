@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { resolvePath, type Crumb } from "../data";
 import { isDirLoc, pathOfLoc, zipLocParts } from "../fs";
+import type { TranslateFn } from "../i18n";
 import { G, Icon } from "../icons";
 
 interface Props {
@@ -29,6 +30,7 @@ interface Props {
   onSearch: (q: string) => void;
   focusSignal: number;
   onInvalidPath: (value: string) => void;
+  t: TranslateFn;
 }
 
 function loadSearchHistory(): string[] {
@@ -84,6 +86,7 @@ export function AddressBar({
   onSearch,
   focusSignal,
   onInvalidPath,
+  t,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
@@ -241,7 +244,7 @@ export function AddressBar({
         <button
           type="button"
           className="navbtn"
-          title="Mundur (Alt+Kiri) — klik kanan untuk riwayat"
+          title={t("nav_back")}
           disabled={!canBack}
           onClick={onBack}
           onContextMenu={(e) => {
@@ -274,16 +277,16 @@ export function AddressBar({
             </div>
           </>
         )}
-        <button type="button" className="navbtn" title="Maju (Alt+Kanan)" disabled={!canForward} onClick={onForward}>
+        <button type="button" className="navbtn" title={t("nav_forward")} disabled={!canForward} onClick={onForward}>
           <Icon g={G.forward} size={16} />
         </button>
-        <button type="button" className="navbtn" title="Naik satu tingkat" disabled={!canUp} onClick={onUp}>
+        <button type="button" className="navbtn" title={t("nav_up")} disabled={!canUp} onClick={onUp}>
           <Icon g={G.up} size={16} />
         </button>
         <button
           type="button"
           className={"navbtn" + (refreshing ? " spinning" : "")}
-          title="Segarkan (F5)"
+          title={t("nav_refresh")}
           onClick={onRefresh}
         >
           <Icon g={G.refresh} size={16} />
@@ -294,7 +297,7 @@ export function AddressBar({
         <div
           ref={boxRef}
           className={"breadcrumb" + (editing ? " editing" : "")}
-          title="Klik untuk mengetik atau menempel path folder (Ctrl+L)"
+          title={t("addr_editTitle")}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) beginEdit();
           }}
@@ -305,8 +308,8 @@ export function AddressBar({
               className="address-input"
               value={value}
               spellCheck={false}
-              placeholder="Ketik atau tempel path folder, lalu Enter"
-              title="Tempel path folder lain lalu Enter — Esc untuk membatalkan"
+              placeholder={t("addr_placeholder")}
+              title={t("addr_inputTitle")}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void commit();
@@ -333,7 +336,7 @@ export function AddressBar({
                       (dropLoc && dropLoc === crumb.key ? " drop-target" : "")
                     }
                     title={
-                      i === crumbs.length - 1 ? `${currentPathText} — klik untuk edit path` : crumb.label
+                      i === crumbs.length - 1 ? `${currentPathText} — ${t("addr_editPath")}` : crumb.label
                     }
                     onClick={() => {
                       if (i === crumbs.length - 1) beginEdit();
@@ -378,7 +381,7 @@ export function AddressBar({
           <button
             type="button"
             className="crumb-edit-btn"
-            title="Edit path — ketik atau tempel path folder (Ctrl+L)"
+            title={t("addr_editPath")}
             aria-label="Edit path"
             onClick={beginEdit}
           >
@@ -419,9 +422,9 @@ export function AddressBar({
         <input
           ref={searchRef}
           value={search}
-          placeholder="Telusuri"
+          placeholder={t("search_placeholder")}
           spellCheck={false}
-          title="Cari nama, komentar, #tag, atau @label"
+          title={t("search_title")}
           onChange={(e) => onSearch(e.target.value)}
           onFocus={() => {
             if (searchHistory.length) setSuggestOpen(true);
@@ -449,7 +452,7 @@ export function AddressBar({
           aria-label="Telusuri nama, komentar, tag, atau label"
         />
         {search && (
-          <button type="button" className="search-clear" title="Hapus" onClick={() => onSearch("")}>
+          <button type="button" className="search-clear" title={t("cmd_delete")} onClick={() => onSearch("")}>
             <Icon g={G.close} size={10} />
           </button>
         )}

@@ -1,4 +1,5 @@
 import { G, Icon } from "../icons";
+import type { TranslateFn } from "../i18n";
 import type { ViewMode } from "../types";
 
 interface Props {
@@ -7,15 +8,16 @@ interface Props {
   selectedSize?: string | null;
   mode: ViewMode;
   onMode: (mode: ViewMode) => void;
+  t: TranslateFn;
 }
 
-export function StatusBar({ count, selectedCount, selectedSize, mode, onMode }: Props) {
+export function StatusBar({ count, selectedCount, selectedSize, mode, onMode, t }: Props) {
   return (
     <footer className="statusbar">
       <span className="status-text">
         {selectedCount > 0
-          ? `${selectedCount} item dipilih${selectedSize ? ` · ${selectedSize}` : ""}`
-          : `${count} item`}
+          ? `${t("status_selected", { count: selectedCount })}${selectedSize ? ` · ${selectedSize}` : ""}`
+          : t("status_items", { count })}
       </span>
       <div className="status-right">
         <button

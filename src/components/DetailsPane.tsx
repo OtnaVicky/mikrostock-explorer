@@ -16,6 +16,7 @@ import { LABELS, type ItemMeta, type TagDef } from "../meta";
 import { LabelBadge, TagChip } from "./Chip";
 import { DocThumbImage } from "./Content";
 import { MenuButton, MenuItem, MenuSeparator } from "./Menu";
+import type { TranslateFn } from "../i18n";
 import { VideoPoster } from "./VideoPoster";
 
 interface Props {
@@ -32,6 +33,7 @@ interface Props {
   onClose: () => void;
   /** Open the full-size preview (lightbox) for the single selected item. */
   onPreview?: (item: FsItem) => void;
+  t: TranslateFn;
 }
 
 const TEXT_PREVIEW_EXTS = new Set([
@@ -64,6 +66,7 @@ export function DetailsPane({
   onManageTags,
   onClose,
   onPreview,
+  t,
 }: Props) {
   const single = items.length === 1 ? items[0] : null;
   const singleMedia = single ? mediaSrcFor(single) : null;
@@ -125,7 +128,7 @@ export function DetailsPane({
     <aside className="details-pane" aria-label="Panel detail">
       <div className="pane-head">
         <span className="pane-title">Detail</span>
-        <button type="button" className="pane-close" title="Tutup panel detail" onClick={onClose}>
+        <button type="button" className="pane-close" title={t("pane_close")} onClick={onClose}>
           <Icon g={G.close} size={12} />
         </button>
       </div>
@@ -134,7 +137,7 @@ export function DetailsPane({
         {items.length === 0 ? (
           <div className="pane-empty">
             <MSym name="sell" size={30} />
-            <p>Pilih file atau folder untuk melihat dan mengatur tag, label, serta komentar.</p>
+            <p>{t("pane_emptyHint")}</p>
             <p className="pane-empty-tip">
               Tips: klik kanan item → <b>Tag &amp; label</b>
             </p>
@@ -186,18 +189,18 @@ export function DetailsPane({
                 <div className="pane-art">
                   <MSym name="checklist" size={34} />
                 </div>
-                <div className="pane-name">{items.length} item dipilih</div>
-                <div className="pane-sub">Tag dan label diterapkan ke semuanya</div>
+                <div className="pane-name">{t("status_selected", { count: items.length })}</div>
+                <div className="pane-sub">{t("pane_multiHint")}</div>
               </div>
             )}
 
             <Section
-              title="Tag"
+              title={t("pane_tag")}
               action={
                 <MenuButton
                   className="pane-add"
                   align="right"
-                  title="Tambah atau kelola tag"
+                  title={t("pane_addTag")}
                   menu={(close) => (
                     <>
                       {tags.map((tag) => (
@@ -249,11 +252,11 @@ export function DetailsPane({
                   ))}
                 </div>
               ) : (
-                <p className="pane-hint">Belum ada tag.</p>
+                <p className="pane-hint">{t("pane_noTag")}</p>
               )}
             </Section>
 
-            <Section title="Label">
+            <Section title={t("pane_label")}>
               <div className="label-grid">
                 {LABELS.map((label) => {
                   const state = labelState(label.id);
@@ -274,37 +277,37 @@ export function DetailsPane({
               <p className="pane-hint">
                 {shownLabels.length > 0
                   ? shownLabels.map((l) => l.label.name).join(", ")
-                  : "Belum ada label."}
+                  : t("pane_noLabel")}
               </p>
             </Section>
 
-            <Section title="Komentar">
+            <Section title={t("pane_comment")}>
               {single ? (
                 <>
                   <textarea
                     className="pane-comment"
                     value={metas[0].comment}
-                    placeholder="Tulis catatan untuk item ini…"
+                    placeholder={t("pane_commentPlaceholder")}
                     spellCheck={false}
                     onChange={(e) => onComment(e.target.value)}
                   />
-                  <p className="pane-hint">Tersimpan otomatis di perangkat ini.</p>
+                  <p className="pane-hint">{t("pane_savedNote")}</p>
                 </>
               ) : (
-                <p className="pane-hint">Pilih satu item untuk menulis komentar.</p>
+                <p className="pane-hint">{t("pane_oneComment")}</p>
               )}
             </Section>
 
             {single && (
-              <Section title="Info">
+              <Section title={t("pane_info")}>
                 <dl className="pane-info">
-                  <dt>Tanggal</dt>
+                  <dt>{t("pane_date")}</dt>
                   <dd>{fmtDate(single.ts)}</dd>
-                  <dt>Jenis</dt>
+                  <dt>{t("pane_type")}</dt>
                   <dd>{single.type}</dd>
                   {single.kind === "file" && (
                     <>
-                      <dt>Ukuran</dt>
+                      <dt>{t("pane_size")}</dt>
                       <dd>{fmtSize(single.bytes)}</dd>
                     </>
                   )}
@@ -312,19 +315,19 @@ export function DetailsPane({
                     <>
                       {(exif.make || exif.model) && (
                         <>
-                          <dt>Kamera</dt>
+                          <dt>{t("pane_camera")}</dt>
                           <dd>{[exif.make, exif.model].filter(Boolean).join(" ")}</dd>
                         </>
                       )}
                       {exif.lens && (
                         <>
-                          <dt>Lensa</dt>
+                          <dt>{t("pane_lens")}</dt>
                           <dd>{exif.lens}</dd>
                         </>
                       )}
                       {(exif.dateTakenTs || exif.dateTaken) && (
                         <>
-                          <dt>Diambil</dt>
+                          <dt>{t("pane_taken")}</dt>
                           <dd>{exif.dateTakenTs ? fmtDate(exif.dateTakenTs) : exif.dateTaken}</dd>
                         </>
                       )}
@@ -376,7 +379,7 @@ export function DetailsPane({
                       )}
                     </>
                   )}
-                  <dt>Lokasi</dt>
+                  <dt>{t("pane_location")}</dt>
                   <dd>{single.absPath ? parentDir(single.absPath) : location}</dd>
                 </dl>
               </Section>

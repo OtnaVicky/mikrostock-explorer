@@ -74,6 +74,8 @@ import type { ConflictItem, CopyDecision } from "./fs";
 import { groupOf, typeCategoryOf } from "./grouping";
 import type { ExportRow, ImportPlan } from "./fs";
 import { G, Icon, IconThemeProvider, type IconTheme } from "./icons";
+import { loadLang, saveLang, translate, type LangCode, type TranslateFn } from "./i18n";
+import { ChangelogDialog } from "./components/ChangelogDialog";
 import { fmtSize } from "./format";
 import { LABELS, TAG_COLORS, type TagDef } from "./meta";
 import { metaKeyOf, useMetaStore } from "./store";
@@ -386,6 +388,13 @@ export default function App() {
     const stored = localStorage.getItem("mse-theme");
     return stored === "dark" || stored === "system" ? stored : "light";
   });
+  const [lang, setLangState] = useState<LangCode>(() => loadLang());
+  const t: TranslateFn = (key, vars) => translate(lang, key, vars);
+  const changeLang = (code: LangCode) => {
+    setLangState(code);
+    saveLang(code);
+  };
+  const [showChangelog, setShowChangelog] = useState(false);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== "undefined" && window.matchMedia
       ? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -4022,6 +4031,7 @@ export default function App() {
         onTabMiddleClick={(id) => closeTab(id)}
         onTearOff={tearOffTab}
         onReorder={reorderTab}
+        t={t}
       />
 
       <CommandBar
@@ -4080,6 +4090,10 @@ export default function App() {
         onTogglePanel={() => setPanelOpen((open) => !open)}
         theme={theme}
         onTheme={(t) => setTheme(t)}
+        t={t}
+        lang={lang}
+        onLang={changeLang}
+        onOpenChangelog={() => setShowChangelog(true)}
       />
 
       <AddressBar
@@ -4110,6 +4124,7 @@ export default function App() {
         onSearch={(q) => patch({ search: q, sel: [] })}
         focusSignal={focusSignal}
         onInvalidPath={(value) => showToast(`“${value}” tidak dapat ditemukan di versi demo ini.`)}
+        t={t}
       />
 
       <div className="workspace">
@@ -4121,6 +4136,7 @@ export default function App() {
           dropLoc={dropLoc}
           onDragOverDest={handleDragOverDest}
           onDropDest={handleDropDest}
+          t={t}
         />
         <main className="content-host">
           <div className="content-main">
@@ -4201,6 +4217,7 @@ export default function App() {
               onPreview={(item) => {
                 if (item.absPath) openRealFile(item);
               }}
+              t={t}
             />
           )}
         </main>
@@ -4212,6 +4229,7 @@ export default function App() {
         selectedSize={selectedSize}
         mode={active.view}
         onMode={(mode) => patch({ view: mode })}
+        t={t}
       />
 
       {ctx && (
@@ -4302,8 +4320,13 @@ export default function App() {
           iconTheme={iconTheme}
           onIconTheme={setIconTheme}
           onClose={() => setShowFolderOpts(false)}
+          t={t}
+          lang={lang}
+          onLang={changeLang}
         />
       )}
+
+      {showChangelog && <ChangelogDialog lang={lang} t={t} onClose={() => setShowChangelog(false)} />}
 
       {batchItems && (
         <BatchRenameDialog

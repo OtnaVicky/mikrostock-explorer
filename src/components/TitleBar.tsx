@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FolderIcon, G, Icon } from "../icons";
+import type { TranslateFn } from "../i18n";
 
 export interface TabInfo {
   id: string;
@@ -21,9 +22,10 @@ interface Props {
   onTearOff?: (id: string) => void;
   /** Drag a tab horizontally within the strip to reorder it. */
   onReorder?: (id: string, toIndex: number) => void;
+  t: TranslateFn;
 }
 
-export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContextMenu, onTabMiddleClick, onTearOff, onReorder }: Props) {
+export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContextMenu, onTabMiddleClick, onTearOff, onReorder, t }: Props) {
   const [maximized, setMaximized] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<number | undefined>(undefined);
@@ -180,7 +182,7 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
                 <button
                   type="button"
                   className="tab-close"
-                  title="Tutup tab"
+                  title={t("tab_close")}
                   tabIndex={-1}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
@@ -194,7 +196,7 @@ export function TitleBar({ tabs, activeId, onSelect, onClose, onNew, onTabContex
             </div>
           ))}
         </div>
-        <button type="button" className="tab-add" title="Tab baru" onClick={onNew}>
+        <button type="button" className="tab-add" title={t("tab_new")} onClick={onNew}>
           <Icon g={G.add} size={14} />
         </button>
       </div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FolderOpts } from "../types";
 import { G, Icon, MSym, type IconTheme } from "../icons";
+import { LANGUAGES, type LangCode, type TranslateFn } from "../i18n";
 
 interface Props {
   opts: FolderOpts;
@@ -8,9 +9,12 @@ interface Props {
   iconTheme?: IconTheme;
   onIconTheme?: (t: IconTheme) => void;
   onClose: () => void;
+  t: TranslateFn;
+  lang: LangCode;
+  onLang: (l: LangCode) => void;
 }
 
-export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIconTheme, onClose }: Props) {
+export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIconTheme, onClose, t, lang, onLang }: Props) {
   const [tab, setTab] = useState<"umum" | "tampilan" | "pencarian">("tampilan");
 
   return (
@@ -23,16 +27,16 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
       <div
         className="dialog props-dialog"
         role="dialog"
-        aria-label="Opsi folder"
+        aria-label={t("fopt_title")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="props-head">
           <MSym name="folder_open" size={30} />
           <div className="props-titlebox">
-            <div className="props-name">Opsi folder</div>
-            <div className="props-sub">Tampilan dan perilaku penelusuran</div>
+            <div className="props-name">{t("fopt_title")}</div>
+            <div className="props-sub">{t("fopt_subtitle")}</div>
           </div>
-          <button type="button" className="pane-close" title="Tutup" onClick={onClose}>
+          <button type="button" className="pane-close" title={t("close")} onClick={onClose}>
             <Icon g={G.close} size={12} />
           </button>
         </div>
@@ -45,7 +49,7 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
             className={tab === "umum" ? "active" : ""}
             onClick={() => setTab("umum")}
           >
-            Umum
+            {t("fopt_general")}
           </button>
           <button
             type="button"
@@ -54,7 +58,7 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
             className={tab === "tampilan" ? "active" : ""}
             onClick={() => setTab("tampilan")}
           >
-            Tampilan
+            {t("fopt_display")}
           </button>
           <button
             type="button"
@@ -63,14 +67,14 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
             className={tab === "pencarian" ? "active" : ""}
             onClick={() => setTab("pencarian")}
           >
-            Pencarian
+            {t("fopt_search")}
           </button>
         </div>
 
         {tab === "umum" && (
           <div className="fopt-section">
             <label className="fopt-label" htmlFor="fopt-startup">
-              Buka File Explorer ke:
+              {t("fopt_startup")}
             </label>
             <select
               id="fopt-startup"
@@ -78,18 +82,18 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
               value={opts.startup}
               onChange={(e) => onChange({ startup: e.target.value })}
             >
-              <option value="Home">Beranda</option>
-              <option value="Gallery">Galeri</option>
-              <option value="This PC">PC Ini</option>
+              <option value="Home">{t("nav_home")}</option>
+              <option value="Gallery">{t("nav_gallery")}</option>
+              <option value="This PC">{t("nav_thisPC")}</option>
             </select>
-            <p className="fopt-note">Berlaku mulai aplikasi dibuka berikutnya.</p>
+            <p className="fopt-note">{t("fopt_startupNote")}</p>
             <label className="fopt-row">
               <input
                 type="checkbox"
                 checked={opts.restoreSession}
                 onChange={(e) => onChange({ restoreSession: e.target.checked })}
               />
-              Pulihkan tab dari sesi terakhir saat aplikasi dibuka
+              {t("fopt_restore")}
             </label>
           </div>
         )}
@@ -102,7 +106,7 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
                 checked={opts.hideExtensions}
                 onChange={(e) => onChange({ hideExtensions: e.target.checked })}
               />
-              Sembunyikan ekstensi untuk jenis file yang dikenal
+              {t("fopt_hideExt")}
             </label>
             <label className="fopt-row">
               <input
@@ -110,11 +114,10 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
                 checked={opts.showHidden}
                 onChange={(e) => onChange({ showHidden: e.target.checked })}
               />
-              Tampilkan file, folder, dan drive tersembunyi
+              {t("fopt_showHidden")}
             </label>
             <p className="fopt-note">
-              File tersembunyi adalah file yang namanya diawali titik atau memiliki atribut Tersembunyi.
-              Pengaturan ini langsung berlaku.
+              {t("fopt_hiddenNote")}
             </p>
             <label className="fopt-row">
               <input
@@ -122,14 +125,13 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
                 checked={opts.docPreviews}
                 onChange={(e) => onChange({ docPreviews: e.target.checked })}
               />
-              Tampilkan pratinjau halaman pertama PDF
+              {t("fopt_pdfPreviews")}
             </label>
             <p className="fopt-note">
-              Jika dimatikan, berkas PDF memakai ikon Acrobat. Pratinjau yang gagal selalu kembali ke
-              ikon Acrobat, bukan ikon generik Windows.
+              {t("fopt_pdfNote")}
             </p>
             <div className="fopt-label" style={{ marginTop: 14 }}>
-              Tema ikon file
+              {t("fopt_iconTheme")}
             </div>
             <label className="fopt-row">
               <input
@@ -138,7 +140,7 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
                 checked={iconTheme === "stroke"}
                 onChange={() => onIconTheme?.("stroke")}
               />
-              Garis (Stroke) — gaya terang seperti sekarang
+              {t("fopt_themeStroke")}
             </label>
             <label className="fopt-row">
               <input
@@ -147,9 +149,24 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
                 checked={iconTheme === "fill"}
                 onChange={() => onIconTheme?.("fill")}
               />
-              Isi gradasi (Fill) — warna gradasi penuh ala ikon Windows 11
+              {t("fopt_themeFill")}
             </label>
-            <p className="fopt-note">Berlaku langsung untuk semua ikon berkas, folder, dan drive.</p>
+            <p className="fopt-note">{t("fopt_themeNote")}</p>
+            <label className="fopt-label" htmlFor="fopt-language" style={{ marginTop: 14 }}>
+              {t("fopt_language")}
+            </label>
+            <select
+              id="fopt-language"
+              className="fopt-select"
+              value={lang}
+              onChange={(e) => onLang(e.target.value as LangCode)}
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 
@@ -161,18 +178,16 @@ export function FolderOptionsDialog({ opts, onChange, iconTheme = "stroke", onIc
                 checked={opts.recursiveSearch}
                 onChange={(e) => onChange({ recursiveSearch: e.target.checked })}
               />
-              Selalu cari di subfolder (rekursif)
+              {t("fopt_recursive")}
             </label>
-            <p className="fopt-note">
-              Jika nonaktif, pencarian hanya memeriksa item di folder yang sedang dibuka.
-            </p>
+            <p className="fopt-note">{t("fopt_searchNote")}</p>
           </div>
         )}
 
         <div className="dialog-actions">
           <div className="dialog-gap" />
           <button type="button" className="dialog-btn primary" onClick={onClose}>
-            OK
+            {t("ok")}
           </button>
         </div>
       </div>
