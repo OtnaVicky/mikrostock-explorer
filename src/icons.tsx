@@ -1043,12 +1043,12 @@ function BrandGlyph({ kind }: { kind: BrandKind }) {
       return (
         <text
           x="16"
-          y="21.6"
+          y="16.8"
           textAnchor="middle"
-          fontSize="11.6"
+          dominantBaseline="central"
+          fontSize="12.4"
           fontFamily="Segoe UI, Arial, sans-serif"
-          fontWeight="600"
-          letterSpacing="-0.3"
+          fontWeight="700"
           fill="#31A8FF"
         >
           Ps
@@ -1058,12 +1058,12 @@ function BrandGlyph({ kind }: { kind: BrandKind }) {
       return (
         <text
           x="16"
-          y="21.6"
+          y="16.8"
           textAnchor="middle"
-          fontSize="11.6"
+          dominantBaseline="central"
+          fontSize="12.4"
           fontFamily="Segoe UI, Arial, sans-serif"
-          fontWeight="600"
-          letterSpacing="-0.3"
+          fontWeight="700"
           fill="#FF9A00"
         >
           Ai
@@ -1169,12 +1169,12 @@ function BrandGlyph({ kind }: { kind: BrandKind }) {
       return (
         <text
           x="16"
-          y="21.6"
+          y="16.8"
           textAnchor="middle"
-          fontSize="11.2"
+          dominantBaseline="central"
+          fontSize="12.4"
           fontFamily="Segoe UI, Arial, sans-serif"
-          fontWeight="600"
-          letterSpacing="-0.3"
+          fontWeight="700"
           fill={color}
         >
           {label}
@@ -1332,6 +1332,37 @@ function BrandFileIcon({ kind, size = 16 }: { kind: BrandKind; size?: number }) 
   );
 }
 
+/** Windows 11 Explorer-style document page for Office files: white page, folded corner, big brand letter. */
+function Win11OfficeIcon({ kind, size }: { kind: "word" | "excel" | "ppt"; size: number }) {
+  const letter = kind === "word" ? "W" : kind === "excel" ? "X" : "P";
+  const color = kind === "word" ? "#185ABD" : kind === "excel" ? "#107C41" : "#C43E1C";
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path
+        d="M14 4h18l10 10v27a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"
+        fill="#FFFFFF"
+        stroke="rgba(0,0,0,.16)"
+        strokeWidth="0.8"
+      />
+      <path d="M32 4v7a3 3 0 0 0 3 3h7L32 4z" fill="#E8EDF2" stroke="rgba(0,0,0,.12)" strokeWidth="0.7" />
+      <text
+        x="25.5"
+        y="25"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="19"
+        fontFamily="Segoe UI, Arial, sans-serif"
+        fontWeight="700"
+        fill={color}
+      >
+        {letter}
+      </text>
+      <rect x="15" y="34" width="18" height="2" rx="1" fill="#B8C4D4" fillOpacity="0.8" />
+      <rect x="15" y="38.5" width="13" height="2" rx="1" fill="#B8C4D4" fillOpacity="0.55" />
+    </svg>
+  );
+}
+
 export function FileIcon({ item, size = 16, tint, asset }: { item: FsItem; size?: number; tint?: string; asset?: string }) {
   const theme = useIconTheme();
   if (isGoogleDriveItem(item)) return <GoogleDriveIcon size={size} />;
@@ -1357,33 +1388,27 @@ export function FileIcon({ item, size = 16, tint, asset }: { item: FsItem; size?
     return <img className="file-icon-img" src={customFileIcon} width={size} height={size} alt="" draggable={false} />;
   }
   const brand = brandKindOf(ext);
+  if (brand === "word" || brand === "excel" || brand === "ppt") {
+    return <Win11OfficeIcon kind={brand} size={size} />;
+  }
   if (brand) return <BrandFileIcon kind={brand} size={size} />;
   if (theme === "fill") return <FillFileIcon item={item} size={size} />;
 
   const accent = ACCENT[ext] ?? "#5C6B7A";
-  const badge = BADGE[ext];
 
+  // Windows 11 default: folded white page with the type glyph centered (no letter badge).
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <path d={PAGE} fill="#FFFFFF" stroke="rgba(0,0,0,.22)" strokeWidth="1.1" />
-      <path d="M18.3 2.6 25.4 9.7h-5.2a1.9 1.9 0 0 1-1.9-1.9z" fill="#DDDDDD" stroke="rgba(0,0,0,.14)" strokeWidth="0.9" />
-      <FileArt ext={ext} accent={accent} />
-      {badge && (
-        <>
-          <rect x="9.4" y="18.4" width="13.2" height="8.2" rx="1.6" fill={badge.bg} />
-          <text
-            x="16"
-            y="24.9"
-            textAnchor="middle"
-            fontSize={badge.label.length > 1 ? 5.2 : 6.6}
-            fontFamily="Segoe UI, sans-serif"
-            fontWeight="700"
-            fill="#FFFFFF"
-          >
-            {badge.label}
-          </text>
-        </>
-      )}
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path
+        d="M14 4h18l10 10v27a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"
+        fill="#FFFFFF"
+        stroke="rgba(0,0,0,.16)"
+        strokeWidth="0.8"
+      />
+      <path d="M32 4v7a3 3 0 0 0 3 3h7L32 4z" fill="#E8EDF2" stroke="rgba(0,0,0,.12)" strokeWidth="0.7" />
+      <g transform="translate(11.7 12.7) scale(0.81)">
+        <FileArt ext={ext} accent={accent} />
+      </g>
     </svg>
   );
 }
