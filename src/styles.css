@@ -3403,6 +3403,13 @@ input {
   gap: 4px;
 }
 
+/* Exactly two labels stay grouped in the center instead of spreading to the edges */
+.grid.density-large .folder-labels.count-2,
+.grid.density-xlarge .folder-labels.count-2 {
+  justify-content: center;
+  gap: 6px;
+}
+
 .grid.density-large .folder-labels .label-badge,
 .grid.density-large .folder-labels-more {
   margin-left: 0;

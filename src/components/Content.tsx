@@ -665,6 +665,7 @@ function Tile({
             className={
               "folder-labels" +
               (labelDefs.length > 3 ? " has-more" : "") +
+              (labelDefs.length === 2 ? " count-2" : "") +
               (!isSpecialFolder ? " on-custom-icon" : "")
             }
             title={labelDefs.map((l) => l.name).join(", ")}
