@@ -1922,11 +1922,15 @@ input {
   object-fit: cover;
   display: block;
   filter: none;
+  /* Zoom into the page so its own white margins are cropped and the
+     thumbnail fills the icon's right page area edge to edge. */
+  transform: scale(1.2);
 }
 
 .pdf-frame-thumb svg {
   width: 100%;
   height: 100%;
+  transform: scale(1.2);
 }
 
 .folder-icon-img {
