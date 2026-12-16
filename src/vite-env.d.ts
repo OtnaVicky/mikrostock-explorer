@@ -227,6 +227,7 @@ declare global {
       groupBy?: string;
     }) => Promise<boolean>;
     isMaximized: () => Promise<boolean>;
+    setZoom?: (factor: number) => void;
     onMaximizeChange: (cb: (state: { maximized: boolean }) => void) => () => void;
     fs?: WinApiFs;
     store?: WinApiStore;

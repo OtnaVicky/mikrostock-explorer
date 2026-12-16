@@ -294,6 +294,12 @@ ipcMain.handle("window:is-maximized", (e) => {
   const w = senderWindow(e);
   return w ? w.isMaximized() : false;
 });
+ipcMain.handle("window:set-zoom", (e, factor) => {
+  const w = senderWindow(e);
+  if (!w || w.isDestroyed()) return;
+  const f = Math.min(1.5, Math.max(0.8, Number(factor) || 1));
+  w.webContents.setZoomLevel(Math.log(f) / Math.log(1.2));
+});
 ipcMain.handle("window:new", (e, opts) => {
   const from = senderWindow(e);
   const base = from && !from.isDestroyed() ? from.getBounds() : undefined;

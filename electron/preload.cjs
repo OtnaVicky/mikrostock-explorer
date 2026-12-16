@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("winApi", {
   copyText: (text) => ipcRenderer.invoke("app:copy-text", text),
   newWindow: (opts) => ipcRenderer.invoke("window:new", opts),
   isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
+  setZoom: (factor) => ipcRenderer.send("window:set-zoom", factor),
   onMaximizeChange: (cb) => {
     const listener = (_event, state) => cb(state);
     ipcRenderer.on("window:state", listener);

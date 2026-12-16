@@ -390,10 +390,19 @@ async function loadRecent(sys: SysInfo, includeHidden = false): Promise<FsItem[]
   }));
 }
 
+const ACCENT_COLORS: Record<string, string> = {
+  orange: "#e06a26",
+  blue: "#0067c0",
+  teal: "#0f7b6c",
+  violet: "#6d4fc2",
+  rose: "#c2185b",
+  green: "#2e7d32",
+};
+
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => {
     const stored = localStorage.getItem("mse-theme");
-    return stored === "dark" || stored === "system" ? stored : "light";
+    return stored === "dark" || stored === "darkgray" || stored === "system" ? stored : "light";
   });
   const [lang, setLangState] = useState<LangCode>(() => loadLang());
   const tr: TranslateFn = (key, vars) => translate(lang, key, vars);
@@ -402,6 +411,12 @@ export default function App() {
     saveLang(code);
   };
   const [showChangelog, setShowChangelog] = useState(false);
+  const [accent, setAccent] = useState<string>(() => localStorage.getItem("mse-accent") || "orange");
+  const [bg, setBg] = useState<string>(() => localStorage.getItem("mse-bg") || "default");
+  const [uiScale, setUiScale] = useState<number>(() => {
+    const v = parseFloat(localStorage.getItem("mse-scale") || "");
+    return [0.8, 0.9, 1, 1.1, 1.25, 1.5].includes(v) ? v : 1;
+  });
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== "undefined" && window.matchMedia
       ? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -424,7 +439,7 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
-  const resolvedTheme: "light" | "dark" =
+  const resolvedTheme: "light" | "dark" | "darkgray" =
     theme === "system" ? (systemDark ? "dark" : "light") : theme;
   const [tabs, setTabs] = useState<Tab[]>(INITIAL_TABS_STATE.tabs);
   const [activeId, setActiveId] = useState(INITIAL_TABS_STATE.activeId);
@@ -1220,6 +1235,35 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("mse-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem("mse-accent", accent);
+    const root = document.documentElement.style;
+    const color = ACCENT_COLORS[accent];
+    if (color) {
+      root.setProperty("--accent", color);
+      root.setProperty("--accent-soft", `color-mix(in srgb, ${color} 12%, transparent)`);
+      root.setProperty("--sel", `color-mix(in srgb, ${color} 12%, transparent)`);
+      root.setProperty("--sel-border", `color-mix(in srgb, ${color} 32%, transparent)`);
+    } else {
+      root.removeProperty("--accent");
+      root.removeProperty("--accent-soft");
+      root.removeProperty("--sel");
+      root.removeProperty("--sel-border");
+    }
+  }, [accent]);
+
+  useEffect(() => {
+    localStorage.setItem("mse-bg", bg);
+    document.body.dataset.bg = bg;
+  }, [bg]);
+
+  useEffect(() => {
+    localStorage.setItem("mse-scale", String(uiScale));
+    const api = window.winApi;
+    if (api?.setZoom) api.setZoom(uiScale);
+    else document.documentElement.style.zoom = uiScale === 1 ? "" : String(uiScale);
+  }, [uiScale]);
 
   useEffect(() => {
     document.title = `${viewData.title} - Mikrostock Explorer`;
@@ -3932,7 +3976,12 @@ export default function App() {
         moveFocus(e.key, e.shiftKey, e.ctrlKey || e.metaKey);
       } else if (!typing && !inModal && e.key === " " && active.focusId) {
         e.preventDefault();
-        toggleFocusSelection();
+        if (e.ctrlKey || e.metaKey) {
+          toggleFocusSelection();
+        } else {
+          const it = sortedItems.find((i) => i.id === active.focusId);
+          if (it) setPreviewId(it.id);
+        }
       } else if (!typing && !inModal && e.key === "Enter" && active.focusId) {
         const ae = document.activeElement as HTMLElement | null;
         if (!ae?.dataset?.itemId) {
@@ -4098,6 +4147,12 @@ export default function App() {
         onTogglePanel={() => setPanelOpen((open) => !open)}
         theme={theme}
         onTheme={(t) => setTheme(t)}
+          accent={accent}
+          onAccent={(c) => setAccent(c)}
+          bg={bg}
+          onBg={(b) => setBg(b)}
+          scale={uiScale}
+          onScale={(s) => setUiScale(s)}
         t={tr}
         lang={lang}
         onLang={changeLang}

@@ -27,4 +27,4 @@ export interface FolderOpts {
   /** Pulihkan tab dari sesi terakhir saat aplikasi dibuka. */
   restoreSession: boolean;
 }
-export type Theme = "light" | "dark" | "system";
+export type Theme = "light" | "dark" | "darkgray" | "system";

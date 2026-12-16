@@ -3,7 +3,7 @@ import { LABELS, type TagDef } from "../meta";
 import type { GroupBy, SortKey, Theme, ViewMode } from "../types";
 import { LabelBadge } from "./Chip";
 import { MenuButton, MenuItem, MenuSeparator } from "./Menu";
-import { LANGUAGES, type LangCode, type TranslateFn } from "../i18n";
+import { LANGUAGES, type LangCode, type MsgKey, type TranslateFn } from "../i18n";
 import appLogo from "../assets/app-logo.png";
 
 interface Props {
@@ -54,11 +54,21 @@ interface Props {
   onTogglePanel: () => void;
   theme: Theme;
   onTheme: (t: Theme) => void;
+  accent: string;
+  onAccent: (c: string) => void;
+  bg: string;
+  onBg: (b: string) => void;
+  scale: number;
+  onScale: (s: number) => void;
   t: TranslateFn;
   lang: LangCode;
   onLang: (l: LangCode) => void;
   onOpenChangelog: () => void;
 }
+
+const ACCENT_OPTIONS = ["orange", "blue", "teal", "violet", "rose", "green"] as const;
+const BG_OPTIONS = ["default", "solid", "sky", "mint", "graphite"] as const;
+const SCALE_OPTIONS = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
 
 export function CommandBar({
   hasSelection,
@@ -107,6 +117,12 @@ export function CommandBar({
   onTogglePanel,
   theme,
   onTheme,
+  accent,
+  onAccent,
+  bg,
+  onBg,
+  scale,
+  onScale,
   t,
   lang,
   onLang,
@@ -534,7 +550,34 @@ export function CommandBar({
                 { label: t("theme_light"), icon: G.sun, checked: theme === "light", onClick: () => { onTheme("light"); close(); } },
                 { label: t("theme_dark"), icon: G.moon, checked: theme === "dark", onClick: () => { onTheme("dark"); close(); } },
                 { label: t("theme_system"), iconNode: <MSym name="contrast" size={16} />, checked: theme === "system", onClick: () => { onTheme("system"); close(); } },
+                { label: t("theme_darkGray"), icon: G.moon, checked: theme === "darkgray", onClick: () => { onTheme("darkgray"); close(); } },
               ]}
+            />
+            <MenuItem
+              label={t("theme_accent")}
+              iconNode={<MSym name="palette" size={16} />}
+              submenu={ACCENT_OPTIONS.map((a) => ({
+                label: t(`accent_${a}` as MsgKey),
+                checked: accent === a,
+                onClick: () => { onAccent(a); close(); },
+              }))}
+            />
+            <MenuItem
+              label={t("theme_background")}
+              icon={G.picture}
+              submenu={BG_OPTIONS.map((b) => ({
+                label: t(`bg_${b}` as MsgKey),
+                checked: bg === b,
+                onClick: () => { onBg(b); close(); },
+              }))}
+            />
+            <MenuItem
+              label={t("theme_scale")}
+              submenu={SCALE_OPTIONS.map((s) => ({
+                label: `${Math.round(s * 100)}%`,
+                checked: scale === s,
+                onClick: () => { onScale(s); close(); },
+              }))}
             />
             <MenuItem
               label={t("language")}
