@@ -978,6 +978,34 @@ function loadColFilters(): Record<string, string[]> {
   return {};
 }
 
+export function fmtRelative(ts: number, tr: TranslateFn): string {
+  const diff = Date.now() - ts;
+  if (!ts || diff < 0) return fmtDate(ts);
+  const sec = Math.floor(diff / 1000);
+  if (sec < 60) return tr("rel_now");
+  const min = Math.floor(sec / 60);
+  if (min < 60) return tr("rel_minutes", { count: min });
+  const hr = Math.floor(min / 60);
+  if (hr < 24) {
+    const d = new Date(ts);
+    const yest = new Date();
+    yest.setDate(yest.getDate() - 1);
+    if (
+      d.getFullYear() === yest.getFullYear() &&
+      d.getMonth() === yest.getMonth() &&
+      d.getDate() === yest.getDate()
+    ) {
+      return tr("rel_yesterday", {
+        time: d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+      });
+    }
+    return tr("rel_hours", { count: hr });
+  }
+  const days = Math.floor(hr / 24);
+  if (days < 7) return tr("rel_days", { count: days });
+  return fmtDate(ts);
+}
+
 export function DetailsList({
   items,
   selected,
@@ -1264,19 +1292,19 @@ export function DetailsList({
             case "modified":
               return (
                 <div key={c.id} className="dcell dsecondary">
-                  {fmtDate(item.ts)}
+                  {fmtRelative(item.ts, tr)}
                 </div>
               );
             case "created":
               return (
                 <div key={c.id} className="dcell dsecondary">
-                  {item.created ? fmtDate(item.created) : "—"}
+                  {item.created ? fmtRelative(item.created!, tr) : "—"}
                 </div>
               );
             case "accessed":
               return (
                 <div key={c.id} className="dcell dsecondary">
-                  {item.accessed ? fmtDate(item.accessed) : "—"}
+                  {item.accessed ? fmtRelative(item.accessed!, tr) : "—"}
                 </div>
               );
             case "type":

@@ -652,6 +652,13 @@ const id = {
   kind_archives: "Arsip",
   nav_cloud: "Cloud",
   col_calcSize: "Hitung ukuran",
+  rel_now: "Baru saja",
+  rel_minutes: "{count} menit lalu",
+  rel_hours: "{count} jam lalu",
+  rel_days: "{count} hari lalu",
+  rel_yesterday: "Kemarin {time}",
+  ctx_diskUsage: "Tampilkan penggunaan disk",
+  diskUsage_title: "Penggunaan disk — {name}",
   pane_dimensions: "Dimensi",
   pane_hash: "Hitung hash SHA-256",
   pane_hashLabel: "Hash SHA-256",
@@ -1295,6 +1302,13 @@ const en: Record<MsgKey, string> = {
   kind_archives: "Archives",
   nav_cloud: "Cloud",
   col_calcSize: "Calculate size",
+  rel_now: "Just now",
+  rel_minutes: "{count} minutes ago",
+  rel_hours: "{count} hours ago",
+  rel_days: "{count} days ago",
+  rel_yesterday: "Yesterday {time}",
+  ctx_diskUsage: "Show disk usage",
+  diskUsage_title: "Disk usage — {name}",
   pane_dimensions: "Dimensions",
   pane_hash: "Calculate SHA-256 hash",
   pane_hashLabel: "SHA-256 hash",
@@ -1849,6 +1863,13 @@ const es: Partial<Record<MsgKey, string>> = {
   pane_dimensions: "Dimensiones",
   pane_hash: "Calcular hash SHA-256",
   pane_hashLabel: "Hash SHA-256",
+  rel_now: "Ahora mismo",
+  rel_minutes: "hace {count} minutos",
+  rel_hours: "hace {count} horas",
+  rel_days: "hace {count} días",
+  rel_yesterday: "Ayer {time}",
+  ctx_diskUsage: "Mostrar uso de disco",
+  diskUsage_title: "Uso de disco — {name}",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2400,6 +2421,13 @@ const de: Partial<Record<MsgKey, string>> = {
   pane_dimensions: "Abmessungen",
   pane_hash: "SHA-256-Hash berechnen",
   pane_hashLabel: "SHA-256-Hash",
+  rel_now: "Gerade eben",
+  rel_minutes: "vor {count} Minuten",
+  rel_hours: "vor {count} Stunden",
+  rel_days: "vor {count} Tagen",
+  rel_yesterday: "Gestern {time}",
+  ctx_diskUsage: "Speichernutzung anzeigen",
+  diskUsage_title: "Speichernutzung — {name}",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2951,6 +2979,13 @@ const ja: Partial<Record<MsgKey, string>> = {
   pane_dimensions: "寸法",
   pane_hash: "SHA-256 ハッシュを計算",
   pane_hashLabel: "SHA-256 ハッシュ",
+  rel_now: "たった今",
+  rel_minutes: "{count}分前",
+  rel_hours: "{count}時間前",
+  rel_days: "{count}日前",
+  rel_yesterday: "昨日 {time}",
+  ctx_diskUsage: "ディスク使用量を表示",
+  diskUsage_title: "ディスク使用量 — {name}",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3502,6 +3537,13 @@ const zh: Partial<Record<MsgKey, string>> = {
   pane_dimensions: "尺寸",
   pane_hash: "计算 SHA-256 哈希",
   pane_hashLabel: "SHA-256 哈希",
+  rel_now: "刚刚",
+  rel_minutes: "{count}分钟前",
+  rel_hours: "{count}小时前",
+  rel_days: "{count}天前",
+  rel_yesterday: "昨天 {time}",
+  ctx_diskUsage: "显示磁盘使用情况",
+  diskUsage_title: "磁盘使用情况 — {name}",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

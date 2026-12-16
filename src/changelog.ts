@@ -12,6 +12,38 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.1.1",
+    date: "2026-12-16",
+    title: { id: "Tanggal relatif & penggunaan disk", en: "Relative dates & disk usage" },
+    bullets: {
+      id: [
+        "Tampilan Detail kini menampilkan tanggal relatif (“2 jam lalu”, “Kemarin 17:40”) seperti RustyFiles.",
+        "Menu konteks folder kini memiliki “Tampilkan penggunaan disk” — daftar isi folder terurut dari yang terbesar.",
+      ],
+      en: [
+        "Details view now shows relative dates (“2 hours ago”, “Yesterday 17:40”) like RustyFiles.",
+        "Folder context menus gain “Show disk usage” — the folder contents listed largest first.",
+      ],
+    },
+  },
+  {
+    version: "1.1.0",
+    date: "2026-12-16",
+    title: { id: "Pengaturan, ikon Windows & animasi tab", en: "Settings, Windows icons & tab animation" },
+    bullets: {
+      id: [
+        "Dialog Pengaturan terpadu (tema, palet, aksen, latar, skala, bahasa) dari footer sidebar.",
+        "Ikon file/folder kini dari sistem Windows; menu konteks memiliki baris aksi cepat; perpindahan tab beranimasi.",
+        "Jenis File tetap dapat dibuka dari Command Palette; panel Split View punya pemilih tampilan dan divider geser.",
+      ],
+      en: [
+        "Unified Settings dialog (theme, palette, accent, background, scale, language) from the sidebar footer.",
+        "File/folder icons now come from Windows; the context menu gains a quick-action row; tab switching is animated.",
+        "File kinds remain reachable from the Command Palette; the split pane gains a view switcher and a draggable divider.",
+      ],
+    },
+  },
+  {
     version: "1.0.1",
     date: "2026-12-16",
     title: { id: "Sidebar persis RustyFiles", en: "Sidebar exactly like RustyFiles" },

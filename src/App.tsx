@@ -908,6 +908,7 @@ export default function App() {
       if (loc === "GlobalSearch") return { ...getView(loc), title: tr("search_global") };
       if (loc.startsWith("Kind")) return { ...getView(loc), title: kindTitle(loc) };
       if (loc.startsWith("tag:")) return { ...getView(loc), title: store.tags.find((tg) => tg.id === loc.slice(4))?.name ?? loc };
+      if (loc.startsWith("usage:")) return { ...getView(loc), title: tr("diskUsage_title", { name: loc.slice(6).split(/[\\/]/).filter(Boolean).pop() ?? loc.slice(6) }) };
       return getView(loc);
     }
     const searching = active.search.trim().length > 0 && folderOpts.recursiveSearch;
@@ -991,6 +992,16 @@ export default function App() {
         title: tg?.name ?? loc,
         kind: "folder" as const,
         crumbs: [{ label: tg?.name ?? loc, key: loc }],
+        items: dirCache[loc] ?? [],
+      };
+    }
+    if (loc.startsWith("usage:")) {
+      const nm = loc.slice(6).split(/[\\/]/).filter(Boolean).pop() ?? loc.slice(6);
+      return {
+        key: loc,
+        title: tr("diskUsage_title", { name: nm }),
+        kind: "folder" as const,
+        crumbs: [{ label: nm, key: loc }],
         items: dirCache[loc] ?? [],
       };
     }
@@ -1248,10 +1259,11 @@ export default function App() {
     const isShelf = loc === "Shelf";
     const isKind = loc.startsWith("Kind");
     const isTagLoc = loc.startsWith("tag:");
+    const isUsage = loc.startsWith("usage:");
     const isNetwork = loc === "Network";
     const zipParts = isZipLoc(loc) ? zipLocParts(loc) : null;
     const compRoot = p && isComputerRootPath(p) ? p : null;
-    if (!p && !isHome && !isGallery && !isRecycle && !isShelf && !isKind && !isTagLoc && !zipParts && !isNetwork) return;
+    if (!p && !isHome && !isGallery && !isRecycle && !isShelf && !isKind && !isTagLoc && !isUsage && !zipParts && !isNetwork) return;
     if (loadedTickRef.current[loc] === refreshTick) return;
     let cancelled = false;
     setLoadingLoc(loc);
@@ -1280,6 +1292,23 @@ export default function App() {
             if (it) out.push(it);
           }
           items = out;
+        } else if (isUsage) {
+          const root = loc.slice(6);
+          const children = await fetchDir(root, folderOpts.showHidden).catch(() => [] as FsItem[]);
+          const sized: FsItem[] = [];
+          for (let i = 0; i < children.length; i += 8) {
+            const batch = children.slice(i, i + 8);
+            const res = await Promise.all(
+              batch.map(async (c) => {
+                if (c.kind === "file" || !c.absPath) return c;
+                const r = await window.winApi?.fs?.dirSize(c.absPath).catch(() => null);
+                return r ? { ...c, bytes: r.bytes } : c;
+              }),
+            );
+            sized.push(...res);
+          }
+          sized.sort((a, b) => (b.bytes || 0) - (a.bytes || 0));
+          items = sized;
         } else if (isKind) {
           const def = kindDef(loc);
           items = def ? await fetchByKind(def.dirs, def.exts) : [];
@@ -3790,6 +3819,11 @@ export default function App() {
                 type: "item" as const,
                 label: tr("ctx_openTerminal"),
                 onClick: () => void openTerminalFor(item.absPath!),
+              },
+              {
+                type: "item" as const,
+                label: tr("ctx_diskUsage"),
+                onClick: () => navigate(`usage:${item.absPath}`),
               },
             ]
           : []),
