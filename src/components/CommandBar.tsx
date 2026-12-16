@@ -60,6 +60,8 @@ interface Props {
   onBg: (b: string) => void;
   scale: number;
   onScale: (s: number) => void;
+  hiddenCmds: string[];
+  onCustomize: () => void;
   t: TranslateFn;
   lang: LangCode;
   onLang: (l: LangCode) => void;
@@ -123,15 +125,17 @@ export function CommandBar({
   onBg,
   scale,
   onScale,
+  hiddenCmds,
+  onCustomize,
   t,
   lang,
   onLang,
   onOpenChangelog,
 }: Props) {
   return (
-    <div className="commandbar">
+    <div className="commandbar" data-hide={hiddenCmds.join(" ")}>
       <MenuButton
-        className="cmd-new"
+        className="cmd-new cmd-hide-new"
         title={t("cmd_newTitle")}
         menu={(close) => (
           <>
@@ -225,7 +229,7 @@ export function CommandBar({
       <div className="cmd-sep" />
 
       <MenuButton
-        className="cmd-label"
+        className="cmd-label cmd-hide-tag"
         title={t("cmd_tagTitle")}
         disabled={!hasSelection}
         menu={(close) => (
@@ -268,7 +272,7 @@ export function CommandBar({
       </MenuButton>
 
       <MenuButton
-        className="cmd-label"
+        className="cmd-label cmd-hide-label"
         title={t("cmd_labelTitle")}
         disabled={!hasSelection}
         menu={(close) => (
@@ -296,7 +300,7 @@ export function CommandBar({
       <div className="cmd-spacer" />
 
       <MenuButton
-        className="cmd-label"
+        className="cmd-label cmd-hide-sort"
         align="right"
         title={t("cmd_sort")}
         menu={(close) => (
@@ -400,7 +404,7 @@ export function CommandBar({
       </MenuButton>
 
       <MenuButton
-        className="cmd-label"
+        className="cmd-label cmd-hide-view"
         align="right"
         title={t("cmd_view")}
         menu={(close) => (
@@ -537,7 +541,8 @@ export function CommandBar({
                 { label: t("tag_rules"), iconNode: <MSym name="sell" size={16} />, onClick: () => { close(); onTagRules(); } },
                 { label: t("map_network"), icon: G.folderOpen, onClick: () => { close(); onMapNetworkDrive(); } },
                 { label: t("icon_theme_grad"), icon: G.picture, checked: iconThemeFilled, onClick: () => { close(); onToggleIconTheme(); } },
-                { label: t("options"), iconNode: <MSym name="tune" size={16} />, onClick: () => { close(); onFolderOptions(); } },
+                         { label: t("options"), iconNode: <MSym name="tune" size={16} />, onClick: () => { close(); onFolderOptions(); } },
+                { label: t("tools_customize"), iconNode: <MSym name="tune" size={16} />, onClick: () => { close(); onCustomize(); } },
                 { label: t("manage_tags"), iconNode: <MSym name="sell" size={16} />, onClick: () => { close(); onManageTags(); } },
                 { label: t("new_tag"), iconNode: <MSym name="add" size={16} />, onClick: () => { close(); onNewTag(); } },
               ]}

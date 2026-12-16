@@ -2428,7 +2428,9 @@ export function Content({
     ? t("empty_search")
     : view.kind === "network"
       ? t("empty_network")
-      : t("empty_folder");
+      : view.key === "Shelf"
+        ? t("shelf_empty")
+        : t("empty_folder");
 
   /* ---- marquee (rubber-band) selection ---- */
   const [marqueeRect, setMarqueeRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);

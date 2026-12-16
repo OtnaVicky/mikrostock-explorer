@@ -523,6 +523,11 @@ export async function fetchDir(
   return raw.map(rawToFsItem);
 }
 
+export async function fetchItemByPath(p: string): Promise<FsItem | null> {
+  const raw = await window.winApi!.fs!.stat(p);
+  return raw ? rawToFsItem(raw) : null;
+}
+
 /* ---------------- search ---------------- */
 
 const DOCUMENT_EXTS = new Set([

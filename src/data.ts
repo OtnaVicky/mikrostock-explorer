@@ -510,6 +510,13 @@ export const VIEWS: Record<string, FolderView> = {
       },
     ],
   },
+  Shelf: {
+    key: "Shelf",
+    title: "Shelf",
+    kind: "folder",
+    crumbs: [{ label: "Shelf", key: "Shelf" }],
+    items: [],
+  },
   Network: {
     key: "Network",
     title: "Jaringan",

@@ -620,6 +620,16 @@ const id = {
   toast_pasteImageCreated: "Gambar ditempel sebagai file.",
   toast_pasteFileFailed: "Gagal menempel sebagai file.",
   toast_pasteAsFile: "Tempel sebagai file",
+  palette_placeholder: "Ketik perintah atau cari folder…",
+  palette_noResults: "Tidak ada perintah yang cocok",
+  ctx_addShelf: "Tambahkan ke rak",
+  ctx_removeShelf: "Hapus dari rak",
+  nav_shelf: "Rak",
+  shelf_empty: "Rak kosong. Klik kanan item lalu pilih “Tambahkan ke rak” untuk mengumpulkan file dari berbagai folder.",
+  toast_shelfAdded: "“{name}” ditambahkan ke rak.",
+  toast_shelfRemoved: "“{name}” dihapus dari rak.",
+  tools_customize: "Sesuaikan toolbar",
+  customize_reset: "Atur ulang",
 } as const;
 
 export type MsgKey = keyof typeof id;
@@ -1228,6 +1238,16 @@ const en: Record<MsgKey, string> = {
   toast_pasteImageCreated: "Image pasted as a file.",
   toast_pasteFileFailed: "Failed to paste as a file.",
   toast_pasteAsFile: "Paste as file",
+  palette_placeholder: "Type a command or search folders…",
+  palette_noResults: "No matching commands",
+  ctx_addShelf: "Add to shelf",
+  ctx_removeShelf: "Remove from shelf",
+  nav_shelf: "Shelf",
+  shelf_empty: "Shelf is empty. Right-click an item and choose “Add to shelf” to collect files from different folders.",
+  toast_shelfAdded: "“{name}” added to shelf.",
+  toast_shelfRemoved: "“{name}” removed from shelf.",
+  tools_customize: "Customize toolbar",
+  customize_reset: "Reset",
 };
 
 const es: Partial<Record<MsgKey, string>> = {
@@ -1744,6 +1764,16 @@ const es: Partial<Record<MsgKey, string>> = {
   toast_pasteImageCreated: "Imagen pegada como archivo.",
   toast_pasteFileFailed: "No se pudo pegar como archivo.",
   toast_pasteAsFile: "Pegar como archivo",
+  palette_placeholder: "Escribe un comando o busca carpetas…",
+  palette_noResults: "Sin comandos coincidentes",
+  ctx_addShelf: "Añadir al estante",
+  ctx_removeShelf: "Quitar del estante",
+  nav_shelf: "Estante",
+  shelf_empty: "El estante está vacío. Haz clic derecho en un elemento y elige «Añadir al estante» para reunir archivos de distintas carpetas.",
+  toast_shelfAdded: "«{name}» se añadió al estante.",
+  toast_shelfRemoved: "«{name}» se quitó del estante.",
+  tools_customize: "Personalizar barra de herramientas",
+  customize_reset: "Restablecer",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2260,6 +2290,16 @@ const de: Partial<Record<MsgKey, string>> = {
   toast_pasteImageCreated: "Bild als Datei eingefügt.",
   toast_pasteFileFailed: "Einfügen als Datei fehlgeschlagen.",
   toast_pasteAsFile: "Als Datei einfügen",
+  palette_placeholder: "Befehl eingeben oder Ordner suchen…",
+  palette_noResults: "Keine übereinstimmenden Befehle",
+  ctx_addShelf: "Zum Regal hinzufügen",
+  ctx_removeShelf: "Vom Regal entfernen",
+  nav_shelf: "Regal",
+  shelf_empty: "Das Regal ist leer. Klicken Sie mit der rechten Maustaste auf ein Element und wählen Sie „Zum Regal hinzufügen“, um Dateien aus verschiedenen Ordnern zu sammeln.",
+  toast_shelfAdded: "„{name}“ zum Regal hinzugefügt.",
+  toast_shelfRemoved: "„{name}“ vom Regal entfernt.",
+  tools_customize: "Symbolleiste anpassen",
+  customize_reset: "Zurücksetzen",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2776,6 +2816,16 @@ const ja: Partial<Record<MsgKey, string>> = {
   toast_pasteImageCreated: "画像をファイルとして貼り付けました。",
   toast_pasteFileFailed: "ファイルとして貼り付けできませんでした。",
   toast_pasteAsFile: "ファイルとして貼り付け",
+  palette_placeholder: "コマンドを入力するか、フォルダーを検索…",
+  palette_noResults: "一致するコマンドはありません",
+  ctx_addShelf: "棚に追加",
+  ctx_removeShelf: "棚から削除",
+  nav_shelf: "棚",
+  shelf_empty: "棚は空です。アイテムを右クリックして「棚に追加」を選ぶと、さまざまなフォルダーからファイルを集められます。",
+  toast_shelfAdded: "「{name}」を棚に追加しました。",
+  toast_shelfRemoved: "「{name}」を棚から削除しました。",
+  tools_customize: "ツールバーをカスタマイズ",
+  customize_reset: "リセット",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3292,6 +3342,16 @@ const zh: Partial<Record<MsgKey, string>> = {
   toast_pasteImageCreated: "图像已粘贴为文件。",
   toast_pasteFileFailed: "粘贴为文件失败。",
   toast_pasteAsFile: "粘贴为文件",
+  palette_placeholder: "输入命令或搜索文件夹…",
+  palette_noResults: "没有匹配的命令",
+  ctx_addShelf: "添加到搁架",
+  ctx_removeShelf: "从搁架移除",
+  nav_shelf: "搁架",
+  shelf_empty: "搁架为空。右键单击项目并选择“添加到搁架”，即可从不同文件夹收集文件。",
+  toast_shelfAdded: "已将“{name}”添加到搁架。",
+  toast_shelfRemoved: "已从搁架移除“{name}”。",
+  tools_customize: "自定义工具栏",
+  customize_reset: "重置",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

@@ -18,6 +18,7 @@ import {
   buildDirView,
   dirLoc,
   fetchDir,
+fetchItemByPath,
   fetchGalleryImages,
   fetchRecycleBin,
   fetchSearch,
@@ -64,7 +65,7 @@ import { groupOf, typeCategoryOf } from "./grouping";
 import type { ExportRow, ImportPlan } from "./fs";
 import { G, Icon, IconThemeProvider, type IconTheme } from "./icons";
 import { TranslateContext } from "./i18n";
-import { loadLang, saveLang, translate, type LangCode, type TranslateFn } from "./i18n";
+import { LANGUAGES, loadLang, saveLang, translate, type LangCode, type TranslateFn } from "./i18n";
 import { fmtSize } from "./format";
 import { LABELS, TAG_COLORS, type TagDef } from "./meta";
 import { metaKeyOf, useMetaStore } from "./store";
@@ -87,6 +88,8 @@ const UpdateDialog = lazy(() => import("./components/UpdateDialog").then((m) => 
 const TagDialog = lazy(() => import("./components/TagDialog").then((m) => ({ default: m.TagDialog })));
 const TagManager = lazy(() => import("./components/TagManager").then((m) => ({ default: m.TagManager })));
 const ChangelogDialog = lazy(() => import("./components/ChangelogDialog").then((m) => ({ default: m.ChangelogDialog })));
+const CommandPalette = lazy(() => import("./components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+const CustomizeDialog = lazy(() => import("./components/CustomizeDialog").then((m) => ({ default: m.CustomizeDialog })));
 
 interface Tab {
   id: string;
@@ -411,6 +414,30 @@ export default function App() {
     saveLang(code);
   };
   const [showChangelog, setShowChangelog] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [showCustomize, setShowCustomize] = useState(false);
+  const [shelfPaths, setShelfPaths] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("mse-shelf") || "[]");
+      return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [hiddenCmds, setHiddenCmds] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("mse-hidden-cmds") || "[]");
+      return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem("mse-shelf", JSON.stringify(shelfPaths));
+  }, [shelfPaths]);
+  useEffect(() => {
+    localStorage.setItem("mse-hidden-cmds", JSON.stringify(hiddenCmds));
+  }, [hiddenCmds]);
   const [accent, setAccent] = useState<string>(() => localStorage.getItem("mse-accent") || "orange");
   const [bg, setBg] = useState<string>(() => localStorage.getItem("mse-bg") || "default");
   const [uiScale, setUiScale] = useState<number>(() => {
@@ -790,7 +817,7 @@ export default function App() {
   }, [ctx?.item?.id]);
   const viewData: FolderView = useMemo(() => {
     const loc = active.loc;
-    if (!HAS_FS || !sys) return getView(loc);
+    if (!HAS_FS || !sys) return loc === "Shelf" ? { ...getView(loc), title: tr("nav_shelf") } : getView(loc);
     const searching = active.search.trim().length > 0 && folderOpts.recursiveSearch;
     const p = pathOfLoc(loc);
     if (p) {
@@ -856,8 +883,11 @@ export default function App() {
     if (loc === "RecycleBin") {
       return { ...getView("RecycleBin"), items: dirCache["RecycleBin"] ?? [] };
     }
+    if (loc === "Shelf") {
+      return { ...getView("Shelf"), items: dirCache["Shelf"] ?? [], title: tr("nav_shelf") };
+    }
     return getView(loc);
-  }, [active.loc, sys, dirCache, pinned, active.search, folderOpts, zipEntries]);
+  }, [active.loc, sys, dirCache, pinned, active.search, folderOpts, zipEntries, lang]);
 
   const getMetaFor = (item: FsItem) => store.get(metaKeyOf(item, active.loc));
 
@@ -1107,10 +1137,11 @@ export default function App() {
     const isHome = loc === "Home";
     const isGallery = loc === "Gallery";
     const isRecycle = loc === "RecycleBin";
+    const isShelf = loc === "Shelf";
     const isNetwork = loc === "Network";
     const zipParts = isZipLoc(loc) ? zipLocParts(loc) : null;
     const compRoot = p && isComputerRootPath(p) ? p : null;
-    if (!p && !isHome && !isGallery && !isRecycle && !zipParts && !isNetwork) return;
+    if (!p && !isHome && !isGallery && !isRecycle && !isShelf && !zipParts && !isNetwork) return;
     if (loadedTickRef.current[loc] === refreshTick) return;
     let cancelled = false;
     setLoadingLoc(loc);
@@ -1132,6 +1163,14 @@ export default function App() {
         } else if (p) items = await fetchDir(p, folderOpts.showHidden, isGoogleDrivePath(p, sys));
         else if (isGallery) items = await fetchGalleryImages(sys.folders.pictures);
         else if (isRecycle) items = await fetchRecycleBin();
+        else if (isShelf) {
+          const out: FsItem[] = [];
+          for (const pth of shelfPaths) {
+            const it = await fetchItemByPath(pth);
+            if (it) out.push(it);
+          }
+          items = out;
+        }
         else items = await loadRecent(sys, folderOpts.showHidden);
         if (cancelled) return;
         setDirCache((c) => ({ ...c, [loc]: items }));
@@ -2535,6 +2574,22 @@ export default function App() {
 
   /* ---------------- pin to quick access ---------------- */
 
+  const toggleShelf = (item: FsItem) => {
+    if (!item.absPath) {
+      demoToast(tr("ctx_addShelf"));
+      return;
+    }
+    const p = item.absPath;
+    const exists = shelfPaths.some((x) => samePath(x, p));
+    setShelfPaths(exists ? shelfPaths.filter((x) => !samePath(x, p)) : [...shelfPaths, p]);
+    showToast(
+      exists
+        ? tr("toast_shelfRemoved", { name: item.name })
+        : tr("toast_shelfAdded", { name: item.name }),
+    );
+    if (active.loc === "Shelf") reloadCurrent();
+  };
+
   const togglePin = (item: FsItem) => {
     if (!item.absPath || (item.kind !== "folder" && item.kind !== "file")) return;
     const existing = pinned.find((p) => samePath(p.path, item.absPath!));
@@ -3558,6 +3613,18 @@ export default function App() {
               },
             ]
           : []),
+        ...(item.absPath && (item.kind === "folder" || item.kind === "file")
+          ? [
+              {
+                type: "item" as const,
+                label: shelfPaths.some((p) => samePath(p, item.absPath!))
+                  ? tr("ctx_removeShelf")
+                  : tr("ctx_addShelf"),
+                icon: G.folderOpen,
+                onClick: () => toggleShelf(item),
+              },
+            ]
+          : []),
         ...(item.absPath && item.kind === "folder"
           ? [
               {
@@ -3973,6 +4040,9 @@ export default function App() {
       } else if (e.ctrlKey && e.key.toLowerCase() === "a" && !typing) {
         e.preventDefault();
         if (viewData.kind !== "home") patch({ sel: sortedItems.map((i) => i.id) });
+      } else if (e.ctrlKey && e.shiftKey && !inModal && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        setPaletteOpen(true);
       } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "t") {
         e.preventDefault();
         reopenClosedTab();
@@ -4104,6 +4174,63 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const paletteCommands = [
+    { id: "nav-home", label: tr("nav_home"), run: () => navigate("Home") },
+    { id: "nav-gallery", label: tr("nav_gallery"), run: () => navigate("Gallery") },
+    ...(sys
+      ? [
+          { id: "nav-desktop", label: tr("nav_desktop"), run: () => navigate(sys.folders.desktop) },
+          { id: "nav-downloads", label: tr("nav_downloads"), run: () => navigate(sys.folders.downloads) },
+          { id: "nav-documents", label: tr("nav_documents"), run: () => navigate(sys.folders.documents) },
+          { id: "nav-pictures", label: tr("nav_pictures"), run: () => navigate(sys.folders.pictures) },
+          { id: "nav-music", label: tr("nav_music"), run: () => navigate(sys.folders.music) },
+          { id: "nav-videos", label: tr("nav_videos"), run: () => navigate(sys.folders.videos) },
+        ]
+      : []),
+    { id: "nav-pc", label: tr("nav_thisPC"), run: () => navigate("This PC") },
+    { id: "nav-network", label: tr("nav_network"), run: () => navigate("Network") },
+    { id: "nav-recycle", label: tr("nav_recycle"), run: () => navigate("RecycleBin") },
+    { id: "nav-shelf", label: tr("nav_shelf"), run: () => navigate("Shelf") },
+    { id: "new-folder", label: tr("cmd_newTitle"), shortcut: "Ctrl+Shift+N", run: () => void doNew("folder") },
+    { id: "new-text", label: tr("new_text"), run: () => void doNew("text") },
+    { id: "refresh", label: tr("refresh"), shortcut: "F5", run: () => refresh() },
+    { id: "select-all", label: tr("select_all"), shortcut: "Ctrl+A", run: () => { if (viewData.kind !== "home") patch({ sel: sortedItems.map((i) => i.id) }); } },
+    { id: "invert", label: tr("invert"), run: () => patch({ sel: sortedItems.filter((i) => !active.sel.includes(i.id)).map((i) => i.id) }) },
+    { id: "sort-name", label: tr("sort_name"), run: () => sortBy("name") },
+    { id: "sort-date", label: tr("sort_date"), run: () => sortBy("date") },
+    { id: "sort-type", label: tr("sort_type"), run: () => sortBy("type") },
+    { id: "sort-size", label: tr("sort_size"), run: () => sortBy("size") },
+    { id: "view-xlarge", label: tr("view_xlarge"), run: () => patch({ view: "xlarge" }) },
+    { id: "view-large", label: tr("view_large"), run: () => patch({ view: "large" }) },
+    { id: "view-medium", label: tr("view_medium"), run: () => patch({ view: "medium" }) },
+    { id: "view-small", label: tr("view_small"), run: () => patch({ view: "small" }) },
+    { id: "view-list", label: tr("view_list"), run: () => patch({ view: "list" }) },
+    { id: "view-details", label: tr("view_details"), run: () => patch({ view: "details" }) },
+    { id: "view-tiles", label: tr("view_tiles"), run: () => patch({ view: "tiles" }) },
+    { id: "view-content", label: tr("view_content"), run: () => patch({ view: "content" }) },
+    { id: "toggle-panel", label: tr("view_detailsPane"), run: () => setPanelOpen((o) => !o) },
+    { id: "export", label: tr("dlg_export"), run: () => setShowExport(true) },
+    { id: "import", label: tr("dlg_import"), run: () => setShowImport(true) },
+    { id: "duplicates", label: tr("dlg_duplicates"), run: () => setShowDuplicates(true) },
+    { id: "tag-rules", label: tr("dlg_tagRulesTitle"), run: () => setShowTagRules(true) },
+    { id: "net-drive", label: tr("dlg_netDrive"), run: () => setShowNetDrive(true) },
+    { id: "folder-options", label: tr("options"), run: () => setShowFolderOpts(true) },
+    { id: "manage-tags", label: tr("manage_tags"), run: () => setTagManager(true) },
+    { id: "new-tag", label: tr("new_tag"), run: () => openNewTag() },
+    { id: "customize", label: tr("tools_customize"), run: () => setShowCustomize(true) },
+    { id: "check-updates", label: tr("check_update"), run: () => void checkForUpdatesManual() },
+    { id: "empty-recycle", label: tr("ctx_emptyRecycle"), run: () => void doEmptyRecycle() },
+    { id: "changelog", label: tr("about_changelog"), run: () => setShowChangelog(true) },
+    { id: "theme-light", label: tr("theme_light"), run: () => setTheme("light") },
+    { id: "theme-dark", label: tr("theme_dark"), run: () => setTheme("dark") },
+    { id: "theme-darkgray", label: tr("theme_darkGray"), run: () => setTheme("darkgray") },
+    { id: "theme-system", label: tr("theme_system"), run: () => setTheme("system") },
+    ...LANGUAGES.map((l) => ({ id: `lang-${l.code}`, label: l.label, run: () => changeLang(l.code) })),
+    ...(selectedItems.length >= 1
+      ? [{ id: "properties", label: tr("ctx_properties"), shortcut: "Alt+Enter", run: () => setPropsItems(selectedItems) }]
+      : []),
+  ];
+
   return (
     <IconThemeProvider value={iconTheme}>
       <TranslateContext.Provider value={tr}>
@@ -4198,6 +4325,8 @@ export default function App() {
           onBg={(b) => setBg(b)}
           scale={uiScale}
           onScale={(s) => setUiScale(s)}
+          hiddenCmds={hiddenCmds}
+          onCustomize={() => setShowCustomize(true)}
         t={tr}
         lang={lang}
         onLang={changeLang}
@@ -4520,6 +4649,24 @@ export default function App() {
             setShareItems(null);
             openRealFile(it);
           }}
+        />
+      )}
+
+      {paletteOpen && (
+        <CommandPalette
+          commands={paletteCommands}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
+
+      {showCustomize && (
+        <CustomizeDialog
+          hiddenCmds={hiddenCmds}
+          onToggle={(id) =>
+            setHiddenCmds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+          }
+          onReset={() => setHiddenCmds([])}
+          onClose={() => setShowCustomize(false)}
         />
       )}
 

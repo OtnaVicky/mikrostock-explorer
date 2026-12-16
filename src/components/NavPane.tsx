@@ -198,6 +198,13 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
         />
 
         <NavRow
+          icon={<Icon g={G.folderOpen} size={16} />}
+          label={t("nav_shelf")}
+          active={current === "Shelf"}
+          onClick={() => onNavigate("Shelf")}
+        />
+
+        <NavRow
           icon={<SpecialFolderIcon kind="network" size={16} />}
           label={t("nav_network")}
           active={current === "Network"}
