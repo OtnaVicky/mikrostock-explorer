@@ -1,5 +1,6 @@
 import { useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
 import { dirLoc, driveLabel, isDirLoc, isUnderPath, pathOfLoc, type DriveInfo } from "../fs";
+import { fmtCapacity } from "../format";
 import { DriveIcon, G, GoogleDriveIcon, Icon, MSym, OneDriveIcon, SpecialFolderIcon } from "../icons";
 import type { TranslateFn } from "../i18n";
 
@@ -68,6 +69,9 @@ function DriveRow({
       <span className="navrow-icon">{isGoogle ? <GoogleDriveIcon size={16} /> : <DriveIcon size={16} />}</span>
       <span className="drive-row-main">
         <span className="navrow-label">{driveLabel(drive)}</span>
+        <span className="drive-meta">
+          {fmtCapacity(drive.free)} / {fmtCapacity(drive.total)}
+        </span>
         <span className="drive-bar">
           <span className="drive-bar-fill" style={{ width: `${usedPct}%` }} />
         </span>
@@ -102,7 +106,9 @@ interface Props {
 
 export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDragOverDest, onDropDest, openTabs, activeTabId, onSelectTab, onCloseTab, workspaces, onApplyWorkspace, onOpenWorkspaces, tags, onOpenTag, onOpenSettings, t }: Props) {
   const [pcOpen, setPcOpen] = useState(true);
-  const googleDrive = drives?.find((d) => /google drive/i.test(d.label || "")) ?? null;
+  const [pinnedOpen, setPinnedOpen] = useState(true);
+  const [cloudOpen, setCloudOpen] = useState(true);
+  const [tagsOpen, setTagsOpen] = useState(true);
   const [tabsOpen, setTabsOpen] = useState(true);
   const [wsOpen, setWsOpen] = useState(true);
 
@@ -138,30 +144,14 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
     <nav className="navpane" aria-label={t("nav_aria")}>
       <div className="nav-scroll">
         <NavRow icon={<Icon g={G.home} size={16} />} label={t("nav_home")} active={current === "Home"} onClick={() => onNavigate("Home")} />
-        <div className="nav-group">
+        <div className={"nav-group" + (pinnedOpen ? "" : " collapsed")}>
           <div className="nav-header">
-            <span className="nav-header-main nav-header-static">
-              <OneDriveIcon size={16} />
-              <span>{t("nav_cloud")}</span>
-            </span>
-          </div>
-          {folderRow("OneDrive", <OneDriveIcon size={16} />, "OneDrive")}
-          {googleDrive && (
-            <NavRow
-              icon={<GoogleDriveIcon size={16} />}
-              label="Google Drive"
-              active={current === dirLoc(googleDrive.path)}
-              onClick={() => onNavigate(dirLoc(googleDrive.path))}
-            />
-          )}
-        </div>
-
-        <div className="nav-group">
-          <div className="nav-header">
-            <span className="nav-header-main nav-header-static">
-              <Icon g={G.pin} size={14} />
+            <button type="button" className="nav-header-main nav-header-static" onClick={() => setPinnedOpen((o) => !o)}>
               <span>{t("nav_pinned")}</span>
-            </span>
+            </button>
+            <button type="button" className="nav-header-toggle" onClick={() => setPinnedOpen((o) => !o)} aria-label={t("nav_pinned")}>
+              <Icon g={G.chevronDown} size={10} className={"nav-header-chevron" + (pinnedOpen ? "" : " closed")} />
+            </button>
           </div>
           {folderRow("Desktop", <SpecialFolderIcon kind="desktop" size={16} />, "Desktop")}
           {folderRow("Downloads", <SpecialFolderIcon kind="downloads" size={16} />, t("nav_downloads"))}
@@ -179,22 +169,7 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
 
         <div className="nav-group">
           <div className="nav-header">
-            <span className="nav-header-main nav-header-static">
-              <Icon g={G.folderOpen} size={14} />
-              <span>{t("nav_kinds")}</span>
-            </span>
-          </div>
-          <NavRow icon={<SpecialFolderIcon kind="pictures" size={16} />} label={t("kind_pictures")} active={current === "KindPictures"} onClick={() => onNavigate("KindPictures")} />
-          <NavRow icon={<SpecialFolderIcon kind="documents" size={16} />} label={t("kind_documents")} active={current === "KindDocuments"} onClick={() => onNavigate("KindDocuments")} />
-          <NavRow icon={<SpecialFolderIcon kind="videos" size={16} />} label={t("kind_videos")} active={current === "KindVideos"} onClick={() => onNavigate("KindVideos")} />
-          <NavRow icon={<SpecialFolderIcon kind="music" size={16} />} label={t("kind_music")} active={current === "KindMusic"} onClick={() => onNavigate("KindMusic")} />
-          <NavRow icon={<Icon g={G.folderOpen} size={16} />} label={t("kind_archives")} active={current === "KindArchives"} onClick={() => onNavigate("KindArchives")} />
-        </div>
-
-        <div className="nav-group">
-          <div className="nav-header">
             <button type="button" className="nav-header-main" onClick={() => onNavigate("This PC")}>
-              <Icon g={G.pc} size={14} className="nav-header-icon" />
               <span>{t("nav_thisPC")}</span>
             </button>
             <button
@@ -244,13 +219,27 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
           )}
         </div>
 
+                <div className="nav-group">
+          <div className="nav-header">
+            <button type="button" className="nav-header-main nav-header-static" onClick={() => setCloudOpen((o) => !o)}>
+              <span>{t("nav_cloud")}</span>
+            </button>
+            <button type="button" className="nav-header-toggle" onClick={() => setCloudOpen((o) => !o)} aria-label={t("nav_cloud")}>
+              <Icon g={G.chevronDown} size={10} className={"nav-header-chevron" + (cloudOpen ? "" : " closed")} />
+            </button>
+          </div>
+          {cloudOpen && folderRow("OneDrive", <OneDriveIcon size={16} />, "OneDrive")}
+        </div>
+
         {(tags?.length ?? 0) > 0 && (
-          <div className="nav-group">
+          <div className={"nav-group" + (tagsOpen ? "" : " collapsed")}>
             <div className="nav-header">
-              <span className="nav-header-main nav-header-static">
-                <MSym name="sell" size={14} />
+              <button type="button" className="nav-header-main nav-header-static" onClick={() => setTagsOpen((o) => !o)}>
                 <span>{t("pane_tag")}</span>
-              </span>
+              </button>
+              <button type="button" className="nav-header-toggle" onClick={() => setTagsOpen((o) => !o)} aria-label={t("pane_tag")}>
+                <Icon g={G.chevronDown} size={10} className={"nav-header-chevron" + (tagsOpen ? "" : " closed")} />
+              </button>
             </div>
             {tags!.map((tg) => (
               <NavRow
