@@ -709,6 +709,72 @@ input {
   z-index: 70;
 }
 
+/* split view second pane */
+.split-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--stroke);
+  background: var(--paper);
+}
+
+.split-head {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.split-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.split-crumb {
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.split-crumb:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.split-spacer {
+  flex: 1;
+}
+
+.split-sync-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.split-sync-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
+}
+
+.split-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* toolbar customization (layout editor lite) */
 .commandbar[data-hide~="new"] .cmd-hide-new,
 .commandbar[data-hide~="tag"] .cmd-hide-tag,

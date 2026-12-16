@@ -978,7 +978,7 @@ function loadColFilters(): Record<string, string[]> {
   return {};
 }
 
-function DetailsList({
+export function DetailsList({
   items,
   selected,
   sortKey,
@@ -1489,7 +1489,7 @@ function DetailsList({
 /*  Tiles view                                                          */
 /* ------------------------------------------------------------------ */
 
-function TilesList({
+export function TilesList({
   items,
   selected,
   tags,

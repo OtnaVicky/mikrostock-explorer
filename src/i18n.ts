@@ -630,6 +630,8 @@ const id = {
   toast_shelfRemoved: "“{name}” dihapus dari rak.",
   tools_customize: "Sesuaikan toolbar",
   customize_reset: "Atur ulang",
+  view_split: "Tampilan terpisah",
+  split_sync: "Sinkron",
 } as const;
 
 export type MsgKey = keyof typeof id;
@@ -1248,6 +1250,8 @@ const en: Record<MsgKey, string> = {
   toast_shelfRemoved: "“{name}” removed from shelf.",
   tools_customize: "Customize toolbar",
   customize_reset: "Reset",
+  view_split: "Split view",
+  split_sync: "Sync",
 };
 
 const es: Partial<Record<MsgKey, string>> = {
@@ -1774,6 +1778,8 @@ const es: Partial<Record<MsgKey, string>> = {
   toast_shelfRemoved: "«{name}» se quitó del estante.",
   tools_customize: "Personalizar barra de herramientas",
   customize_reset: "Restablecer",
+  view_split: "Vista dividida",
+  split_sync: "Sincronizar",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2300,6 +2306,8 @@ const de: Partial<Record<MsgKey, string>> = {
   toast_shelfRemoved: "„{name}“ vom Regal entfernt.",
   tools_customize: "Symbolleiste anpassen",
   customize_reset: "Zurücksetzen",
+  view_split: "Geteilte Ansicht",
+  split_sync: "Synchronisieren",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2826,6 +2834,8 @@ const ja: Partial<Record<MsgKey, string>> = {
   toast_shelfRemoved: "「{name}」を棚から削除しました。",
   tools_customize: "ツールバーをカスタマイズ",
   customize_reset: "リセット",
+  view_split: "分割表示",
+  split_sync: "同期",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3352,6 +3362,8 @@ const zh: Partial<Record<MsgKey, string>> = {
   toast_shelfRemoved: "已从搁架移除“{name}”。",
   tools_customize: "自定义工具栏",
   customize_reset: "重置",
+  view_split: "分屏视图",
+  split_sync: "同步",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

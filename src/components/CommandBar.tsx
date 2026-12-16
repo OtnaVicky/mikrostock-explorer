@@ -62,6 +62,8 @@ interface Props {
   onScale: (s: number) => void;
   hiddenCmds: string[];
   onCustomize: () => void;
+  splitOpen: boolean;
+  onToggleSplit: () => void;
   t: TranslateFn;
   lang: LangCode;
   onLang: (l: LangCode) => void;
@@ -127,6 +129,8 @@ export function CommandBar({
   onScale,
   hiddenCmds,
   onCustomize,
+  splitOpen,
+  onToggleSplit,
   t,
   lang,
   onLang,
@@ -481,6 +485,14 @@ export function CommandBar({
               checked={panelOpen}
               onClick={() => {
                 onTogglePanel();
+                close();
+              }}
+            />
+            <MenuItem
+              label={t("view_split")}
+              checked={splitOpen}
+              onClick={() => {
+                onToggleSplit();
                 close();
               }}
             />

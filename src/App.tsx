@@ -12,6 +12,7 @@ import type { UpdateState } from "./components/UpdateDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
+import { SplitPane } from "./components/SplitPane";
 import { getView, type FolderView, type FsItem } from "./data";
 import {
   HAS_FS,
@@ -416,6 +417,15 @@ export default function App() {
   const [showChangelog, setShowChangelog] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [showCustomize, setShowCustomize] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitSync, setSplitSync] = useState(true);
+  const [pane2, setPane2] = useState<{ loc: string; view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy }>({
+    loc: "",
+    view: "medium",
+    sortKey: "name",
+    sortDir: 1,
+    groupBy: "none",
+  });
   const [shelfPaths, setShelfPaths] = useState<string[]>(() => {
     try {
       const v = JSON.parse(localStorage.getItem("mse-shelf") || "[]");
@@ -4174,6 +4184,18 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const toggleSplit = () => {
+    if (!splitOpen) {
+      const startLoc = pathOfLoc(active.loc) ? active.loc : sys?.folders.home ?? active.loc;
+      setPane2((p) => ({ ...p, loc: p.loc || startLoc }));
+    }
+    setSplitOpen((o) => !o);
+  };
+
+  useEffect(() => {
+    if (splitOpen && splitSync) setPane2((p) => (p.loc === active.loc ? p : { ...p, loc: active.loc }));
+  }, [active.loc, splitOpen, splitSync]);
+
   const paletteCommands = [
     { id: "nav-home", label: tr("nav_home"), run: () => navigate("Home") },
     { id: "nav-gallery", label: tr("nav_gallery"), run: () => navigate("Gallery") },
@@ -4208,6 +4230,7 @@ export default function App() {
     { id: "view-details", label: tr("view_details"), run: () => patch({ view: "details" }) },
     { id: "view-tiles", label: tr("view_tiles"), run: () => patch({ view: "tiles" }) },
     { id: "view-content", label: tr("view_content"), run: () => patch({ view: "content" }) },
+    { id: "split-view", label: tr("view_split"), run: () => toggleSplit() },
     { id: "toggle-panel", label: tr("view_detailsPane"), run: () => setPanelOpen((o) => !o) },
     { id: "export", label: tr("dlg_export"), run: () => setShowExport(true) },
     { id: "import", label: tr("dlg_import"), run: () => setShowImport(true) },
@@ -4327,6 +4350,8 @@ export default function App() {
           onScale={(s) => setUiScale(s)}
           hiddenCmds={hiddenCmds}
           onCustomize={() => setShowCustomize(true)}
+          splitOpen={splitOpen}
+          onToggleSplit={toggleSplit}
         t={tr}
         lang={lang}
         onLang={changeLang}
@@ -4439,6 +4464,39 @@ export default function App() {
               t={tr}
             />
           </div>
+          {splitOpen && (
+            <SplitPane
+              loc={pane2.loc}
+              view={pane2.view}
+              sortKey={pane2.sortKey}
+              sortDir={pane2.sortDir}
+              groupBy={pane2.groupBy}
+              tags={store.tags}
+              metaOf={(item) => store.get(metaKeyOf(item, pane2.loc))}
+              hideExtensions={folderOpts.hideExtensions}
+              showHidden={folderOpts.showHidden}
+              sync={splitSync}
+              fallbackPath={sys?.folders.home ?? null}
+              onNavigate={(loc) => setPane2((p) => ({ ...p, loc }))}
+              onOpen={(item) => openItem(item)}
+              onContext={(e, item) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (item) patch({ sel: [item.id] });
+                setCtx({ x: e.clientX, y: e.clientY, item });
+              }}
+              onSortChange={(key) =>
+                setPane2((p) =>
+                  p.sortKey === key
+                    ? { ...p, sortDir: (p.sortDir === 1 ? -1 : 1) as 1 | -1 }
+                    : { ...p, sortKey: key, sortDir: 1 as const },
+                )
+              }
+              onToggleSync={() => setSplitSync((s) => !s)}
+              onCloseSplit={() => setSplitOpen(false)}
+              tr={tr}
+            />
+          )}
           {panelOpen && (
             <DetailsPane
               items={selectedItems}
