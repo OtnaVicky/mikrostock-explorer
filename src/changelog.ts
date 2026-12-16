@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.0.1",
+    date: "2026-12-16",
+    title: { id: "Sidebar persis RustyFiles", en: "Sidebar exactly like RustyFiles" },
+    bullets: {
+      id: [
+        "Sidebar disamakan persis dengan RustyFiles: header seksi polos yang dapat dilipat (Disematkan, PC Ini, Cloud, Tag).",
+        "Entri ganda dihapus: seksi Jenis File dan Google Drive ganda pada Cloud kini hanya tampil sekali di tempatnya masing-masing. Bar kapasitas drive kini dilengkapi teks bebas/total.",
+      ],
+      en: [
+        "The sidebar now matches RustyFiles exactly: plain collapsible section headers (Pinned, This PC, Cloud, Tags).",
+        "Duplicate entries removed: the File kinds section and the duplicated Google Drive entry now appear only once each. Drive bars now include free/total text.",
+      ],
+    },
+  },
+  {
     version: "1.0.0",
     date: "2026-12-16",
     title: { id: "Versi 1.0 — tema RustyFiles & pencarian global", en: "Version 1.0 — RustyFiles themes & global search" },

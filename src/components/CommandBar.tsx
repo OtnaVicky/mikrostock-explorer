@@ -72,10 +72,10 @@ interface Props {
   onOpenChangelog: () => void;
 }
 
-const ACCENT_OPTIONS = ["orange", "blue", "teal", "violet", "rose", "green"] as const;
-const BG_OPTIONS = ["default", "solid", "sky", "mint", "graphite"] as const;
-const SCALE_OPTIONS = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
-const PALETTES: { code: string; label: string }[] = [
+export const ACCENT_OPTIONS = ["orange", "blue", "teal", "violet", "rose", "green"] as const;
+export const BG_OPTIONS = ["default", "solid", "sky", "mint", "graphite"] as const;
+export const SCALE_OPTIONS = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+export const PALETTES: { code: string; label: string }[] = [
   { code: "rustyglass", label: "Rusty Glass" },
   { code: "carbon", label: "Carbon" },
   { code: "charcoal", label: "Charcoal" },
@@ -292,7 +292,7 @@ export function CommandBar({
           </>
         )}
       >
-        <MSym name="sell" size={16} />
+        <MSym name="sell" size={16} fill />
         <span>{t("cmd_tag")}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>
@@ -318,7 +318,7 @@ export function CommandBar({
           </>
         )}
       >
-        <MSym name="storefront" size={16} />
+        <MSym name="storefront" size={16} fill />
         <span>{t("cmd_label")}</span>
         <Icon g={G.chevronDown} size={9} />
       </MenuButton>

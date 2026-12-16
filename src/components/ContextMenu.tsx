@@ -15,6 +15,8 @@ export type CtxEntry =
       danger?: boolean;
       bold?: boolean;
       checked?: boolean;
+      /** Render in the quick-action icon row at the top of the menu. */
+      quick?: boolean;
       /** Keep the menu open after activating this entry. */
       keepOpen?: boolean;
       /** Rendering a non-empty children list turns this into a flyout. */
@@ -204,7 +206,42 @@ function MenuPanel({
         role="menu"
         onKeyDown={onKeyDown}
       >
+        {(() => {
+          const quicks = entries.filter((e): e is ItemEntry => e.type === "item" && !!e.quick);
+          if (!quicks.length) return null;
+          return (
+            <div className="ctx-quick-row">
+              {quicks.map((item, qi) => (
+                <button
+                  key={qi}
+                  type="button"
+                  className={"ctx-quick-btn" + (item.danger ? " danger" : "")}
+                  title={item.label}
+                  disabled={item.disabled}
+                  onClick={() => {
+                    item.onClick?.();
+                    if (!item.keepOpen) onClose();
+                  }}
+                >
+                  <span className="menu-item-icon">
+                    {item.image ? (
+                      <img className="menu-item-image" src={item.image} alt="" draggable={false} />
+                    ) : item.icon ? (
+                      item.icon.startsWith("m:") ? (
+                        <MSym name={item.icon.slice(2)} size={18} />
+                      ) : (
+                        <Icon g={item.icon} size={18} />
+                      )
+                    ) : null}
+                  </span>
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          );
+        })()}
         {entries.map((entry, i) => {
+          if (entry.type === "item" && entry.quick) return null;
           if (entry.type === "sep") return <div className="menu-sep" key={i} role="separator" />;
           const item = entry as ItemEntry;
           const hasChildren = !!item.children?.length;

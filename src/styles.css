@@ -1205,7 +1205,7 @@ input {
   border: 1px solid transparent;
   border-bottom: none;
   position: relative;
-  transition: background 0.1s ease;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
 
 .tab:hover {
@@ -1214,6 +1214,7 @@ input {
 
 .tab.active {
   background: var(--paper);
+  animation: tab-pop 0.18s ease-out;
   border-color: var(--stroke);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35) inset;
 }
@@ -1769,6 +1770,107 @@ input {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 10.5px;
   word-break: break-all;
+}
+
+/* tab switch animation + context quick row + split divider + settings */
+@keyframes tab-pop {
+  from {
+    transform: translateY(3px);
+    opacity: 0.6;
+  }
+}
+
+@keyframes content-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+}
+
+.tab-fade {
+  animation: content-in 0.16s ease-out;
+}
+
+.ctx-quick-row {
+  display: flex;
+  gap: 2px;
+  padding: 6px 6px 4px;
+  border-bottom: 1px solid var(--stroke);
+  margin-bottom: 2px;
+}
+
+.ctx-quick-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 2px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 10.5px;
+}
+
+.ctx-quick-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.ctx-quick-btn.danger {
+  color: var(--danger, #d13438);
+}
+
+.ctx-quick-btn:disabled {
+  opacity: 0.45;
+}
+
+.split-divider {
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  cursor: col-resize;
+  z-index: 5;
+}
+
+.split-divider:hover {
+  background: var(--accent-soft);
+}
+
+.settings-dialog {
+  width: 520px;
+}
+
+.settings-body {
+  max-height: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+.settings-palette-list {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.accent-swatches {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.accent-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.accent-swatch.active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--paper);
 }
 
 /* split view second pane */

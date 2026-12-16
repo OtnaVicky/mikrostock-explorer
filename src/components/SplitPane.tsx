@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { getView, type FsItem } from "../data";
 import { dirLoc, fetchDir, pathOfLoc } from "../fs";
 import { G, Icon } from "../icons";
 import type { ItemMeta, TagDef } from "../meta";
 import type { GroupBy, SortKey, ViewMode } from "../types";
-import type { TranslateFn } from "../i18n";
+import type { MsgKey, TranslateFn } from "../i18n";
 import { DetailsList, IconView, TilesList } from "./Content";
 
 interface SplitPaneProps {
@@ -25,6 +25,8 @@ interface SplitPaneProps {
   onSortChange: (key: SortKey) => void;
   onToggleSync: () => void;
   onCloseSplit: () => void;
+  onViewChange: (v: ViewMode) => void;
+  style?: CSSProperties;
   tr: TranslateFn;
 }
 
@@ -46,6 +48,8 @@ export function SplitPane({
   onSortChange,
   onToggleSync,
   onCloseSplit,
+  onViewChange,
+  style,
   tr,
 }: SplitPaneProps) {
   const [items, setItems] = useState<FsItem[]>([]);
@@ -132,12 +136,18 @@ export function SplitPane({
     else onOpen(item);
   };
 
+  const cycleView = () => {
+    const order: ViewMode[] = ["medium", "large", "xlarge", "small", "list", "tiles", "details"];
+    const next = order[(order.indexOf(view) + 1) % order.length] ?? "medium";
+    onViewChange(next);
+  };
+
   const crumbs = getView(loc).crumbs;
   const parentPath = curPath ? curPath.replace(/[\\/]+$/, "").split(/[\\/]/).slice(0, -1).join("\\") : "";
   const emptyText = tr("empty_folder");
 
   return (
-    <div className="split-pane">
+    <div className="split-pane" style={style}>
       <div className="split-head">
         {parentPath && parentPath !== curPath && (
           <button
@@ -162,6 +172,14 @@ export function SplitPane({
           ))}
         </div>
         <div className="split-spacer" />
+        <button
+          type="button"
+          className="mini-btn split-view-btn"
+          title={tr(`view_${view}` as MsgKey)}
+          onClick={cycleView}
+        >
+          <Icon g={G.view} size={13} />
+        </button>
         <button
           type="button"
           className={"dialog-btn split-sync-btn" + (sync ? " active" : "")}

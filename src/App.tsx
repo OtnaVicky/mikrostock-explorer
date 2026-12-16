@@ -95,6 +95,7 @@ const ChangelogDialog = lazy(() => import("./components/ChangelogDialog").then((
 const CommandPalette = lazy(() => import("./components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const WorkspacesDialog = lazy(() => import("./components/WorkspacesDialog").then((m) => ({ default: m.WorkspacesDialog })));
 const CustomizeDialog = lazy(() => import("./components/CustomizeDialog").then((m) => ({ default: m.CustomizeDialog })));
+const SettingsDialog = lazy(() => import("./components/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 
 interface Tab {
   id: string;
@@ -423,6 +424,9 @@ export default function App() {
   const [showCustomize, setShowCustomize] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [splitSync, setSplitSync] = useState(true);
+  const [splitRatio, setSplitRatio] = useState(0.5);
+  const hostRef = useRef<HTMLElement | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
   const [pane2, setPane2] = useState<{ loc: string; view: ViewMode; sortKey: SortKey; sortDir: 1 | -1; groupBy: GroupBy }>({
     loc: "",
     view: "medium",
@@ -3731,8 +3735,8 @@ export default function App() {
               { type: "sep" as const },
             ]
           : []),
-        { type: "item", label: tr("cmd_cut"), icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
-        { type: "item", label: tr("cmd_copy"), icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
+        { type: "item", quick: true, label: tr("cmd_cut"), icon: G.cut, shortcut: "Ctrl+X", onClick: () => doCut(item) },
+        { type: "item", quick: true, label: tr("cmd_copy"), icon: G.copy, shortcut: "Ctrl+C", onClick: () => doCopy(item) },
         {
           type: "item",
           label: tr("cmd_paste"),
@@ -3817,9 +3821,9 @@ export default function App() {
               },
             ]
           : []),
-        { type: "item", label: tr("cmd_rename"), icon: G.rename, shortcut: "F2", onClick: () => doRename(item) },
+        { type: "item", quick: true, label: tr("cmd_rename"), icon: G.rename, shortcut: "F2", onClick: () => doRename(item) },
         { type: "item", label: tr("cmd_share"), icon: G.share, onClick: () => openShare(item) },
-        { type: "item", label: tr("cmd_delete"), icon: G.delete, shortcut: "Del", onClick: () => void doDelete(item) },
+        { type: "item", quick: true, label: tr("cmd_delete"), icon: G.delete, shortcut: "Del", danger: true, onClick: () => void doDelete(item) },
         { type: "sep" },
         {
           type: "item",
@@ -4321,6 +4325,25 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const onDividerDown = (e: ReactMouseEvent) => {
+    const host = hostRef.current;
+    if (!host) return;
+    e.preventDefault();
+    const rect = host.getBoundingClientRect();
+    const startX = e.clientX;
+    const startRatio = splitRatio;
+    const move = (ev: MouseEvent) => {
+      const r = startRatio + (ev.clientX - startX) / rect.width;
+      setSplitRatio(Math.min(0.85, Math.max(0.15, r)));
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
   const toggleSplit = () => {
     if (!splitOpen) {
       const startLoc = pathOfLoc(active.loc) ? active.loc : sys?.folders.home ?? active.loc;
@@ -4350,6 +4373,11 @@ export default function App() {
     { id: "nav-network", label: tr("nav_network"), run: () => navigate("Network") },
     { id: "nav-recycle", label: tr("nav_recycle"), run: () => navigate("RecycleBin") },
     { id: "nav-shelf", label: tr("nav_shelf"), run: () => navigate("Shelf") },
+    { id: "kind-pictures", label: tr("kind_pictures"), run: () => navigate("KindPictures") },
+    { id: "kind-documents", label: tr("kind_documents"), run: () => navigate("KindDocuments") },
+    { id: "kind-videos", label: tr("kind_videos"), run: () => navigate("KindVideos") },
+    { id: "kind-music", label: tr("kind_music"), run: () => navigate("KindMusic") },
+    { id: "kind-archives", label: tr("kind_archives"), run: () => navigate("KindArchives") },
     { id: "global-search", label: tr("search_global"), run: () => { navigate("GlobalSearch"); setSearchFocusSignal((n) => n + 1); } },
     { id: "workspaces", label: tr("ws_title"), run: () => setShowWorkspaces(true) },
     ...workspaces.map((ws) => ({ id: `ws-${ws.name}`, label: ws.name, run: () => applyWorkspace(ws) })),
@@ -4570,11 +4598,11 @@ export default function App() {
           onOpenWorkspaces={() => setShowWorkspaces(true)}
           tags={store.tags.map((tg) => ({ ...tg, count: sidebarTagCounts[tg.id] ?? 0 }))}
           onOpenTag={(id) => navigate(`tag:${id}`)}
-          onOpenSettings={() => setShowFolderOpts(true)}
+          onOpenSettings={() => setShowSettings(true)}
           t={tr}
         />
-        <main className="content-host">
-          <div className="content-main">
+        <main className="content-host" ref={hostRef}>
+          <div key={activeId} className="content-main tab-fade" style={splitOpen ? { flexGrow: splitRatio * 100 } : undefined}>
             <Content
               view={viewData}
               items={sortedItems}
@@ -4638,7 +4666,11 @@ export default function App() {
             />
           </div>
           {splitOpen && (
+            <>
+            <div className="split-divider" onMouseDown={onDividerDown} />
             <SplitPane
+              style={{ flexGrow: (1 - splitRatio) * 100 }}
+              onViewChange={(v) => setPane2((p) => ({ ...p, view: v }))}
               loc={pane2.loc}
               view={pane2.view}
               sortKey={pane2.sortKey}
@@ -4669,6 +4701,7 @@ export default function App() {
               onCloseSplit={() => setSplitOpen(false)}
               tr={tr}
             />
+            </>
           )}
           {panelOpen && (
             <DetailsPane
@@ -4897,6 +4930,24 @@ export default function App() {
           onApply={applyWorkspace}
           onDelete={deleteWorkspace}
           onClose={() => setShowWorkspaces(false)}
+        />
+      )}
+
+      {showSettings && (
+        <SettingsDialog
+          theme={theme}
+          onTheme={setTheme}
+          palette={palette}
+          onPalette={setPalette}
+          accent={accent}
+          onAccent={setAccent}
+          bg={bg}
+          onBg={setBg}
+          scale={uiScale}
+          onScale={setUiScale}
+          lang={lang}
+          onLang={changeLang}
+          onClose={() => setShowSettings(false)}
         />
       )}
 
