@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld("winApi", {
     saveBinary: (file, data) => ipcRenderer.invoke("fs:save-binary", file, data),
     searchGlobal: (q) => ipcRenderer.invoke("fs:search-global", q),
     listKind: (dirs, exts) => ipcRenderer.invoke("fs:list-kind", dirs, exts),
+    hashFile: (p) => ipcRenderer.invoke("fs:hash-file", p),
     readText: (file) => ipcRenderer.invoke("fs:read-text", file),
     renameMany: (pairs) => ipcRenderer.invoke("fs:rename-many", pairs),
     findDuplicates: (root) => ipcRenderer.invoke("fs:find-duplicates", root),

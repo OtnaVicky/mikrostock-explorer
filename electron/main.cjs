@@ -426,6 +426,7 @@ ipcMain.handle("fs:list-kind", (_e, dirs, exts) =>
     Array.isArray(exts) ? exts.map(String) : [],
   ),
 );
+ipcMain.handle("fs:hash-file", (_e, p) => fsApi.hashFileSha256(String(p)));
 ipcMain.handle("fs:read-text", (_e, file) => fsApi.readTextFile(String(file)));
 ipcMain.handle("fs:rename-many", (_e, pairs) =>
   fsApi.renameMany(Array.isArray(pairs) ? pairs : []),

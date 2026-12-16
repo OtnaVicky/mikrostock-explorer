@@ -1227,6 +1227,14 @@ async function listByKind(dirs, exts, maxItems = 800, maxDepth = 3) {
   return raws;
 }
 
+async function hashFileSha256(file) {
+  const crypto = require("node:crypto");
+  const hash = crypto.createHash("sha256");
+  const stream = fs.createReadStream(path.resolve(String(file)));
+  for await (const chunk of stream) hash.update(chunk);
+  return hash.digest("hex");
+}
+
 async function searchGlobalNames(query, limit = 1500) {
   const q = String(query ?? "").toLowerCase().trim();
   if (!q) return [];
@@ -2624,6 +2632,7 @@ module.exports = {
   saveBinaryFile,
   searchGlobalNames,
   listByKind,
+  hashFileSha256,
   readTextFile,
   renameMany,
   findDuplicates,

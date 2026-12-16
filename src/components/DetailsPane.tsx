@@ -71,6 +71,22 @@ export function DetailsPane({
   const single = items.length === 1 ? items[0] : null;
   const singleMedia = single ? mediaSrcFor(single) : null;
   const [exif, setExif] = useState<ExifInfo | null>(null);
+  const [imgDims, setImgDims] = useState<{ w: number; h: number } | null>(null);
+  const [hashVal, setHashVal] = useState<string | null>(null);
+  const [hashBusy, setHashBusy] = useState(false);
+  useEffect(() => {
+    setImgDims(null);
+    setHashVal(null);
+    if (!single?.absPath || single.kind !== "file") return;
+    if (isImageItem(single)) {
+      const url = mediaSrcFor(single);
+      if (url) {
+        const im = new Image();
+        im.onload = () => setImgDims({ w: im.naturalWidth, h: im.naturalHeight });
+        im.src = url;
+      }
+    }
+  }, [single?.id, single?.absPath, single?.kind]);
 
   useEffect(() => {
     setExif(null);
@@ -309,6 +325,41 @@ export function DetailsPane({
                     <>
                       <dt>{t("pane_size")}</dt>
                       <dd>{fmtSize(single.bytes)}</dd>
+                    </>
+                  )}
+                  {imgDims && (
+                    <>
+                      <dt>{t("pane_dimensions")}</dt>
+                      <dd>
+                        {imgDims.w.toLocaleString("id-ID")} × {imgDims.h.toLocaleString("id-ID")}
+                      </dd>
+                    </>
+                  )}
+                  {single.kind === "file" && single.absPath && (
+                    <>
+                      <dt>{t("pane_hashLabel")}</dt>
+                      <dd>
+                        {hashVal ? (
+                          <span className="pane-hash">{hashVal}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="calc-size-btn"
+                            disabled={hashBusy}
+                            onClick={async () => {
+                              setHashBusy(true);
+                              try {
+                                const h = await window.winApi?.fs?.hashFile(single.absPath!);
+                                if (h) setHashVal(h);
+                              } finally {
+                                setHashBusy(false);
+                              }
+                            }}
+                          >
+                            {t("pane_hash")}
+                          </button>
+                        )}
+                      </dd>
                     </>
                   )}
                   {exif && (

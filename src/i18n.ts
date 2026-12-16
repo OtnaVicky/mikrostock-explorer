@@ -651,6 +651,10 @@ const id = {
   kind_music: "Musik",
   kind_archives: "Arsip",
   nav_cloud: "Cloud",
+  col_calcSize: "Hitung ukuran",
+  pane_dimensions: "Dimensi",
+  pane_hash: "Hitung hash SHA-256",
+  pane_hashLabel: "Hash SHA-256",
 } as const;
 
 export type MsgKey = keyof typeof id;
@@ -1290,6 +1294,10 @@ const en: Record<MsgKey, string> = {
   kind_music: "Music",
   kind_archives: "Archives",
   nav_cloud: "Cloud",
+  col_calcSize: "Calculate size",
+  pane_dimensions: "Dimensions",
+  pane_hash: "Calculate SHA-256 hash",
+  pane_hashLabel: "SHA-256 hash",
 };
 
 const es: Partial<Record<MsgKey, string>> = {
@@ -1837,6 +1845,10 @@ const es: Partial<Record<MsgKey, string>> = {
   kind_music: "Música",
   kind_archives: "Archivos",
   nav_cloud: "Nube",
+  col_calcSize: "Calcular tamaño",
+  pane_dimensions: "Dimensiones",
+  pane_hash: "Calcular hash SHA-256",
+  pane_hashLabel: "Hash SHA-256",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2384,6 +2396,10 @@ const de: Partial<Record<MsgKey, string>> = {
   kind_music: "Musik",
   kind_archives: "Archive",
   nav_cloud: "Cloud",
+  col_calcSize: "Größe berechnen",
+  pane_dimensions: "Abmessungen",
+  pane_hash: "SHA-256-Hash berechnen",
+  pane_hashLabel: "SHA-256-Hash",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2931,6 +2947,10 @@ const ja: Partial<Record<MsgKey, string>> = {
   kind_music: "音楽",
   kind_archives: "アーカイブ",
   nav_cloud: "クラウド",
+  col_calcSize: "サイズを計算",
+  pane_dimensions: "寸法",
+  pane_hash: "SHA-256 ハッシュを計算",
+  pane_hashLabel: "SHA-256 ハッシュ",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3478,6 +3498,10 @@ const zh: Partial<Record<MsgKey, string>> = {
   kind_music: "音乐",
   kind_archives: "压缩包",
   nav_cloud: "云端",
+  col_calcSize: "计算大小",
+  pane_dimensions: "尺寸",
+  pane_hash: "计算 SHA-256 哈希",
+  pane_hashLabel: "SHA-256 哈希",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

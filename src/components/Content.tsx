@@ -1032,6 +1032,7 @@ export function DetailsList({
   tr: TranslateFn;
 }) {
   const [colState, setColState] = useState<ColState>(loadColState);
+  const [calcSizes, setCalcSizes] = useState<Record<string, number>>({});
   const [colMenu, setColMenu] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -1287,7 +1288,31 @@ export function DetailsList({
             case "size":
               return (
                 <div key={c.id} className="dcell dsize">
-                  {item.kind === "folder" || item.kind === "drive" ? "" : fmtSize(item.bytes)}
+                  {item.kind === "folder" || item.kind === "drive" ? (
+                    item.absPath ? (
+                      calcSizes[item.absPath] != null ? (
+                        fmtSize(calcSizes[item.absPath])
+                      ) : (
+                        <button
+                          type="button"
+                          className="calc-size-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const p = item.absPath!;
+                            void window.winApi?.fs?.dirSize(p).then((r) => {
+                              if (r) setCalcSizes((s) => ({ ...s, [p]: r.bytes }));
+                            });
+                          }}
+                        >
+                          {tr("col_calcSize")}
+                        </button>
+                      )
+                    ) : (
+                      ""
+                    )
+                  ) : (
+                    fmtSize(item.bytes)
+                  )}
                 </div>
               );
             case "comment":
