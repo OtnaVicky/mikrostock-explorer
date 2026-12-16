@@ -31,3 +31,9 @@ SOFTWARE.
 Palette values were converted to this app's CSS variables; no RustyFiles code
 was copied. The default "Rusty Glass" palette is original to this project,
 inspired by the RustyFiles dark glass appearance.
+
+## 7-Zip
+
+Archive browsing (7z/rar/tar) uses 7-Zip 23.01 (`electron/bin/7z.exe` +
+`7z.dll`), Copyright (c) 1999-2023 Igor Pavlov, Igor@7-zip.org, distributed
+under the GNU LGPL license (see `electron/bin/7zip-license.txt`).

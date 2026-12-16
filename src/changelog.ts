@@ -12,6 +12,34 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.2.0",
+    date: "2026-12-16",
+    title: { id: "Arsip 7z/rar & indeks pencarian", en: "7z/rar archives & search index" },
+    bullets: {
+      id: [
+        "Arsip 7z dan RAR kini dapat dibuka sebagai folder (didukung 7-Zip bawaan aplikasi), bukan hanya zip.",
+        "Pencarian Global kini memakai indeks nama file persisten yang dibangun di latar belakang — hasil se-drive lebih cepat.",
+      ],
+      en: [
+        "7z and RAR archives can now be browsed as folders (powered by the bundled 7-Zip), not just ZIP.",
+        "Global Search now uses a persistent file-name index built in the background — whole-drive results are much faster.",
+      ],
+    },
+  },
+  {
+    version: "1.1.2",
+    date: "2026-12-16",
+    title: { id: "Perbaikan tanggal relatif", en: "Relative-date fix" },
+    bullets: {
+      id: [
+        "Memperbaiki build tampilan Detail untuk timestamp yang kosong (rilis pengganti 1.1.1).",
+      ],
+      en: [
+        "Fixes the Details view build for empty timestamps (replaces 1.1.1).",
+      ],
+    },
+  },
+  {
     version: "1.1.1",
     date: "2026-12-16",
     title: { id: "Tanggal relatif & penggunaan disk", en: "Relative dates & disk usage" },

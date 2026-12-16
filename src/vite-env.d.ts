@@ -120,6 +120,10 @@ declare global {
     saveBinary: (file: string, data: ArrayBuffer | Uint8Array) => Promise<string>;
     searchGlobal: (q: string) => Promise<FsRawItem[]>;
     listKind: (dirs: string[], exts: string[]) => Promise<FsRawItem[]>;
+    archiveList: (p: string) => Promise<ZipEntry[]>;
+    indexBuild: () => Promise<{ count: number; truncated: boolean }>;
+    indexStatus: () => Promise<{ built: boolean; count: number | null; builtAt: number | null }>;
+    searchIndex: (q: string) => Promise<FsRawItem[] | null>;
     hashFile: (p: string) => Promise<string>;
     readText: (file: string) => Promise<string>;
     renameMany: (pairs: { src: string; name: string }[]) => Promise<string[]>;

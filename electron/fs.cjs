@@ -1235,6 +1235,144 @@ async function hashFileSha256(file) {
   return hash.digest("hex");
 }
 
+function find7z() {
+  const bundled = path.join(__dirname, "bin", "7z.exe").replace(/app\.asar([\\/])/i, "app.asar.unpacked$1");
+  if (fs.existsSync(bundled)) return bundled;
+  const pf = process.env["ProgramFiles"] || "C:\\Program Files";
+  const p1 = path.join(pf, "7-Zip", "7z.exe");
+  if (fs.existsSync(p1)) return p1;
+  const pf86 = process.env["ProgramFiles(x86)"];
+  if (pf86) {
+    const p2 = path.join(pf86, "7-Zip", "7z.exe");
+    if (fs.existsSync(p2)) return p2;
+  }
+  return "7z";
+}
+
+async function listArchiveEntries(filePath) {
+  const exe = find7z();
+  let out;
+  try {
+    out = await execFileP(exe, ["l", "-slt", "--", String(filePath)], { timeout: 120000, windowsHide: true });
+  } catch {
+    throw new Error("archive list failed");
+  }
+  const entries = [];
+  let inList = false;
+  for (const block of out.split(/\r?\n\r?\n/)) {
+    if (block.startsWith("----------")) {
+      inList = true;
+      continue;
+    }
+    if (!inList) continue;
+    const fields = {};
+    for (const line of block.split(/\r?\n/)) {
+      const eq = line.indexOf(" = ");
+      if (eq > 0) fields[line.slice(0, eq).trim()] = line.slice(eq + 3).trim();
+    }
+    if (!fields.Path) continue;
+    const attrs = fields.Attributes || "";
+    const isDir = attrs.startsWith("D") || fields.Folder === "+";
+    let mtime = fields.Modified ? Date.parse(fields.Modified.replace(" ", "T")) : 0;
+    if (Number.isNaN(mtime) && fields.Modified) {
+      const m = fields.Modified.match(/(\d{4})-(\d{2})-(\d{2})[ ](\d{2}):(\d{2}):(\d{2})/);
+      if (m) mtime = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+    }
+    entries.push({
+      name: fields.Path.replace(/\\/g, "/"),
+      isDir,
+      size: parseInt(fields.Size || "0", 10) || 0,
+      compressedSize: parseInt(fields["Packed Size"] || "0", 10) || 0,
+      mtime: Number.isNaN(mtime) ? 0 : mtime,
+      method: 0,
+    });
+  }
+  return entries;
+}
+
+let nameIndexCache = null;
+
+function nameIndexPath() {
+  const os = require("node:os");
+  return path.join(os.homedir(), "AppData", "Roaming", "mikrostock-explorer", "name-index.gz");
+}
+
+async function loadNameIndex() {
+  if (nameIndexCache) return nameIndexCache;
+  try {
+    const zlib = require("node:zlib");
+    const gz = await fsp.readFile(nameIndexPath());
+    const text = zlib.gunzipSync(gz).toString("utf8");
+    nameIndexCache = text ? text.split("\n") : [];
+    return nameIndexCache;
+  } catch {
+    return null;
+  }
+}
+
+async function buildNameIndex() {
+  const drives = (await listDrives()).filter((d) => d.type === 3);
+  const skip = new Set(["system volume information", "$recycle.bin", "recovery", "windows", "program files", "program files (x86)", "programdata", "node_modules"]);
+  const CAP = 1500000;
+  const all = [];
+  const queue = drives.map((d) => d.path);
+  const worker = async () => {
+    while (queue.length > 0) {
+      if (all.length >= CAP) return;
+      const dir = queue.shift();
+      let entries;
+      try {
+        entries = await fsp.readdir(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const ent of entries) {
+        if (all.length >= CAP) return;
+        const full = path.join(dir, ent.name);
+        all.push(full);
+        if (ent.isDirectory() && !skip.has(ent.name.toLowerCase())) queue.push(full);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+  const file = nameIndexPath();
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  const zlib = require("node:zlib");
+  await fsp.writeFile(file, zlib.gzipSync(Buffer.from(all.join("\n"), "utf8")));
+  nameIndexCache = all;
+  return { count: all.length, truncated: all.length >= CAP };
+}
+
+async function searchIndexNames(query, limit = 1500) {
+  const idx = await loadNameIndex();
+  if (!idx) return null;
+  const q = String(query ?? "").toLowerCase().trim();
+  if (!q) return [];
+  const matched = [];
+  for (const p of idx) {
+    if (p.toLowerCase().includes(q)) {
+      matched.push(p);
+      if (matched.length >= limit) break;
+    }
+  }
+  const out = [];
+  for (let i = 0; i < matched.length; i += 32) {
+    const batch = await Promise.all(matched.slice(i, i + 32).map((p) => statItem(p).catch(() => null)));
+    for (const r of batch) if (r) out.push(r);
+  }
+  return out;
+}
+
+async function nameIndexStatus() {
+  const file = nameIndexPath();
+  try {
+    const st = await fsp.stat(file);
+    return { built: true, count: nameIndexCache ? nameIndexCache.length : null, builtAt: st.mtimeMs };
+  } catch {
+    return { built: false, count: null, builtAt: null };
+  }
+}
+
 async function searchGlobalNames(query, limit = 1500) {
   const q = String(query ?? "").toLowerCase().trim();
   if (!q) return [];
@@ -2632,6 +2770,10 @@ module.exports = {
   saveBinaryFile,
   searchGlobalNames,
   listByKind,
+  listArchiveEntries,
+  buildNameIndex,
+  searchIndexNames,
+  nameIndexStatus,
   hashFileSha256,
   readTextFile,
   renameMany,

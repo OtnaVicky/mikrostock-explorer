@@ -22,6 +22,7 @@ import {
   fetchDir,
 fetchItemByPath,
 fetchGlobalSearch,
+fetchIndexSearch,
 fetchByKind,
   fetchGalleryImages,
   fetchRecycleBin,
@@ -1472,7 +1473,7 @@ export default function App() {
     let cancelled = false;
     const tmr = setTimeout(async () => {
       try {
-        const items = await fetchGlobalSearch(q);
+        const items = (await fetchIndexSearch(q)) ?? (await fetchGlobalSearch(q));
         if (!cancelled) setDirCache((c) => ({ ...c, GlobalSearch: items }));
       } catch {
         if (!cancelled) setDirCache((c) => ({ ...c, GlobalSearch: [] }));
@@ -1483,6 +1484,22 @@ export default function App() {
       window.clearTimeout(tmr);
     };
   }, [active.loc, active.search]);
+
+  useEffect(() => {
+    if (active.loc !== "GlobalSearch") return;
+    const api = window.winApi?.fs;
+    if (!api?.indexStatus || !api?.indexBuild) return;
+    let cancelled = false;
+    void (async () => {
+      const st = await api.indexStatus().catch(() => null);
+      if (cancelled || !st || st.built) return;
+      const r = await api.indexBuild().catch(() => null);
+      if (!cancelled && r) showToast(tr("toast_indexBuilt", { count: r.count.toLocaleString("id-ID") }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [active.loc, lang]);
 
   useEffect(() => {
     document.title = `${viewData.title} - Mikrostock Explorer`;
@@ -1648,7 +1665,7 @@ export default function App() {
       navigate(item.target ?? `${active.loc}/${item.name}`);
       return;
     }
-    if (item.absPath && item.kind === "file" && item.ext?.toLowerCase() === "zip") {
+    if (item.absPath && item.kind === "file" && item.ext && ["zip", "7z", "rar", "tar", "gz", "bz2", "xz", "zst"].includes(item.ext.toLowerCase())) {
       navigate(zipLoc(item.absPath, ""));
       return;
     }
@@ -4413,6 +4430,7 @@ export default function App() {
     { id: "kind-music", label: tr("kind_music"), run: () => navigate("KindMusic") },
     { id: "kind-archives", label: tr("kind_archives"), run: () => navigate("KindArchives") },
     { id: "global-search", label: tr("search_global"), run: () => { navigate("GlobalSearch"); setSearchFocusSignal((n) => n + 1); } },
+    { id: "build-index", label: tr("index_build"), run: () => { void window.winApi?.fs?.indexBuild?.().then((r) => r && showToast(tr("toast_indexBuilt", { count: r.count.toLocaleString("id-ID") }))); } },
     { id: "workspaces", label: tr("ws_title"), run: () => setShowWorkspaces(true) },
     ...workspaces.map((ws) => ({ id: `ws-${ws.name}`, label: ws.name, run: () => applyWorkspace(ws) })),
     { id: "new-folder", label: tr("cmd_newTitle"), shortcut: "Ctrl+Shift+N", run: () => void doNew("folder") },

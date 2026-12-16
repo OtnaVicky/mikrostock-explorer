@@ -659,6 +659,8 @@ const id = {
   rel_yesterday: "Kemarin {time}",
   ctx_diskUsage: "Tampilkan penggunaan disk",
   diskUsage_title: "Penggunaan disk — {name}",
+  index_build: "Bangun indeks nama file",
+  toast_indexBuilt: "Indeks nama selesai: {count} entri.",
   pane_dimensions: "Dimensi",
   pane_hash: "Hitung hash SHA-256",
   pane_hashLabel: "Hash SHA-256",
@@ -1309,6 +1311,8 @@ const en: Record<MsgKey, string> = {
   rel_yesterday: "Yesterday {time}",
   ctx_diskUsage: "Show disk usage",
   diskUsage_title: "Disk usage — {name}",
+  index_build: "Build file name index",
+  toast_indexBuilt: "Name index done: {count} entries.",
   pane_dimensions: "Dimensions",
   pane_hash: "Calculate SHA-256 hash",
   pane_hashLabel: "SHA-256 hash",
@@ -1870,6 +1874,8 @@ const es: Partial<Record<MsgKey, string>> = {
   rel_yesterday: "Ayer {time}",
   ctx_diskUsage: "Mostrar uso de disco",
   diskUsage_title: "Uso de disco — {name}",
+  index_build: "Crear índice de nombres de archivo",
+  toast_indexBuilt: "Índice de nombres listo: {count} entradas.",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2428,6 +2434,8 @@ const de: Partial<Record<MsgKey, string>> = {
   rel_yesterday: "Gestern {time}",
   ctx_diskUsage: "Speichernutzung anzeigen",
   diskUsage_title: "Speichernutzung — {name}",
+  index_build: "Dateinamenindex erstellen",
+  toast_indexBuilt: "Namensindex fertig: {count} Einträge.",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2986,6 +2994,8 @@ const ja: Partial<Record<MsgKey, string>> = {
   rel_yesterday: "昨日 {time}",
   ctx_diskUsage: "ディスク使用量を表示",
   diskUsage_title: "ディスク使用量 — {name}",
+  index_build: "ファイル名インデックスを作成",
+  toast_indexBuilt: "名前インデックス完了：{count}件。",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3544,6 +3554,8 @@ const zh: Partial<Record<MsgKey, string>> = {
   rel_yesterday: "昨天 {time}",
   ctx_diskUsage: "显示磁盘使用情况",
   diskUsage_title: "磁盘使用情况 — {name}",
+  index_build: "构建文件名索引",
+  toast_indexBuilt: "文件名索引完成：{count} 项。",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

@@ -58,7 +58,8 @@
       "package.json"
     ],
     "asarUnpack": [
-      "electron/*.ps1"
+      "electron/*.ps1",
+      "electron/bin/**"
     ],
     "directories": {
       "output": "release"

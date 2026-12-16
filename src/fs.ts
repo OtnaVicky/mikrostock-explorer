@@ -282,7 +282,15 @@ export function buildZipView(zipPath: string, inner: string, sys: SysInfo | null
 export async function fetchZipEntries(zipPath: string): Promise<ZipEntry[]> {
   const api = window.winApi?.fs;
   if (!api) throw new Error("ZIP hanya tersedia di aplikasi Electron.");
-  return api.zipList(zipPath);
+  const ext = zipPath.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "zip") return api.zipList(zipPath);
+  return api.archiveList(zipPath);
+}
+
+export async function fetchIndexSearch(query: string): Promise<FsItem[] | null> {
+  if (!window.winApi?.fs?.searchIndex) return null;
+  const raw = await window.winApi.fs.searchIndex(query);
+  return raw ? raw.map(rawToFsItem) : null;
 }
 
 /** True for a UNC computer root like `\\HOST` (no share segment yet). */
