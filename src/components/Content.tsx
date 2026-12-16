@@ -1292,7 +1292,7 @@ export function DetailsList({
             case "modified":
               return (
                 <div key={c.id} className="dcell dsecondary">
-                  {fmtRelative(item.ts, tr)}
+                  {item.ts ? fmtRelative(item.ts, tr) : "—"}
                 </div>
               );
             case "created":
