@@ -524,13 +524,20 @@ export async function fetchDir(
 }
 
 export async function fetchItemByPath(p: string): Promise<FsItem | null> {
-  const raw = await window.winApi!.fs!.stat(p);
+  if (!window.winApi?.fs) return null;
+  const raw = await window.winApi.fs.stat(p);
   return raw ? rawToFsItem(raw) : null;
 }
 
 export async function fetchGlobalSearch(query: string): Promise<FsItem[]> {
   if (!window.winApi?.fs?.searchGlobal) return [];
   const raw = await window.winApi.fs.searchGlobal(query);
+  return raw.map(rawToFsItem);
+}
+
+export async function fetchByKind(dirs: string[], exts: string[]): Promise<FsItem[]> {
+  if (!window.winApi?.fs?.listKind) return [];
+  const raw = await window.winApi.fs.listKind(dirs, exts);
   return raw.map(rawToFsItem);
 }
 

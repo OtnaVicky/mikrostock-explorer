@@ -1696,6 +1696,47 @@ input {
   text-align: right;
 }
 
+/* rustyfiles sidebar: drive capacity, footer, static headers */
+.nav-header-static {
+  cursor: default;
+}
+
+.nav-footer {
+  flex: none;
+  border-top: 1px solid var(--stroke);
+  padding-top: 6px;
+  margin-top: 4px;
+}
+
+.drive-row {
+  height: auto;
+  padding-top: 5px;
+  padding-bottom: 6px;
+  align-items: flex-start;
+}
+
+.drive-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drive-bar {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--stroke);
+  overflow: hidden;
+}
+
+.drive-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
 /* split view second pane */
 .split-pane {
   flex: 1;

@@ -1194,6 +1194,39 @@ async function saveBinaryFile(file, data) {
   return dest;
 }
 
+async function listByKind(dirs, exts, maxItems = 800, maxDepth = 3) {
+  const extSet = new Set((exts || []).map((e) => String(e).toLowerCase().replace(/^\./, "")));
+  const out = [];
+  const queue = [];
+  for (const d of dirs || []) if (d) queue.push({ dir: path.resolve(String(d)), depth: 0 });
+  const skip = new Set(["system volume information", "$recycle.bin", "node_modules"]);
+  while (queue.length > 0 && out.length < maxItems) {
+    const { dir, depth } = queue.shift();
+    let entries;
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of entries) {
+      if (out.length >= maxItems) break;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (depth < maxDepth && !skip.has(ent.name.toLowerCase())) queue.push({ dir: full, depth: depth + 1 });
+      } else if (ent.isFile()) {
+        const ext = path.extname(ent.name).slice(1).toLowerCase();
+        if (extSet.has(ext)) out.push(full);
+      }
+    }
+  }
+  const raws = [];
+  for (let i = 0; i < out.length; i += 32) {
+    const batch = await Promise.all(out.slice(i, i + 32).map((p) => statItem(p).catch(() => null)));
+    for (const r of batch) if (r) raws.push(r);
+  }
+  return raws;
+}
+
 async function searchGlobalNames(query, limit = 1500) {
   const q = String(query ?? "").toLowerCase().trim();
   if (!q) return [];
@@ -2590,6 +2623,7 @@ module.exports = {
   writeTextFile,
   saveBinaryFile,
   searchGlobalNames,
+  listByKind,
   readTextFile,
   renameMany,
   findDuplicates,

@@ -1,6 +1,6 @@
 import { useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
 import { dirLoc, driveLabel, isDirLoc, isUnderPath, pathOfLoc, type DriveInfo } from "../fs";
-import { DriveIcon, G, GoogleDriveIcon, Icon, OneDriveIcon, SpecialFolderIcon } from "../icons";
+import { DriveIcon, G, GoogleDriveIcon, Icon, MSym, OneDriveIcon, SpecialFolderIcon } from "../icons";
 import type { TranslateFn } from "../i18n";
 
 interface NavRowProps {
@@ -33,6 +33,49 @@ function NavRow({ icon, label, active, depth = 0, dropHighlight, onClick, onDrag
   );
 }
 
+function DriveRow({
+  drive,
+  active,
+  depth = 1,
+  dropHighlight,
+  onClick,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  drive: DriveInfo;
+  active?: boolean;
+  depth?: number;
+  dropHighlight?: boolean;
+  onClick: () => void;
+  onDragOver?: (e: ReactDragEvent) => void;
+  onDragLeave?: () => void;
+  onDrop?: (e: ReactDragEvent) => void;
+}) {
+  const usedPct = drive.total > 0 ? Math.max(2, Math.min(100, ((drive.total - drive.free) / drive.total) * 100)) : 0;
+  const isGoogle = /google drive/i.test(drive.label || "");
+  return (
+    <button
+      type="button"
+      className={"navrow drive-row" + (active ? " active" : "") + (dropHighlight ? " drop-target" : "")}
+      style={{ paddingLeft: 12 + depth * 16 }}
+      title={drive.label}
+      onClick={onClick}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      <span className="navrow-icon">{isGoogle ? <GoogleDriveIcon size={16} /> : <DriveIcon size={16} />}</span>
+      <span className="drive-row-main">
+        <span className="navrow-label">{driveLabel(drive)}</span>
+        <span className="drive-bar">
+          <span className="drive-bar-fill" style={{ width: `${usedPct}%` }} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
 interface Props {
   current: string;
   onNavigate: (key: string) => void;
@@ -51,12 +94,15 @@ interface Props {
   workspaces?: { name: string; locs: string[] }[];
   onApplyWorkspace?: (name: string) => void;
   onOpenWorkspaces?: () => void;
+  tags?: { id: string; name: string; color: string; icon: string; count: number }[];
+  onOpenTag?: (id: string) => void;
+  onOpenSettings?: () => void;
   t: TranslateFn;
 }
 
-export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDragOverDest, onDropDest, openTabs, activeTabId, onSelectTab, onCloseTab, workspaces, onApplyWorkspace, onOpenWorkspaces, t }: Props) {
-  const [onedriveOpen, setOnedriveOpen] = useState(true);
+export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDragOverDest, onDropDest, openTabs, activeTabId, onSelectTab, onCloseTab, workspaces, onApplyWorkspace, onOpenWorkspaces, tags, onOpenTag, onOpenSettings, t }: Props) {
   const [pcOpen, setPcOpen] = useState(true);
+  const googleDrive = drives?.find((d) => /google drive/i.test(d.label || "")) ?? null;
   const [tabsOpen, setTabsOpen] = useState(true);
   const [wsOpen, setWsOpen] = useState(true);
 
@@ -92,45 +138,57 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
     <nav className="navpane" aria-label={t("nav_aria")}>
       <div className="nav-scroll">
         <NavRow icon={<Icon g={G.home} size={16} />} label={t("nav_home")} active={current === "Home"} onClick={() => onNavigate("Home")} />
-        <NavRow
-          icon={<Icon g={G.gallery} size={16} />}
-          label={t("nav_gallery")}
-          active={current === "Gallery"}
-          onClick={() => onNavigate("Gallery")}
-        />
-
         <div className="nav-group">
           <div className="nav-header">
-            <button
-              type="button"
-              className={"nav-header-main" + (dropLoc === resolveLoc("OneDrive") ? " drop-target" : "")}
-              onClick={() => onNavigate(resolveLoc("OneDrive"))}
-              onDragOver={(e) => onDragOverDest(resolveLoc("OneDrive"), e)}
-              onDragLeave={() => onDragOverDest(null)}
-              onDrop={(e) => onDropDest(resolveLoc("OneDrive"), e)}
-            >
+            <span className="nav-header-main nav-header-static">
               <OneDriveIcon size={16} />
-              <span>OneDrive</span>
-            </button>
-            <button
-              type="button"
-              className="nav-header-toggle"
-              title={onedriveOpen ? t("nav_collapse") : t("nav_expand")}
-              onClick={() => setOnedriveOpen((o) => !o)}
-            >
-              <Icon g={G.chevronDown} size={10} className={"nav-header-chevron" + (onedriveOpen ? "" : " closed")} />
-            </button>
+              <span>{t("nav_cloud")}</span>
+            </span>
           </div>
-          {onedriveOpen && folderRow("OneDrive", <OneDriveIcon size={16} />, "OneDrive - Personal", 1)}
+          {folderRow("OneDrive", <OneDriveIcon size={16} />, "OneDrive")}
+          {googleDrive && (
+            <NavRow
+              icon={<GoogleDriveIcon size={16} />}
+              label="Google Drive"
+              active={current === dirLoc(googleDrive.path)}
+              onClick={() => onNavigate(dirLoc(googleDrive.path))}
+            />
+          )}
         </div>
 
         <div className="nav-group">
+          <div className="nav-header">
+            <span className="nav-header-main nav-header-static">
+              <Icon g={G.pin} size={14} />
+              <span>{t("nav_pinned")}</span>
+            </span>
+          </div>
           {folderRow("Desktop", <SpecialFolderIcon kind="desktop" size={16} />, "Desktop")}
           {folderRow("Downloads", <SpecialFolderIcon kind="downloads" size={16} />, t("nav_downloads"))}
           {folderRow("Documents", <SpecialFolderIcon kind="documents" size={16} />, t("nav_documents"))}
           {folderRow("Pictures", <SpecialFolderIcon kind="pictures" size={16} />, t("nav_pictures"))}
           {folderRow("Music", <SpecialFolderIcon kind="music" size={16} />, t("nav_music"))}
           {folderRow("Videos", <SpecialFolderIcon kind="videos" size={16} />, t("nav_videos"))}
+        <NavRow
+          icon={<Icon g={G.gallery} size={16} />}
+          label={t("nav_gallery")}
+          active={current === "Gallery"}
+          onClick={() => onNavigate("Gallery")}
+        />
+        </div>
+
+        <div className="nav-group">
+          <div className="nav-header">
+            <span className="nav-header-main nav-header-static">
+              <Icon g={G.folderOpen} size={14} />
+              <span>{t("nav_kinds")}</span>
+            </span>
+          </div>
+          <NavRow icon={<SpecialFolderIcon kind="pictures" size={16} />} label={t("kind_pictures")} active={current === "KindPictures"} onClick={() => onNavigate("KindPictures")} />
+          <NavRow icon={<SpecialFolderIcon kind="documents" size={16} />} label={t("kind_documents")} active={current === "KindDocuments"} onClick={() => onNavigate("KindDocuments")} />
+          <NavRow icon={<SpecialFolderIcon kind="videos" size={16} />} label={t("kind_videos")} active={current === "KindVideos"} onClick={() => onNavigate("KindVideos")} />
+          <NavRow icon={<SpecialFolderIcon kind="music" size={16} />} label={t("kind_music")} active={current === "KindMusic"} onClick={() => onNavigate("KindMusic")} />
+          <NavRow icon={<Icon g={G.folderOpen} size={16} />} label={t("kind_archives")} active={current === "KindArchives"} onClick={() => onNavigate("KindArchives")} />
         </div>
 
         <div className="nav-group">
@@ -150,24 +208,11 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
           </div>
           {pcOpen && (
             <>
-              {folderRow("Desktop", <SpecialFolderIcon kind="desktop" size={16} />, "Desktop", 1)}
-              {folderRow("Documents", <SpecialFolderIcon kind="documents" size={16} />, t("nav_documents"), 1)}
-              {folderRow("Downloads", <SpecialFolderIcon kind="downloads" size={16} />, t("nav_downloads"), 1)}
-              {folderRow("Music", <SpecialFolderIcon kind="music" size={16} />, t("nav_music"), 1)}
-              {folderRow("Pictures", <SpecialFolderIcon kind="pictures" size={16} />, t("nav_pictures"), 1)}
-              {folderRow("Videos", <SpecialFolderIcon kind="videos" size={16} />, t("nav_videos"), 1)}
               {drives ? (
                 drives.map((d) => (
-                  <NavRow
+                  <DriveRow
                     key={d.letter}
-                    icon={
-                      /google drive/i.test(d.label) ? (
-                        <GoogleDriveIcon size={16} />
-                      ) : (
-                        <DriveIcon size={16} />
-                      )
-                    }
-                    label={driveLabel(d)}
+                    drive={d}
                     active={locActive(dirLoc(d.path))}
                     depth={1}
                     dropHighlight={dropLoc === dirLoc(d.path)}
@@ -198,6 +243,26 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
             </>
           )}
         </div>
+
+        {(tags?.length ?? 0) > 0 && (
+          <div className="nav-group">
+            <div className="nav-header">
+              <span className="nav-header-main nav-header-static">
+                <MSym name="sell" size={14} />
+                <span>{t("pane_tag")}</span>
+              </span>
+            </div>
+            {tags!.map((tg) => (
+              <NavRow
+                key={tg.id}
+                icon={<MSym name={tg.icon} size={15} fill style={{ color: tg.color }} />}
+                label={tg.count > 0 ? `${tg.name} (${tg.count})` : tg.name}
+                active={current === `tag:${tg.id}`}
+                onClick={() => onOpenTag?.(tg.id)}
+              />
+            ))}
+          </div>
+        )}
 
         <NavRow
           icon={<SpecialFolderIcon kind="recycle" size={16} />}
@@ -284,6 +349,9 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
               ))}
           </div>
         )}
+      </div>
+      <div className="nav-footer">
+        <NavRow icon={<MSym name="tune" size={16} />} label={t("options")} onClick={() => onOpenSettings?.()} />
       </div>
     </nav>
   );

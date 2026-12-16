@@ -643,6 +643,14 @@ const id = {
   ws_empty: "Belum ada workspace tersimpan.",
   toast_workspaceSaved: "Workspace “{name}” disimpan.",
   toast_workspaceApplied: "Workspace “{name}” dibuka.",
+  nav_pinned: "Disematkan",
+  nav_kinds: "Jenis file",
+  kind_pictures: "Gambar",
+  kind_documents: "Dokumen",
+  kind_videos: "Video",
+  kind_music: "Musik",
+  kind_archives: "Arsip",
+  nav_cloud: "Cloud",
 } as const;
 
 export type MsgKey = keyof typeof id;
@@ -1274,6 +1282,14 @@ const en: Record<MsgKey, string> = {
   ws_empty: "No saved workspaces yet.",
   toast_workspaceSaved: "Workspace “{name}” saved.",
   toast_workspaceApplied: "Workspace “{name}” opened.",
+  nav_pinned: "Pinned",
+  nav_kinds: "File kinds",
+  kind_pictures: "Pictures",
+  kind_documents: "Documents",
+  kind_videos: "Videos",
+  kind_music: "Music",
+  kind_archives: "Archives",
+  nav_cloud: "Cloud",
 };
 
 const es: Partial<Record<MsgKey, string>> = {
@@ -1813,6 +1829,14 @@ const es: Partial<Record<MsgKey, string>> = {
   toast_workspaceSaved: "Espacio de trabajo «{name}» guardado.",
   toast_workspaceApplied: "Espacio de trabajo «{name}» abierto.",
   theme_palette: "Paleta de temas",
+  nav_pinned: "Fijado",
+  nav_kinds: "Tipos de archivo",
+  kind_pictures: "Imágenes",
+  kind_documents: "Documentos",
+  kind_videos: "Videos",
+  kind_music: "Música",
+  kind_archives: "Archivos",
+  nav_cloud: "Nube",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2352,6 +2376,14 @@ const de: Partial<Record<MsgKey, string>> = {
   toast_workspaceSaved: "Arbeitsbereich „{name}“ gespeichert.",
   toast_workspaceApplied: "Arbeitsbereich „{name}“ geöffnet.",
   theme_palette: "Themenpalette",
+  nav_pinned: "Angeheftet",
+  nav_kinds: "Dateitypen",
+  kind_pictures: "Bilder",
+  kind_documents: "Dokumente",
+  kind_videos: "Videos",
+  kind_music: "Musik",
+  kind_archives: "Archive",
+  nav_cloud: "Cloud",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2891,6 +2923,14 @@ const ja: Partial<Record<MsgKey, string>> = {
   toast_workspaceSaved: "ワークスペース「{name}」を保存しました。",
   toast_workspaceApplied: "ワークスペース「{name}」を開きました。",
   theme_palette: "テーマパレット",
+  nav_pinned: "ピン留め",
+  nav_kinds: "ファイルの種類",
+  kind_pictures: "写真",
+  kind_documents: "ドキュメント",
+  kind_videos: "ビデオ",
+  kind_music: "音楽",
+  kind_archives: "アーカイブ",
+  nav_cloud: "クラウド",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3430,6 +3470,14 @@ const zh: Partial<Record<MsgKey, string>> = {
   toast_workspaceSaved: "已保存工作区“{name}”。",
   toast_workspaceApplied: "已打开工作区“{name}”。",
   theme_palette: "主题调色板",
+  nav_pinned: "已固定",
+  nav_kinds: "文件类型",
+  kind_pictures: "图片",
+  kind_documents: "文档",
+  kind_videos: "视频",
+  kind_music: "音乐",
+  kind_archives: "压缩包",
+  nav_cloud: "云端",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

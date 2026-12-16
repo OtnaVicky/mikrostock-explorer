@@ -22,6 +22,7 @@ import {
   fetchDir,
 fetchItemByPath,
 fetchGlobalSearch,
+fetchByKind,
   fetchGalleryImages,
   fetchRecycleBin,
   fetchSearch,
@@ -854,9 +855,57 @@ export default function App() {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx?.item?.id]);
+  const kindTitle = (l: string): string => {
+    switch (l) {
+      case "KindPictures":
+        return tr("kind_pictures");
+      case "KindDocuments":
+        return tr("kind_documents");
+      case "KindVideos":
+        return tr("kind_videos");
+      case "KindMusic":
+        return tr("kind_music");
+      case "KindArchives":
+        return tr("kind_archives");
+      default:
+        return l;
+    }
+  };
+  const kindDef = (l: string): { dirs: string[]; exts: string[] } | null => {
+    if (!sys) return null;
+    switch (l) {
+      case "KindPictures":
+        return { dirs: [sys.folders.pictures], exts: ["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "svg", "tif", "tiff", "heic"] };
+      case "KindDocuments":
+        return { dirs: [sys.folders.documents, sys.folders.desktop], exts: ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "txt", "md", "csv", "rtf", "odt", "ods", "odp"] };
+      case "KindVideos":
+        return { dirs: [sys.folders.videos], exts: ["mp4", "mkv", "webm", "mov", "avi", "wmv", "m4v"] };
+      case "KindMusic":
+        return { dirs: [sys.folders.music], exts: ["mp3", "wav", "flac", "ogg", "m4a", "aac", "opus"] };
+      case "KindArchives":
+        return { dirs: [sys.folders.downloads, sys.folders.documents, sys.folders.desktop], exts: ["zip", "rar", "7z", "tar", "gz", "bz2", "xz"] };
+      default:
+        return null;
+    }
+  };
+  const sidebarTagCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const [k, m] of Object.entries(store.meta)) {
+      if (!k.startsWith("p:")) continue;
+      for (const tid of m.tags) counts[tid] = (counts[tid] ?? 0) + 1;
+    }
+    return counts;
+  }, [store.meta]);
+
   const viewData: FolderView = useMemo(() => {
     const loc = active.loc;
-    if (!HAS_FS || !sys) return loc === "Shelf" ? { ...getView(loc), title: tr("nav_shelf") } : loc === "GlobalSearch" ? { ...getView(loc), title: tr("search_global") } : getView(loc);
+    if (!HAS_FS || !sys) {
+      if (loc === "Shelf") return { ...getView(loc), title: tr("nav_shelf") };
+      if (loc === "GlobalSearch") return { ...getView(loc), title: tr("search_global") };
+      if (loc.startsWith("Kind")) return { ...getView(loc), title: kindTitle(loc) };
+      if (loc.startsWith("tag:")) return { ...getView(loc), title: store.tags.find((tg) => tg.id === loc.slice(4))?.name ?? loc };
+      return getView(loc);
+    }
     const searching = active.search.trim().length > 0 && folderOpts.recursiveSearch;
     const p = pathOfLoc(loc);
     if (p) {
@@ -927,6 +976,19 @@ export default function App() {
     }
     if (loc === "GlobalSearch") {
       return { ...getView("GlobalSearch"), items: dirCache["GlobalSearch"] ?? [], title: tr("search_global") };
+    }
+    if (loc.startsWith("Kind")) {
+      return { ...getView(loc), items: dirCache[loc] ?? [], title: kindTitle(loc) };
+    }
+    if (loc.startsWith("tag:")) {
+      const tg = store.tags.find((t) => t.id === loc.slice(4));
+      return {
+        key: loc,
+        title: tg?.name ?? loc,
+        kind: "folder" as const,
+        crumbs: [{ label: tg?.name ?? loc, key: loc }],
+        items: dirCache[loc] ?? [],
+      };
     }
     return getView(loc);
   }, [active.loc, sys, dirCache, pinned, active.search, folderOpts, zipEntries, lang]);
@@ -1180,10 +1242,12 @@ export default function App() {
     const isGallery = loc === "Gallery";
     const isRecycle = loc === "RecycleBin";
     const isShelf = loc === "Shelf";
+    const isKind = loc.startsWith("Kind");
+    const isTagLoc = loc.startsWith("tag:");
     const isNetwork = loc === "Network";
     const zipParts = isZipLoc(loc) ? zipLocParts(loc) : null;
     const compRoot = p && isComputerRootPath(p) ? p : null;
-    if (!p && !isHome && !isGallery && !isRecycle && !isShelf && !zipParts && !isNetwork) return;
+    if (!p && !isHome && !isGallery && !isRecycle && !isShelf && !isKind && !isTagLoc && !zipParts && !isNetwork) return;
     if (loadedTickRef.current[loc] === refreshTick) return;
     let cancelled = false;
     setLoadingLoc(loc);
@@ -1208,6 +1272,20 @@ export default function App() {
         else if (isShelf) {
           const out: FsItem[] = [];
           for (const pth of shelfPaths) {
+            const it = await fetchItemByPath(pth);
+            if (it) out.push(it);
+          }
+          items = out;
+        } else if (isKind) {
+          const def = kindDef(loc);
+          items = def ? await fetchByKind(def.dirs, def.exts) : [];
+        } else if (isTagLoc) {
+          const tagId = loc.slice(4);
+          const paths = Object.entries(store.meta)
+            .filter(([k, m]) => k.startsWith("p:") && m.tags.includes(tagId))
+            .map(([k]) => k.slice(2));
+          const out: FsItem[] = [];
+          for (const pth of paths) {
             const it = await fetchItemByPath(pth);
             if (it) out.push(it);
           }
@@ -4490,6 +4568,9 @@ export default function App() {
             if (ws) applyWorkspace(ws);
           }}
           onOpenWorkspaces={() => setShowWorkspaces(true)}
+          tags={store.tags.map((tg) => ({ ...tg, count: sidebarTagCounts[tg.id] ?? 0 }))}
+          onOpenTag={(id) => navigate(`tag:${id}`)}
+          onOpenSettings={() => setShowFolderOpts(true)}
           t={tr}
         />
         <main className="content-host">

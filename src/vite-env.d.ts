@@ -119,6 +119,7 @@ declare global {
     writeText: (file: string, content: string) => Promise<string>;
     saveBinary: (file: string, data: ArrayBuffer | Uint8Array) => Promise<string>;
     searchGlobal: (q: string) => Promise<FsRawItem[]>;
+    listKind: (dirs: string[], exts: string[]) => Promise<FsRawItem[]>;
     readText: (file: string) => Promise<string>;
     renameMany: (pairs: { src: string; name: string }[]) => Promise<string[]>;
     findDuplicates: (root: string) => Promise<{ groups: DupGroup[]; scanned: number }>;
