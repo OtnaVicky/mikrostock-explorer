@@ -501,10 +501,11 @@ function RenameInput({
 
 /** Cloud sync badge: pinned = selalu di perangkat, online = hanya di cloud. */
 function CloudBadge({ state }: { state: "pinned" | "online" }) {
+  const t = useTranslate();
   return (
     <span
       className={`cloud-badge ${state}`}
-      title={state === "pinned" ? "Selalu tersedia di perangkat (offline)" : "Hanya di cloud (online)"}
+      title={state === "pinned" ? t("cloud_pinned") : t("cloud_online")}
     >
       {state === "pinned" ? (
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">

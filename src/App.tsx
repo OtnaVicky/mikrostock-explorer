@@ -805,7 +805,7 @@ export default function App() {
             id: `pin:${p.path}`,
             name: p.name,
             kind: isFile ? ("file" as const) : ("folder" as const),
-            type: isFile ? "File" : "Folder File",
+            type: isFile ? tr("type_file") : tr("type_folderFile"),
             ext: isFile ? p.name.split(".").pop()?.toUpperCase() : undefined,
             absPath: p.path,
             target: isFile ? undefined : dirLoc(p.path),
@@ -1731,7 +1731,7 @@ export default function App() {
 
   const planImport = async (filePath: string): Promise<ImportPlan> => {
     const api = window.winApi?.fs;
-    if (!api) throw new Error("Impor metadata hanya tersedia di aplikasi Electron.");
+    if (!api) throw new Error(tr("toast_importElectronOnly"));
     const text = await api.readText(filePath);
     let rows;
     try {
@@ -2133,7 +2133,7 @@ export default function App() {
 
   const applyBatchRename = async (pairs: { src: string; name: string }[]) => {
     const api = window.winApi?.fs;
-    if (!api) throw new Error("Batch rename hanya tersedia di aplikasi Electron.");
+    if (!api) throw new Error(tr("toast_batchRenameElectronOnly"));
     const normKey = (p: string) => `p:${p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()}`;
     const dests = await api.renameMany(pairs);
     pairs.forEach((p, i) => {
@@ -2191,7 +2191,7 @@ export default function App() {
     persistent?: boolean;
   }) => {
     const api = window.winApi?.fs;
-    if (!api) throw new Error("Pemetaan drive hanya tersedia di aplikasi Electron.");
+    if (!api) throw new Error(tr("toast_driveMapElectronOnly"));
     await api.mapNetworkDrive(opts);
     refreshSys();
     await refreshMappedDrives();
@@ -2200,7 +2200,7 @@ export default function App() {
 
   const handleDisconnectDrive = async (letter: string) => {
     const api = window.winApi?.fs;
-    if (!api) throw new Error("Pemutusan drive hanya tersedia di aplikasi Electron.");
+    if (!api) throw new Error(tr("toast_driveUnmapElectronOnly"));
     await api.disconnectNetworkDrive(letter);
     refreshSys();
     await refreshMappedDrives();
@@ -2243,7 +2243,7 @@ export default function App() {
     const api = window.winApi?.fs;
     const dest = destDirNow();
     if (!api || !dest) {
-      demoToast(kind === "folder" ? "Folder baru" : "Dokumen teks baru");
+      demoToast(tr(kind === "folder" ? "toast_newFolderDemo" : "toast_newTextDemo"));
       return;
     }
     try {

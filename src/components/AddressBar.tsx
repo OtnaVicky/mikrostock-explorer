@@ -382,7 +382,7 @@ export function AddressBar({
             type="button"
             className="crumb-edit-btn"
             title={t("addr_editPath")}
-            aria-label="Edit path"
+            aria-label={t("addr_editAria")}
             onClick={beginEdit}
           >
             <Icon g={G.rename} size={12} />

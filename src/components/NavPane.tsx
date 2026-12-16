@@ -80,7 +80,7 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
   };
 
   return (
-    <nav className="navpane" aria-label="Navigasi">
+    <nav className="navpane" aria-label={t("nav_aria")}>
       <div className="nav-scroll">
         <NavRow icon={<Icon g={G.home} size={16} />} label={t("nav_home")} active={current === "Home"} onClick={() => onNavigate("Home")} />
         <NavRow
@@ -172,7 +172,7 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
                 <>
                   <NavRow
                     icon={<DriveIcon size={16} />}
-                    label="Disk Lokal (C:)"
+                    label={t("nav_localDisk")}
                     active={isActive("C:")}
                     depth={1}
                     onClick={() => onNavigate("C:")}

@@ -125,7 +125,7 @@ export function DetailsPane({
   );
 
   return (
-    <aside className="details-pane" aria-label="Panel detail">
+    <aside className="details-pane" aria-label={t("view_detailsPane")}>
       <div className="pane-head">
         <span className="pane-title">Detail</span>
         <button type="button" className="pane-close" title={t("pane_close")} onClick={onClose}>
@@ -217,7 +217,7 @@ export function DetailsPane({
                       ))}
                       <MenuSeparator />
                       <MenuItem
-                        label="Tag baru…"
+                        label={t("new_tag")}
                         iconNode={<MSym name="add" size={15} />}
                         onClick={() => {
                           close();
@@ -225,7 +225,7 @@ export function DetailsPane({
                         }}
                       />
                       <MenuItem
-                        label="Kelola tag…"
+                        label={t("manage_tags")}
                         iconNode={<MSym name="tune" size={15} />}
                         onClick={() => {
                           close();

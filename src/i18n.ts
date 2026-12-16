@@ -588,6 +588,19 @@ const id = {
   dlg_shortcutPh: "C:\\Pengguna\\…\\item",
   copy_moving: "Memindahkan item",
   copy_copying: "Menyalin item",
+  type_file: "File",
+  type_folderFile: "Folder File",
+  toast_importElectronOnly: "Impor metadata hanya tersedia di aplikasi Electron.",
+  toast_batchRenameElectronOnly: "Batch rename hanya tersedia di aplikasi Electron.",
+  toast_driveMapElectronOnly: "Pemetaan drive hanya tersedia di aplikasi Electron.",
+  toast_driveUnmapElectronOnly: "Pemutusan drive hanya tersedia di aplikasi Electron.",
+  toast_newFolderDemo: "Folder baru",
+  toast_newTextDemo: "Dokumen teks baru",
+  cloud_pinned: "Selalu tersedia di perangkat (offline)",
+  cloud_online: "Hanya di cloud (online)",
+  addr_editAria: "Edit path",
+  nav_aria: "Navigasi",
+  nav_localDisk: "Disk Lokal (C:)",
 } as const;
 
 export type MsgKey = keyof typeof id;
@@ -1164,6 +1177,19 @@ const en: Record<MsgKey, string> = {
   dlg_shortcutPh: "C:\\Users\\…\\item",
   copy_moving: "Moving items",
   copy_copying: "Copying items",
+  type_file: "File",
+  type_folderFile: "Folder File",
+  toast_importElectronOnly: "Metadata import is only available in the Electron app.",
+  toast_batchRenameElectronOnly: "Batch rename is only available in the Electron app.",
+  toast_driveMapElectronOnly: "Drive mapping is only available in the Electron app.",
+  toast_driveUnmapElectronOnly: "Drive disconnection is only available in the Electron app.",
+  toast_newFolderDemo: "New folder",
+  toast_newTextDemo: "New text document",
+  cloud_pinned: "Always available on this device (offline)",
+  cloud_online: "Cloud only (online)",
+  addr_editAria: "Edit path",
+  nav_aria: "Navigation",
+  nav_localDisk: "Local Disk (C:)",
 };
 
 const es: Partial<Record<MsgKey, string>> = {
@@ -1648,6 +1674,19 @@ const es: Partial<Record<MsgKey, string>> = {
   toast_zipFailed: "No se pudo crear el ZIP.",
   copy_moving: "Moviendo elementos",
   copy_copying: "Copiando elementos",
+  type_file: "Archivo",
+  type_folderFile: "Carpeta",
+  toast_importElectronOnly: "La importación de metadatos solo está disponible en la aplicación Electron.",
+  toast_batchRenameElectronOnly: "El cambio de nombre por lotes solo está disponible en la aplicación Electron.",
+  toast_driveMapElectronOnly: "La asignación de unidades solo está disponible en la aplicación Electron.",
+  toast_driveUnmapElectronOnly: "La desconexión de unidades solo está disponible en la aplicación Electron.",
+  toast_newFolderDemo: "Carpeta nueva",
+  toast_newTextDemo: "Documento de texto nuevo",
+  cloud_pinned: "Siempre disponible en este dispositivo (sin conexión)",
+  cloud_online: "Solo en la nube (en línea)",
+  addr_editAria: "Editar ruta",
+  nav_aria: "Navegación",
+  nav_localDisk: "Disco local (C:)",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2132,6 +2171,19 @@ const de: Partial<Record<MsgKey, string>> = {
   toast_zipFailed: "ZIP konnte nicht erstellt werden.",
   copy_moving: "Elemente werden verschoben",
   copy_copying: "Elemente werden kopiert",
+  type_file: "Datei",
+  type_folderFile: "Ordner",
+  toast_importElectronOnly: "Der Metadatenimport ist nur in der Electron-App verfügbar.",
+  toast_batchRenameElectronOnly: "Das Umbenennen mehrerer Dateien ist nur in der Electron-App verfügbar.",
+  toast_driveMapElectronOnly: "Die Laufwerkszuordnung ist nur in der Electron-App verfügbar.",
+  toast_driveUnmapElectronOnly: "Die Trennung von Laufwerken ist nur in der Electron-App verfügbar.",
+  toast_newFolderDemo: "Neuer Ordner",
+  toast_newTextDemo: "Neues Textdokument",
+  cloud_pinned: "Immer auf diesem Gerät verfügbar (offline)",
+  cloud_online: "Nur in der Cloud (online)",
+  addr_editAria: "Pfad bearbeiten",
+  nav_aria: "Navigation",
+  nav_localDisk: "Lokale Festplatte (C:)",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2616,6 +2668,19 @@ const ja: Partial<Record<MsgKey, string>> = {
   toast_zipFailed: "ZIP の作成に失敗しました。",
   copy_moving: "アイテムを移動中",
   copy_copying: "アイテムをコピー中",
+  type_file: "ファイル",
+  type_folderFile: "フォルダー",
+  toast_importElectronOnly: "メタデータのインポートは Electron アプリでのみ利用できます。",
+  toast_batchRenameElectronOnly: "一括リネームは Electron アプリでのみ利用できます。",
+  toast_driveMapElectronOnly: "ドライブのマップは Electron アプリでのみ利用できます。",
+  toast_driveUnmapElectronOnly: "ドライブの切断は Electron アプリでのみ利用できます。",
+  toast_newFolderDemo: "新しいフォルダー",
+  toast_newTextDemo: "新しいテキストドキュメント",
+  cloud_pinned: "常にこのデバイスで利用可能（オフライン）",
+  cloud_online: "クラウドのみ（オンライン）",
+  addr_editAria: "パスを編集",
+  nav_aria: "ナビゲーション",
+  nav_localDisk: "ローカルディスク (C:)",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3100,6 +3165,19 @@ const zh: Partial<Record<MsgKey, string>> = {
   toast_zipFailed: "创建 ZIP 失败。",
   copy_moving: "正在移动项目",
   copy_copying: "正在复制项目",
+  type_file: "文件",
+  type_folderFile: "文件夹",
+  toast_importElectronOnly: "元数据导入仅在 Electron 应用中可用。",
+  toast_batchRenameElectronOnly: "批量重命名仅在 Electron 应用中可用。",
+  toast_driveMapElectronOnly: "驱动器映射仅在 Electron 应用中可用。",
+  toast_driveUnmapElectronOnly: "断开驱动器仅在 Electron 应用中可用。",
+  toast_newFolderDemo: "新建文件夹",
+  toast_newTextDemo: "新建文本文档",
+  cloud_pinned: "始终在此设备上可用（离线）",
+  cloud_online: "仅云端（在线）",
+  addr_editAria: "编辑路径",
+  nav_aria: "导航",
+  nav_localDisk: "本地磁盘 (C:)",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };
