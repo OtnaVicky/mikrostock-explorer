@@ -64,6 +64,8 @@ interface Props {
   onCustomize: () => void;
   splitOpen: boolean;
   onToggleSplit: () => void;
+  palette: string;
+  onPalette: (c: string) => void;
   t: TranslateFn;
   lang: LangCode;
   onLang: (l: LangCode) => void;
@@ -73,6 +75,24 @@ interface Props {
 const ACCENT_OPTIONS = ["orange", "blue", "teal", "violet", "rose", "green"] as const;
 const BG_OPTIONS = ["default", "solid", "sky", "mint", "graphite"] as const;
 const SCALE_OPTIONS = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+const PALETTES: { code: string; label: string }[] = [
+  { code: "rustyglass", label: "Rusty Glass" },
+  { code: "carbon", label: "Carbon" },
+  { code: "charcoal", label: "Charcoal" },
+  { code: "deep-tide", label: "Deep Tide" },
+  { code: "espresso", label: "Espresso" },
+  { code: "fjord", label: "Fjord" },
+  { code: "glacier", label: "Glacier" },
+  { code: "graphite", label: "Graphite" },
+  { code: "ink", label: "Ink" },
+  { code: "obsidian", label: "Obsidian" },
+  { code: "onyx", label: "Onyx" },
+  { code: "paper", label: "Paper" },
+  { code: "sage", label: "Sage" },
+  { code: "smoke", label: "Smoke" },
+  { code: "storm", label: "Storm" },
+  { code: "vampire", label: "Vampire" },
+];
 
 export function CommandBar({
   hasSelection,
@@ -131,6 +151,8 @@ export function CommandBar({
   onCustomize,
   splitOpen,
   onToggleSplit,
+  palette,
+  onPalette,
   t,
   lang,
   onLang,
@@ -569,6 +591,15 @@ export function CommandBar({
                 { label: t("theme_system"), iconNode: <MSym name="contrast" size={16} />, checked: theme === "system", onClick: () => { onTheme("system"); close(); } },
                 { label: t("theme_darkGray"), icon: G.moon, checked: theme === "darkgray", onClick: () => { onTheme("darkgray"); close(); } },
               ]}
+            />
+            <MenuItem
+              label={t("theme_palette")}
+              iconNode={<MSym name="palette" size={16} />}
+              submenu={PALETTES.map((p) => ({
+                label: p.label,
+                checked: palette === p.code,
+                onClick: () => { onPalette(p.code); close(); },
+              }))}
             />
             <MenuItem
               label={t("theme_accent")}

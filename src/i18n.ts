@@ -602,6 +602,7 @@ const id = {
   nav_aria: "Navigasi",
   nav_localDisk: "Disk Lokal (C:)",
   theme_darkGray: "Abu tua",
+  theme_palette: "Palet tema",
   theme_accent: "Warna aksen",
   accent_orange: "Oranye",
   accent_blue: "Biru",
@@ -1232,6 +1233,7 @@ const en: Record<MsgKey, string> = {
   nav_aria: "Navigation",
   nav_localDisk: "Local Disk (C:)",
   theme_darkGray: "Dark gray",
+  theme_palette: "Theme palette",
   theme_accent: "Accent color",
   accent_orange: "Orange",
   accent_blue: "Blue",
@@ -1810,6 +1812,7 @@ const es: Partial<Record<MsgKey, string>> = {
   ws_empty: "Aún no hay espacios de trabajo guardados.",
   toast_workspaceSaved: "Espacio de trabajo «{name}» guardado.",
   toast_workspaceApplied: "Espacio de trabajo «{name}» abierto.",
+  theme_palette: "Paleta de temas",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2348,6 +2351,7 @@ const de: Partial<Record<MsgKey, string>> = {
   ws_empty: "Noch keine gespeicherten Arbeitsbereiche.",
   toast_workspaceSaved: "Arbeitsbereich „{name}“ gespeichert.",
   toast_workspaceApplied: "Arbeitsbereich „{name}“ geöffnet.",
+  theme_palette: "Themenpalette",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2886,6 +2890,7 @@ const ja: Partial<Record<MsgKey, string>> = {
   ws_empty: "保存されたワークスペースはまだありません。",
   toast_workspaceSaved: "ワークスペース「{name}」を保存しました。",
   toast_workspaceApplied: "ワークスペース「{name}」を開きました。",
+  theme_palette: "テーマパレット",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3424,6 +3429,7 @@ const zh: Partial<Record<MsgKey, string>> = {
   ws_empty: "尚未保存任何工作区。",
   toast_workspaceSaved: "已保存工作区“{name}”。",
   toast_workspaceApplied: "已打开工作区“{name}”。",
+  theme_palette: "主题调色板",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

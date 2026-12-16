@@ -476,8 +476,9 @@ export default function App() {
     showToast(tr("toast_workspaceSaved", { name }));
   };
   const deleteWorkspace = (name: string) => setWorkspaces((prev) => prev.filter((w) => w.name !== name));
-  const [accent, setAccent] = useState<string>(() => localStorage.getItem("mse-accent") || "orange");
+  const [accent, setAccent] = useState<string>(() => localStorage.getItem("mse-accent2") || "");
   const [bg, setBg] = useState<string>(() => localStorage.getItem("mse-bg") || "default");
+  const [palette, setPalette] = useState<string>(() => localStorage.getItem("mse-palette") || "rustyglass");
   const [uiScale, setUiScale] = useState<number>(() => {
     const v = parseFloat(localStorage.getItem("mse-scale") || "");
     return [0.8, 0.9, 1, 1.1, 1.25, 1.5].includes(v) ? v : 1;
@@ -1317,7 +1318,7 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem("mse-accent", accent);
+    localStorage.setItem("mse-accent2", accent);
     const root = document.documentElement.style;
     const color = ACCENT_COLORS[accent];
     if (color) {
@@ -1337,6 +1338,11 @@ export default function App() {
     localStorage.setItem("mse-bg", bg);
     document.body.dataset.bg = bg;
   }, [bg]);
+
+  useEffect(() => {
+    localStorage.setItem("mse-palette", palette);
+    document.documentElement.dataset.pal = palette;
+  }, [palette]);
 
   useEffect(() => {
     localStorage.setItem("mse-scale", String(uiScale));
@@ -4408,6 +4414,8 @@ export default function App() {
           onCustomize={() => setShowCustomize(true)}
           splitOpen={splitOpen}
           onToggleSplit={toggleSplit}
+          palette={palette}
+          onPalette={(c) => setPalette(c)}
         t={tr}
         lang={lang}
         onLang={changeLang}
