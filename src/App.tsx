@@ -2283,6 +2283,51 @@ export default function App() {
     else invalidateLoc(loc);
   };
 
+  // Paste an image or text from the clipboard as a new file in the current folder.
+  useEffect(() => {
+    const onPaste = async (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (clipboard) return; // internal file clipboard handles Ctrl+V itself
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const img = [...cd.files].find((f) => f.type.startsWith("image/"));
+      const text = img ? "" : cd.getData("text/plain");
+      if (!img && !text) return;
+      const api = window.winApi?.fs;
+      const dest = destDirNow();
+      if (!api || !dest) {
+        demoToast(tr("toast_pasteAsFile"));
+        return;
+      }
+      try {
+        let created: string;
+        if (img) {
+          const ext = (img.type.split("/")[1] || "png").replace("jpeg", "jpg");
+          const d = new Date();
+          const pad = (n: number) => String(n).padStart(2, "0");
+          const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+          const name = `${tr("paste_imageBase")} ${stamp}.${ext}`;
+          const full = dest.endsWith("\\") ? dest + name : dest + "\\" + name;
+          created = await api.saveBinary(full, await img.arrayBuffer());
+          showToast(tr("toast_pasteImageCreated"));
+        } else {
+          created = await api.createEmpty(dest, "text");
+          await api.writeText(created, text);
+          showToast(tr("toast_newTextCreated"));
+        }
+        if (dirLoc(dest) === active.loc || active.loc === "Gallery") {
+          reloadCurrent();
+          patch({ sel: [created] });
+        }
+      } catch {
+        showToast(tr("toast_pasteFileFailed"));
+      }
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  });
+
   const doNew = async (kind: "folder" | "text") => {
     const api = window.winApi?.fs;
     const dest = destDirNow();

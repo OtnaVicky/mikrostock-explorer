@@ -416,6 +416,9 @@ ipcMain.handle("fs:get-exif", (_e, p) => fsApi.getExif(String(p)));
 ipcMain.handle("fs:write-text", (_e, file, content) =>
   fsApi.writeTextFile(String(file), String(content ?? "")),
 );
+ipcMain.handle("fs:save-binary", (_e, file, data) =>
+  fsApi.saveBinaryFile(String(file), data),
+);
 ipcMain.handle("fs:read-text", (_e, file) => fsApi.readTextFile(String(file)));
 ipcMain.handle("fs:rename-many", (_e, pairs) =>
   fsApi.renameMany(Array.isArray(pairs) ? pairs : []),

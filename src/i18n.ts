@@ -616,6 +616,10 @@ const id = {
   bg_mint: "Mint",
   bg_graphite: "Grafit",
   theme_scale: "Skala antarmuka",
+  paste_imageBase: "Gambar tempel",
+  toast_pasteImageCreated: "Gambar ditempel sebagai file.",
+  toast_pasteFileFailed: "Gagal menempel sebagai file.",
+  toast_pasteAsFile: "Tempel sebagai file",
 } as const;
 
 export type MsgKey = keyof typeof id;
@@ -1220,6 +1224,10 @@ const en: Record<MsgKey, string> = {
   bg_mint: "Mint",
   bg_graphite: "Graphite",
   theme_scale: "Interface scale",
+  paste_imageBase: "Pasted image",
+  toast_pasteImageCreated: "Image pasted as a file.",
+  toast_pasteFileFailed: "Failed to paste as a file.",
+  toast_pasteAsFile: "Paste as file",
 };
 
 const es: Partial<Record<MsgKey, string>> = {
@@ -1732,6 +1740,10 @@ const es: Partial<Record<MsgKey, string>> = {
   bg_mint: "Menta",
   bg_graphite: "Grafito",
   theme_scale: "Escala de la interfaz",
+  paste_imageBase: "Imagen pegada",
+  toast_pasteImageCreated: "Imagen pegada como archivo.",
+  toast_pasteFileFailed: "No se pudo pegar como archivo.",
+  toast_pasteAsFile: "Pegar como archivo",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2244,6 +2256,10 @@ const de: Partial<Record<MsgKey, string>> = {
   bg_mint: "Minze",
   bg_graphite: "Grafit",
   theme_scale: "Oberflächenskalierung",
+  paste_imageBase: "Eingefügtes Bild",
+  toast_pasteImageCreated: "Bild als Datei eingefügt.",
+  toast_pasteFileFailed: "Einfügen als Datei fehlgeschlagen.",
+  toast_pasteAsFile: "Als Datei einfügen",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2756,6 +2772,10 @@ const ja: Partial<Record<MsgKey, string>> = {
   bg_mint: "ミント",
   bg_graphite: "グラファイト",
   theme_scale: "インターフェースの拡大率",
+  paste_imageBase: "貼り付けた画像",
+  toast_pasteImageCreated: "画像をファイルとして貼り付けました。",
+  toast_pasteFileFailed: "ファイルとして貼り付けできませんでした。",
+  toast_pasteAsFile: "ファイルとして貼り付け",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3268,6 +3288,10 @@ const zh: Partial<Record<MsgKey, string>> = {
   bg_mint: "薄荷色",
   bg_graphite: "石墨色",
   theme_scale: "界面缩放",
+  paste_imageBase: "粘贴的图像",
+  toast_pasteImageCreated: "图像已粘贴为文件。",
+  toast_pasteFileFailed: "粘贴为文件失败。",
+  toast_pasteAsFile: "粘贴为文件",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

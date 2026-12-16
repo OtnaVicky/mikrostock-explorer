@@ -1176,6 +1176,24 @@ async function writeTextFile(file, content) {
   return dest;
 }
 
+async function saveBinaryFile(file, data) {
+  let dest = path.resolve(String(file));
+  await fsp.mkdir(path.dirname(dest), { recursive: true });
+  if (fs.existsSync(dest)) {
+    const ext = path.extname(dest);
+    const base = dest.slice(0, dest.length - ext.length);
+    for (let i = 1; ; i++) {
+      const cand = `${base} (${i})${ext}`;
+      if (!fs.existsSync(cand)) {
+        dest = cand;
+        break;
+      }
+    }
+  }
+  await fsp.writeFile(dest, Buffer.from(data));
+  return dest;
+}
+
 async function readTextFile(file, maxBytes = 10 * 1024 * 1024) {
   const p = path.resolve(String(file));
   const st = await fsp.stat(p);
@@ -2534,6 +2552,7 @@ module.exports = {
   emptyRecycleBin,
   getExif,
   writeTextFile,
+  saveBinaryFile,
   readTextFile,
   renameMany,
   findDuplicates,

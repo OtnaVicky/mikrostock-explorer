@@ -117,6 +117,7 @@ declare global {
     emptyRecycle: () => Promise<number>;
     getExif: (p: string) => Promise<ExifInfo | null>;
     writeText: (file: string, content: string) => Promise<string>;
+    saveBinary: (file: string, data: ArrayBuffer | Uint8Array) => Promise<string>;
     readText: (file: string) => Promise<string>;
     renameMany: (pairs: { src: string; name: string }[]) => Promise<string[]>;
     findDuplicates: (root: string) => Promise<{ groups: DupGroup[]; scanned: number }>;
