@@ -1194,6 +1194,42 @@ async function saveBinaryFile(file, data) {
   return dest;
 }
 
+async function searchGlobalNames(query, limit = 1500) {
+  const q = String(query ?? "").toLowerCase().trim();
+  if (!q) return [];
+  const drives = (await listDrives()).filter((d) => d.type === 3);
+  const skip = new Set(["system volume information", "$recycle.bin", "recovery"]);
+  const matched = [];
+  const deadline = Date.now() + 25000;
+  const queue = drives.map((d) => d.path);
+  const worker = async () => {
+    while (queue.length > 0) {
+      if (matched.length >= limit || Date.now() > deadline) return;
+      const dir = queue.shift();
+      let entries;
+      try {
+        entries = await fsp.readdir(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const ent of entries) {
+        if (matched.length >= limit) return;
+        const full = path.join(dir, ent.name);
+        if (ent.name.toLowerCase().includes(q)) matched.push(full);
+        if (ent.isDirectory() && !skip.has(ent.name.toLowerCase())) queue.push(full);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+  const out = [];
+  for (let i = 0; i < matched.length; i += 32) {
+    const batch = matched.slice(i, i + 32);
+    const raws = await Promise.all(batch.map((p) => statItem(p).catch(() => null)));
+    for (const r of raws) if (r) out.push(r);
+  }
+  return out;
+}
+
 async function readTextFile(file, maxBytes = 10 * 1024 * 1024) {
   const p = path.resolve(String(file));
   const st = await fsp.stat(p);
@@ -2553,6 +2589,7 @@ module.exports = {
   getExif,
   writeTextFile,
   saveBinaryFile,
+  searchGlobalNames,
   readTextFile,
   renameMany,
   findDuplicates,

@@ -517,6 +517,13 @@ export const VIEWS: Record<string, FolderView> = {
     crumbs: [{ label: "Shelf", key: "Shelf" }],
     items: [],
   },
+  GlobalSearch: {
+    key: "GlobalSearch",
+    title: "Global Search",
+    kind: "folder",
+    crumbs: [{ label: "Global Search", key: "GlobalSearch" }],
+    items: [],
+  },
   Network: {
     key: "Network",
     title: "Jaringan",

@@ -44,12 +44,21 @@ interface Props {
   dropLoc: string | null;
   onDragOverDest: (loc: string | null, e?: ReactDragEvent) => void;
   onDropDest: (loc: string | null, e: ReactDragEvent) => void;
+  openTabs?: { id: string; title: string }[];
+  activeTabId?: string | null;
+  onSelectTab?: (id: string) => void;
+  onCloseTab?: (id: string) => void;
+  workspaces?: { name: string; locs: string[] }[];
+  onApplyWorkspace?: (name: string) => void;
+  onOpenWorkspaces?: () => void;
   t: TranslateFn;
 }
 
-export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDragOverDest, onDropDest, t }: Props) {
+export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDragOverDest, onDropDest, openTabs, activeTabId, onSelectTab, onCloseTab, workspaces, onApplyWorkspace, onOpenWorkspaces, t }: Props) {
   const [onedriveOpen, setOnedriveOpen] = useState(true);
   const [pcOpen, setPcOpen] = useState(true);
+  const [tabsOpen, setTabsOpen] = useState(true);
+  const [wsOpen, setWsOpen] = useState(true);
 
   const locActive = (loc: string) => {
     if (isDirLoc(loc)) {
@@ -210,6 +219,71 @@ export function NavPane({ current, onNavigate, resolveLoc, drives, dropLoc, onDr
           active={current === "Network"}
           onClick={() => onNavigate("Network")}
         />
+
+        <NavRow
+          icon={<Icon g={G.search} size={16} />}
+          label={t("search_global")}
+          active={current === "GlobalSearch"}
+          onClick={() => onNavigate("GlobalSearch")}
+        />
+        {(openTabs?.length ?? 0) > 0 && (
+          <div className="nav-group">
+            <div className="nav-header">
+              <button type="button" className="nav-header-main" onClick={() => setTabsOpen((o) => !o)}>
+                <Icon g={G.folderOpen} size={16} />
+                <span>{t("nav_openTabs")}</span>
+              </button>
+              <button type="button" className="nav-header-toggle" onClick={() => setTabsOpen((o) => !o)} aria-label={t("nav_openTabs")}>
+                <Icon g={G.chevronDown} size={10} className={"nav-header-chevron" + (tabsOpen ? "" : " closed")} />
+              </button>
+            </div>
+            {tabsOpen &&
+              openTabs!.map((tab) => (
+                <div
+                  key={tab.id}
+                  className={"navtab-row" + (tab.id === activeTabId ? " active" : "")}
+                  onClick={() => onSelectTab?.(tab.id)}
+                >
+                  <Icon g={G.folderOpen} size={13} />
+                  <span className="navtab-title">{tab.title}</span>
+                  <button
+                    type="button"
+                    className="navtab-close"
+                    title={t("close")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCloseTab?.(tab.id);
+                    }}
+                  >
+                    <Icon g={G.close} size={11} />
+                  </button>
+                </div>
+              ))}
+          </div>
+        )}
+
+        {(workspaces?.length ?? 0) > 0 && (
+          <div className="nav-group">
+            <div className="nav-header">
+              <button type="button" className="nav-header-main" onClick={() => setWsOpen((o) => !o)}>
+                <Icon g={G.folderOpen} size={16} />
+                <span>{t("ws_title")}</span>
+              </button>
+              <button type="button" className="nav-header-toggle" title={t("ws_title")} onClick={() => onOpenWorkspaces?.()}>
+                <Icon g={G.add} size={12} />
+              </button>
+            </div>
+            {wsOpen &&
+              workspaces!.map((ws) => (
+                <NavRow
+                  key={ws.name}
+                  icon={<Icon g={G.folderOpen} size={16} />}
+                  label={ws.name}
+                  onClick={() => onApplyWorkspace?.(ws.name)}
+                />
+              ))}
+          </div>
+        )}
       </div>
     </nav>
   );

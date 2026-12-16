@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld("winApi", {
     getExif: (p) => ipcRenderer.invoke("fs:get-exif", p),
     writeText: (file, content) => ipcRenderer.invoke("fs:write-text", file, content),
     saveBinary: (file, data) => ipcRenderer.invoke("fs:save-binary", file, data),
+    searchGlobal: (q) => ipcRenderer.invoke("fs:search-global", q),
     readText: (file) => ipcRenderer.invoke("fs:read-text", file),
     renameMany: (pairs) => ipcRenderer.invoke("fs:rename-many", pairs),
     findDuplicates: (root) => ipcRenderer.invoke("fs:find-duplicates", root),

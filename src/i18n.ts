@@ -632,6 +632,16 @@ const id = {
   customize_reset: "Atur ulang",
   view_split: "Tampilan terpisah",
   split_sync: "Sinkron",
+  search_global: "Pencarian Global",
+  search_globalHint: "Ketik untuk mencari nama file di seluruh drive lokal…",
+  nav_openTabs: "Tab terbuka",
+  ws_title: "Workspaces",
+  ws_saveCurrent: "Simpan tab saat ini",
+  ws_namePh: "Nama workspace…",
+  ws_apply: "Buka",
+  ws_empty: "Belum ada workspace tersimpan.",
+  toast_workspaceSaved: "Workspace “{name}” disimpan.",
+  toast_workspaceApplied: "Workspace “{name}” dibuka.",
 } as const;
 
 export type MsgKey = keyof typeof id;
@@ -1252,6 +1262,16 @@ const en: Record<MsgKey, string> = {
   customize_reset: "Reset",
   view_split: "Split view",
   split_sync: "Sync",
+  search_global: "Global Search",
+  search_globalHint: "Type to search file names across all local drives…",
+  nav_openTabs: "Open tabs",
+  ws_title: "Workspaces",
+  ws_saveCurrent: "Save current tabs",
+  ws_namePh: "Workspace name…",
+  ws_apply: "Open",
+  ws_empty: "No saved workspaces yet.",
+  toast_workspaceSaved: "Workspace “{name}” saved.",
+  toast_workspaceApplied: "Workspace “{name}” opened.",
 };
 
 const es: Partial<Record<MsgKey, string>> = {
@@ -1780,6 +1800,16 @@ const es: Partial<Record<MsgKey, string>> = {
   customize_reset: "Restablecer",
   view_split: "Vista dividida",
   split_sync: "Sincronizar",
+  search_global: "Búsqueda global",
+  search_globalHint: "Escribe para buscar nombres de archivo en todas las unidades locales…",
+  nav_openTabs: "Pestañas abiertas",
+  ws_title: "Espacios de trabajo",
+  ws_saveCurrent: "Guardar pestañas actuales",
+  ws_namePh: "Nombre del espacio de trabajo…",
+  ws_apply: "Abrir",
+  ws_empty: "Aún no hay espacios de trabajo guardados.",
+  toast_workspaceSaved: "Espacio de trabajo «{name}» guardado.",
+  toast_workspaceApplied: "Espacio de trabajo «{name}» abierto.",
 };
 
 const de: Partial<Record<MsgKey, string>> = {
@@ -2308,6 +2338,16 @@ const de: Partial<Record<MsgKey, string>> = {
   customize_reset: "Zurücksetzen",
   view_split: "Geteilte Ansicht",
   split_sync: "Synchronisieren",
+  search_global: "Globale Suche",
+  search_globalHint: "Geben Sie Text ein, um Dateinamen auf allen lokalen Laufwerken zu suchen…",
+  nav_openTabs: "Geöffnete Tabs",
+  ws_title: "Arbeitsbereiche",
+  ws_saveCurrent: "Aktuelle Tabs speichern",
+  ws_namePh: "Name des Arbeitsbereichs…",
+  ws_apply: "Öffnen",
+  ws_empty: "Noch keine gespeicherten Arbeitsbereiche.",
+  toast_workspaceSaved: "Arbeitsbereich „{name}“ gespeichert.",
+  toast_workspaceApplied: "Arbeitsbereich „{name}“ geöffnet.",
 };
 
 const ja: Partial<Record<MsgKey, string>> = {
@@ -2836,6 +2876,16 @@ const ja: Partial<Record<MsgKey, string>> = {
   customize_reset: "リセット",
   view_split: "分割表示",
   split_sync: "同期",
+  search_global: "グローバル検索",
+  search_globalHint: "ローカルドライブ全体でファイル名を検索するには入力してください…",
+  nav_openTabs: "開いているタブ",
+  ws_title: "ワークスペース",
+  ws_saveCurrent: "現在のタブを保存",
+  ws_namePh: "ワークスペース名…",
+  ws_apply: "開く",
+  ws_empty: "保存されたワークスペースはまだありません。",
+  toast_workspaceSaved: "ワークスペース「{name}」を保存しました。",
+  toast_workspaceApplied: "ワークスペース「{name}」を開きました。",
 };
 
 const zh: Partial<Record<MsgKey, string>> = {
@@ -3364,6 +3414,16 @@ const zh: Partial<Record<MsgKey, string>> = {
   customize_reset: "重置",
   view_split: "分屏视图",
   split_sync: "同步",
+  search_global: "全局搜索",
+  search_globalHint: "输入以在所有本地驱动器中搜索文件名…",
+  nav_openTabs: "打开的标签页",
+  ws_title: "工作区",
+  ws_saveCurrent: "保存当前标签页",
+  ws_namePh: "工作区名称…",
+  ws_apply: "打开",
+  ws_empty: "尚未保存任何工作区。",
+  toast_workspaceSaved: "已保存工作区“{name}”。",
+  toast_workspaceApplied: "已打开工作区“{name}”。",
 };
 
 const DICT: Record<LangCode, Partial<Record<MsgKey, string>>> = { id, en, es, de, ja, zh };

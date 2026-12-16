@@ -528,6 +528,12 @@ export async function fetchItemByPath(p: string): Promise<FsItem | null> {
   return raw ? rawToFsItem(raw) : null;
 }
 
+export async function fetchGlobalSearch(query: string): Promise<FsItem[]> {
+  if (!window.winApi?.fs?.searchGlobal) return [];
+  const raw = await window.winApi.fs.searchGlobal(query);
+  return raw.map(rawToFsItem);
+}
+
 /* ---------------- search ---------------- */
 
 const DOCUMENT_EXTS = new Set([

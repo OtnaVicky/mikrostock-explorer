@@ -2428,8 +2428,10 @@ export function Content({
     ? t("empty_search")
     : view.kind === "network"
       ? t("empty_network")
-      : view.key === "Shelf"
-        ? t("shelf_empty")
+      : view.key === "GlobalSearch"
+        ? t("search_globalHint")
+        : view.key === "Shelf"
+          ? t("shelf_empty")
         : t("empty_folder");
 
   /* ---- marquee (rubber-band) selection ---- */

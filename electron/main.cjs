@@ -419,6 +419,7 @@ ipcMain.handle("fs:write-text", (_e, file, content) =>
 ipcMain.handle("fs:save-binary", (_e, file, data) =>
   fsApi.saveBinaryFile(String(file), data),
 );
+ipcMain.handle("fs:search-global", (_e, q) => fsApi.searchGlobalNames(String(q ?? "")));
 ipcMain.handle("fs:read-text", (_e, file) => fsApi.readTextFile(String(file)));
 ipcMain.handle("fs:rename-many", (_e, pairs) =>
   fsApi.renameMany(Array.isArray(pairs) ? pairs : []),

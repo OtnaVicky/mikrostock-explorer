@@ -13,6 +13,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
 import { SplitPane } from "./components/SplitPane";
+import type { Workspace } from "./components/WorkspacesDialog";
 import { getView, type FolderView, type FsItem } from "./data";
 import {
   HAS_FS,
@@ -20,6 +21,7 @@ import {
   dirLoc,
   fetchDir,
 fetchItemByPath,
+fetchGlobalSearch,
   fetchGalleryImages,
   fetchRecycleBin,
   fetchSearch,
@@ -90,6 +92,7 @@ const TagDialog = lazy(() => import("./components/TagDialog").then((m) => ({ def
 const TagManager = lazy(() => import("./components/TagManager").then((m) => ({ default: m.TagManager })));
 const ChangelogDialog = lazy(() => import("./components/ChangelogDialog").then((m) => ({ default: m.ChangelogDialog })));
 const CommandPalette = lazy(() => import("./components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+const WorkspacesDialog = lazy(() => import("./components/WorkspacesDialog").then((m) => ({ default: m.WorkspacesDialog })));
 const CustomizeDialog = lazy(() => import("./components/CustomizeDialog").then((m) => ({ default: m.CustomizeDialog })));
 
 interface Tab {
@@ -448,6 +451,31 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("mse-hidden-cmds", JSON.stringify(hiddenCmds));
   }, [hiddenCmds]);
+
+  const [workspaces, setWorkspaces] = useState<Workspace[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("mse-workspaces") || "[]");
+      return Array.isArray(v) ? v.filter((w) => w && typeof w.name === "string" && Array.isArray(w.locs)) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [showWorkspaces, setShowWorkspaces] = useState(false);
+  useEffect(() => {
+    localStorage.setItem("mse-workspaces", JSON.stringify(workspaces));
+  }, [workspaces]);
+  const applyWorkspace = (ws: Workspace) => {
+    if (!ws.locs.length) return;
+    const newTabs = ws.locs.map((l) => makeTab(l, active));
+    setTabs(newTabs);
+    setActiveId(newTabs[0].id);
+    showToast(tr("toast_workspaceApplied", { name: ws.name }));
+  };
+  const saveWorkspace = (name: string) => {
+    setWorkspaces((prev) => [...prev.filter((w) => w.name !== name), { name, locs: tabs.map((tb) => tb.loc) }]);
+    showToast(tr("toast_workspaceSaved", { name }));
+  };
+  const deleteWorkspace = (name: string) => setWorkspaces((prev) => prev.filter((w) => w.name !== name));
   const [accent, setAccent] = useState<string>(() => localStorage.getItem("mse-accent") || "orange");
   const [bg, setBg] = useState<string>(() => localStorage.getItem("mse-bg") || "default");
   const [uiScale, setUiScale] = useState<number>(() => {
@@ -827,7 +855,7 @@ export default function App() {
   }, [ctx?.item?.id]);
   const viewData: FolderView = useMemo(() => {
     const loc = active.loc;
-    if (!HAS_FS || !sys) return loc === "Shelf" ? { ...getView(loc), title: tr("nav_shelf") } : getView(loc);
+    if (!HAS_FS || !sys) return loc === "Shelf" ? { ...getView(loc), title: tr("nav_shelf") } : loc === "GlobalSearch" ? { ...getView(loc), title: tr("search_global") } : getView(loc);
     const searching = active.search.trim().length > 0 && folderOpts.recursiveSearch;
     const p = pathOfLoc(loc);
     if (p) {
@@ -895,6 +923,9 @@ export default function App() {
     }
     if (loc === "Shelf") {
       return { ...getView("Shelf"), items: dirCache["Shelf"] ?? [], title: tr("nav_shelf") };
+    }
+    if (loc === "GlobalSearch") {
+      return { ...getView("GlobalSearch"), items: dirCache["GlobalSearch"] ?? [], title: tr("search_global") };
     }
     return getView(loc);
   }, [active.loc, sys, dirCache, pinned, active.search, folderOpts, zipEntries, lang]);
@@ -1313,6 +1344,28 @@ export default function App() {
     if (api?.setZoom) api.setZoom(uiScale);
     else document.documentElement.style.zoom = uiScale === 1 ? "" : String(uiScale);
   }, [uiScale]);
+
+  useEffect(() => {
+    if (active.loc !== "GlobalSearch") return;
+    const q = active.search.trim();
+    if (!q) {
+      setDirCache((c) => ({ ...c, GlobalSearch: [] }));
+      return;
+    }
+    let cancelled = false;
+    const tmr = setTimeout(async () => {
+      try {
+        const items = await fetchGlobalSearch(q);
+        if (!cancelled) setDirCache((c) => ({ ...c, GlobalSearch: items }));
+      } catch {
+        if (!cancelled) setDirCache((c) => ({ ...c, GlobalSearch: [] }));
+      }
+    }, 450);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(tmr);
+    };
+  }, [active.loc, active.search]);
 
   useEffect(() => {
     document.title = `${viewData.title} - Mikrostock Explorer`;
@@ -4213,6 +4266,9 @@ export default function App() {
     { id: "nav-network", label: tr("nav_network"), run: () => navigate("Network") },
     { id: "nav-recycle", label: tr("nav_recycle"), run: () => navigate("RecycleBin") },
     { id: "nav-shelf", label: tr("nav_shelf"), run: () => navigate("Shelf") },
+    { id: "global-search", label: tr("search_global"), run: () => { navigate("GlobalSearch"); setSearchFocusSignal((n) => n + 1); } },
+    { id: "workspaces", label: tr("ws_title"), run: () => setShowWorkspaces(true) },
+    ...workspaces.map((ws) => ({ id: `ws-${ws.name}`, label: ws.name, run: () => applyWorkspace(ws) })),
     { id: "new-folder", label: tr("cmd_newTitle"), shortcut: "Ctrl+Shift+N", run: () => void doNew("folder") },
     { id: "new-text", label: tr("new_text"), run: () => void doNew("text") },
     { id: "refresh", label: tr("refresh"), shortcut: "F5", run: () => refresh() },
@@ -4398,6 +4454,34 @@ export default function App() {
           dropLoc={dropLoc}
           onDragOverDest={handleDragOverDest}
           onDropDest={handleDropDest}
+          openTabs={tabs.map((tb) => ({
+            id: tb.id,
+            title:
+              tb.loc === "Home"
+                ? tr("nav_home")
+                : tb.loc === "Gallery"
+                  ? tr("nav_gallery")
+                  : tb.loc === "RecycleBin"
+                    ? tr("nav_recycle")
+                    : tb.loc === "Shelf"
+                      ? tr("nav_shelf")
+                      : tb.loc === "GlobalSearch"
+                        ? tr("search_global")
+                        : tb.loc === "Network"
+                          ? tr("nav_network")
+                          : pathOfLoc(tb.loc)
+                            ? tb.loc.split(/[\\/]/).filter(Boolean).pop() ?? tb.loc
+                            : tb.loc,
+          }))}
+          activeTabId={activeId}
+          onSelectTab={(id) => setActiveId(id)}
+          onCloseTab={closeTab}
+          workspaces={workspaces}
+          onApplyWorkspace={(name) => {
+            const ws = workspaces.find((w) => w.name === name);
+            if (ws) applyWorkspace(ws);
+          }}
+          onOpenWorkspaces={() => setShowWorkspaces(true)}
           t={tr}
         />
         <main className="content-host">
@@ -4714,6 +4798,16 @@ export default function App() {
         <CommandPalette
           commands={paletteCommands}
           onClose={() => setPaletteOpen(false)}
+        />
+      )}
+
+      {showWorkspaces && (
+        <WorkspacesDialog
+          workspaces={workspaces}
+          onSave={saveWorkspace}
+          onApply={applyWorkspace}
+          onDelete={deleteWorkspace}
+          onClose={() => setShowWorkspaces(false)}
         />
       )}
 

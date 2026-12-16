@@ -709,6 +709,92 @@ input {
   z-index: 70;
 }
 
+/* sidebar open-tabs rows + workspace dialog */
+.navtab-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px 0 14px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: default;
+}
+
+.navtab-row:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.navtab-row.active {
+  background: var(--nav-sel);
+  color: var(--text);
+}
+
+.navtab-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navtab-close {
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  flex: none;
+}
+
+.navtab-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.palette-save-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.palette-save-input {
+  flex: 1;
+  height: 32px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: 8px;
+  background: var(--field);
+  padding: 0 10px;
+  color: var(--text);
+  outline: none;
+}
+
+.ws-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.ws-row-name {
+  flex: 1;
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-row-count {
+  color: var(--text-3);
+  font-size: 11px;
+  min-width: 16px;
+  text-align: right;
+}
+
 /* split view second pane */
 .split-pane {
   flex: 1;
