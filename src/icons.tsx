@@ -1,6 +1,6 @@
-import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
 import type { FsItem } from "./data";
-import { specialFolderKind, type SpecialFolderKind } from "./fs";
+import { mediaUrlForPath, specialFolderKind, type SpecialFolderKind } from "./fs";
 import folderDefaultIcon from "./assets/folder-icons/folder-default.svg";
 import folderTagSelesaiIcon from "./assets/folder-icons/tag-selesai.svg";
 import folderTagBerjalanIcon from "./assets/folder-icons/tag-berjalan.svg";
@@ -1363,10 +1363,57 @@ function Win11OfficeIcon({ kind, size }: { kind: "word" | "excel" | "ppt"; size:
   );
 }
 
+const shellIconCache = new Map<string, string | null>();
+
+/** Windows shell icon (associated icon) for a real path, cached per path. */
+function useShellIconSrc(item: FsItem): string | null {
+  const [src, setSrc] = useState<string | null>(() =>
+    item.absPath ? shellIconCache.get(item.absPath) ?? null : null,
+  );
+  useEffect(() => {
+    const api = window.winApi?.fs;
+    if (!api?.getFileIcon || !item.absPath) return;
+    if (shellIconCache.has(item.absPath)) {
+      setSrc(shellIconCache.get(item.absPath)!);
+      return;
+    }
+    let alive = true;
+    api
+      .getFileIcon(item.absPath)
+      .then((p) => {
+        const url = p ? mediaUrlForPath(p) : null;
+        shellIconCache.set(item.absPath!, url);
+        if (alive) setSrc(url);
+      })
+      .catch(() => {
+        shellIconCache.set(item.absPath!, null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [item.absPath]);
+  return src;
+}
+
 export function FileIcon({ item, size = 16, tint, asset }: { item: FsItem; size?: number; tint?: string; asset?: string }) {
   const theme = useIconTheme();
+  const shellSrc = useShellIconSrc(item);
+  const [shellFailed, setShellFailed] = useState(false);
   if (isGoogleDriveItem(item)) return <GoogleDriveIcon size={size} />;
   if (isOneDriveItem(item)) return <OneDriveIcon size={size} />;
+  if (shellSrc && !shellFailed && !asset && !tint) {
+    return (
+      <img
+        className={item.kind === "folder" ? "folder-icon-img" : "file-icon-img"}
+        src={shellSrc}
+        width={size}
+        height={size}
+        alt=""
+        draggable={false}
+        onError={() => setShellFailed(true)}
+      />
+    );
+  }
   if (item.kind === "folder") {
     const special = specialFolderKind(item.absPath);
     // Folder sistem tetap bergambar bawaan; folder biasa memakai aset kustom
