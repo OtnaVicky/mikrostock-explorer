@@ -12,6 +12,109 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.45.2",
+    date: "2026-12-16",
+    title: { id: "Log pembaruan dilengkapi", en: "Update log completed" },
+    bullets: {
+      id: [
+        "Entri riwayat untuk versi 0.42.0–0.45.1 ditambahkan ke dialog Tentang & Log Pembaruan.",
+        "Sejumlah label kecil yang tertinggal kini juga mengikuti bahasa antarmuka (menu panel detail, lencana cloud, dan label drive).",
+      ],
+      en: [
+        "History entries for versions 0.42.0–0.45.1 have been added to the About & Update Log dialog.",
+        "Several small leftover labels now follow the interface language too (details-pane menu, cloud badge, and drive label).",
+      ],
+    },
+  },
+  {
+    version: "0.45.1",
+    date: "2026-12-15",
+    title: { id: "Dialog dimuat sesuai kebutuhan", en: "Dialogs load on demand" },
+    bullets: {
+      id: [
+        "16 dialog kini dimuat terpisah saat pertama kali dibuka sehingga start aplikasi terasa lebih ringan.",
+        "Label progress penyalinan dan pemindahan item kini mengikuti bahasa antarmuka.",
+      ],
+      en: [
+        "16 dialogs now load separately the first time they open, so app start feels lighter.",
+        "Copy and move progress labels now follow the interface language.",
+      ],
+    },
+  },
+  {
+    version: "0.45.0",
+    date: "2026-12-15",
+    title: { id: "Terjemahan lengkap enam bahasa", en: "Complete translations in six languages" },
+    bullets: {
+      id: [
+        "Seluruh teks antarmuka — termasuk semua dialog dan pesan notifikasi — kini tersedia penuh dalam Bahasa Indonesia, English, Español, Deutsch, 日本語, dan 简体中文.",
+        "Bentuk tunggal dan jamak kini benar sesuai jumlah, misalnya “1 item selected” dan “1 elemento seleccionado”.",
+      ],
+      en: [
+        "Every interface text — including all dialogs and notification messages — is now fully available in Bahasa Indonesia, English, Español, Deutsch, 日本語, and 简体中文.",
+        "Singular and plural forms are now correct per count, e.g. “1 item selected” and “1 elemento seleccionado”.",
+      ],
+    },
+  },
+  {
+    version: "0.44.1",
+    date: "2026-12-15",
+    title: { id: "Perbaikan dropdown sisi kanan", en: "Right-side dropdown fixes" },
+    bullets: {
+      id: [
+        "Dropdown Urutkan dan Tampilkan tidak lagi keluar dari tepi kanan jendela.",
+        "Submenu kategori pada Opsi lainnya (Pilihan, Edit, Data, Alat, Tema, Bahasa) kini terbuka penuh di layar dan dapat diklik.",
+      ],
+      en: [
+        "The Sort and View dropdowns no longer run off the right edge of the window.",
+        "Category submenus under Other options (Selection, Edit, Data, Tools, Theme, Language) now open fully on screen and can be clicked.",
+      ],
+    },
+  },
+  {
+    version: "0.44.0",
+    date: "2026-12-15",
+    title: { id: "Dialog mengikuti bahasa & grid makin ringan", en: "Dialogs follow the language & lighter grid" },
+    bullets: {
+      id: [
+        "Semua dialog — Ganti Nama Massal, Ekspor/Impor metadata, Properti, Aturan Tag, Drive Jaringan, dan lainnya — serta pesan notifikasi mengikuti bahasa yang dipilih.",
+        "Tampilan ikon kini memakai virtualisasi: folder berisi ribuan item menggulir mulus tanpa menggambar semua ikon sekaligus.",
+      ],
+      en: [
+        "All dialogs — Batch Rename, Export/Import metadata, Properties, Tag Rules, Network Drive, and more — plus notification messages now follow the selected language.",
+        "Icon view is now virtualized: folders with thousands of items scroll smoothly without drawing every icon at once.",
+      ],
+    },
+  },
+  {
+    version: "0.43.0",
+    date: "2026-12-15",
+    title: { id: "Menu Opsi lainnya berkelompok", en: "Grouped Other-options menu" },
+    bullets: {
+      id: [
+        "Menu konteks dan menu Opsi lainnya mengikuti bahasa antarmuka yang dipilih.",
+        "Isi Opsi lainnya dikelompokkan menjadi kategori Pilihan, Edit, Data, Alat, Tema, dan Bahasa.",
+      ],
+      en: [
+        "Context menus and the Other-options menu follow the selected interface language.",
+        "Other options contents are grouped into Selection, Edit, Data, Tools, Theme, and Language categories.",
+      ],
+    },
+  },
+  {
+    version: "0.42.0",
+    date: "2026-12-15",
+    title: { id: "Logo aplikasi di log pembaruan", en: "App logo in the update log" },
+    bullets: {
+      id: [
+        "Logo aplikasi kini tampil di header dialog Tentang & Log Pembaruan dan pada item menunya di Opsi lainnya.",
+      ],
+      en: [
+        "The app logo now appears in the About & Update Log dialog header and on its menu item under Other options.",
+      ],
+    },
+  },
+  {
     version: "0.41.0",
     date: "2026-12-15",
     title: { id: "Log Pembaruan & pilihan bahasa", en: "Update log & language options" },
