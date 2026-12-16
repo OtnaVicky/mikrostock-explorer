@@ -12,6 +12,115 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.0.0",
+    date: "2026-12-16",
+    title: { id: "Versi 1.0 — tema RustyFiles & pencarian global", en: "Version 1.0 — RustyFiles themes & global search" },
+    bullets: {
+      id: [
+        "Tampilan dirombak mengikuti bahasa desain RustyFiles: 16 palet tema bernama (ditambah Rusty Glass bawaan) dengan versi terang & gelap, plus aksen, latar, dan skala antarmuka.",
+        "Sidebar baru: Disematkan, Jenis File, Drive dengan bar kapasitas, Cloud, dan Tag — menu Label serta Sesuaikan Tag kita dipertahankan.",
+        "Command Palette (Ctrl+Shift+P), Split View dua panel, Shelf (Rak), kustomisasi toolbar, tab sidebar & workspaces, serta Pencarian Global se-drive.",
+        "Panel pratinjau kini menampilkan dimensi gambar dan hash SHA-256; ukuran folder dapat dihitung langsung dari tampilan Detail.",
+      ],
+      en: [
+        "The look follows the RustyFiles design language: 16 named theme palettes (plus the built-in Rusty Glass) in light & dark, with accent, background, and interface scale.",
+        "New sidebar: Pinned, File kinds, Drives with capacity bars, Cloud, and Tags — our Label menu and Tag customization are preserved.",
+        "Command Palette (Ctrl+Shift+P), two-pane Split View, Shelf, toolbar customization, sidebar tabs & workspaces, and whole-drive Global Search.",
+        "The preview pane now shows image dimensions and SHA-256 hashes; folder sizes can be calculated right from Details view.",
+      ],
+    },
+  },
+  {
+    version: "0.50.0",
+    date: "2026-12-15",
+    title: { id: "Ukuran folder & hash di pratinjau", en: "Folder sizes & hashes in preview" },
+    bullets: {
+      id: [
+        "Kolom Ukuran pada tampilan Detail menampilkan “Hitung ukuran” untuk folder — klik untuk menghitung isi folder.",
+        "Panel pratinjau menampilkan dimensi gambar dan tombol hitung hash SHA-256.",
+      ],
+      en: [
+        "The Size column in Details view shows “Calculate size” for folders — click to measure a folder.",
+        "The preview pane shows image dimensions and a Calculate SHA-256 hash button.",
+      ],
+    },
+  },
+  {
+    version: "0.49.0",
+    date: "2026-12-15",
+    title: { id: "Pencarian global, tab sidebar & workspaces", en: "Global search, sidebar tabs & workspaces" },
+    bullets: {
+      id: [
+        "Halaman Pencarian Global mencari nama file di seluruh drive lokal.",
+        "Tab terbuka kini terlihat di sidebar; kumpulan tab dapat disimpan sebagai workspace dan dibuka kembali.",
+      ],
+      en: [
+        "The Global Search page finds file names across all local drives.",
+        "Open tabs now appear in the sidebar; tab sets can be saved as workspaces and reopened.",
+      ],
+    },
+  },
+  {
+    version: "0.48.0",
+    date: "2026-12-15",
+    title: { id: "Split View dua panel", en: "Two-pane Split View" },
+    bullets: {
+      id: [
+        "Menu Tampilkan kini memiliki “Tampilan terpisah”: panel kedua di samping panel utama.",
+        "Mode Sinkron mengikuti folder panel utama; matikan untuk membandingkan dua folder berbeda.",
+      ],
+      en: [
+        "The View menu gains “Split view”: a second pane beside the main one.",
+        "Sync mode follows the main pane’s folder; turn it off to compare two different folders.",
+      ],
+    },
+  },
+  {
+    version: "0.47.0",
+    date: "2026-12-15",
+    title: { id: "Command Palette, Rak & kustomisasi", en: "Command Palette, Shelf & customization" },
+    bullets: {
+      id: [
+        "Command Palette (Ctrl+Shift+P) untuk menjalankan perintah dan berpindah folder dengan cepat.",
+        "“Tambahkan ke rak” di menu konteks mengumpulkan file dari berbagai folder ke halaman Rak. Tombol toolbar dapat disembunyikan lewat Sesuaikan Toolbar.",
+      ],
+      en: [
+        "Command Palette (Ctrl+Shift+P) to run commands and jump to folders quickly.",
+        "“Add to shelf” in the context menu collects files from different folders onto the Shelf page. Toolbar buttons can be hidden via Customize Toolbar.",
+      ],
+    },
+  },
+  {
+    version: "0.46.1",
+    date: "2026-12-15",
+    title: { id: "Tempel gambar/teks jadi file", en: "Paste image/text as file" },
+    bullets: {
+      id: [
+        "Menempel gambar dari clipboard kini menyimpan file gambar baru di folder saat ini; teks clipboard menjadi file teks.",
+      ],
+      en: [
+        "Pasting an image from the clipboard now saves a new image file in the current folder; clipboard text becomes a text file.",
+      ],
+    },
+  },
+  {
+    version: "0.46.0",
+    date: "2026-12-15",
+    title: { id: "Tampilan baru ala Arke", en: "New Arke-inspired look" },
+    bullets: {
+      id: [
+        "Gradasi hangat, sidebar translusen, dan kartu konten membulat dengan bayangan; aksen oranye bawaan.",
+        "Pemilih warna aksen, latar jendela, tema abu tua, dan skala antarmuka 80–150%.",
+        "Spasi membuka Quick Look; Galeri menjadi masonry per bulan seperti Photos Arke.",
+      ],
+      en: [
+        "Warm gradient frame, translucent sidebar, and a rounded shadowed content card; orange accent by default.",
+        "Accent color and window background pickers, a dark-gray theme, and 80–150% interface scaling.",
+        "Space opens Quick Look; the Gallery becomes a month-grouped masonry like Arke’s Photos.",
+      ],
+    },
+  },
+  {
     version: "0.45.2",
     date: "2026-12-16",
     title: { id: "Log pembaruan dilengkapi", en: "Update log completed" },
