@@ -2673,15 +2673,16 @@ export default function App() {
     if (!item.absPath) return;
     const multi = selectedItems.length > 1 && selectedItems.some((i) => i.id === item.id);
     const paths = (multi ? selectedItems : [item]).filter((i) => i.absPath).map((i) => i.absPath!);
+    // Internal moves must be armed BEFORE the OS drag starts: the drop
+    // handlers read dragPaths, which is still null until React commits.
+    setDragPaths(paths);
     // Hand the drag to the OS with the real file payload so other apps
     // (upload targets, Explorer, browsers) accept the drop — like Explorer.
-    // Internal moves between our own folders keep working via dragPaths.
+    // NOTE: Electron's startDrag must run synchronously inside dragstart,
+    // and the HTML5 drag must NOT be preventDefault'ed or the OS drag
+    // never takes over (Chrome silently rejects the drop).
     if (window.winApi?.fs?.startDrag) {
-      e.preventDefault();
-      setDragPaths(paths);
-      void window.winApi.fs.startDrag(paths).then((ok) => {
-        if (!ok) setDragPaths(null);
-      });
+      window.winApi.fs.startDrag(paths);
       return;
     }
     setDragPaths(paths);
