@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.2.3",
+    date: "2026-12-21",
+    title: { id: "Klik lambat untuk ganti nama", en: "Slow-click to rename" },
+    bullets: {
+      id: [
+        "Mengklik sekali lagi nama file/folder yang sudah terpilih (klik lambat, seperti Windows Explorer) kini membuka mode ganti nama inline.",
+      ],
+      en: [
+        "Clicking the already-selected file/folder name once more (a slow click, like Windows Explorer) now opens inline rename.",
+      ],
+    },
+  },
+  {
     version: "1.2.1",
     date: "2026-12-21",
     title: { id: "Seret file ke aplikasi lain kini works", en: "Dragging files to other apps now works" },

@@ -2969,7 +2969,32 @@ export default function App() {
     return acc;
   }, {});
 
+  // Windows Explorer slow-click: clicking the already-selected single item
+  // again (without modifiers, after a short pause so double-clicks still
+  // open) enters inline rename — the same mode as F2 / context-menu rename.
+  const lastClickRef = useRef<{ id: string; at: number } | null>(null);
+
   const selectItem = (item: FsItem, e: ReactMouseEvent) => {
+    const now = Date.now();
+    const last = lastClickRef.current;
+    lastClickRef.current = { id: item.id, at: now };
+    if (
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.shiftKey &&
+      e.button === 0 &&
+      active.sel.length === 1 &&
+      active.sel[0] === item.id &&
+      item.absPath &&
+      item.kind !== "drive" &&
+      active.loc !== "RecycleBin" &&
+      !item.originalPath &&
+      last?.id === item.id &&
+      now - last.at > 400
+    ) {
+      doRename(item);
+      return;
+    }
     const ids = sortedItems.map((i) => i.id);
     if (e.shiftKey && anchorRef.current) {
       const a = ids.indexOf(anchorRef.current);
