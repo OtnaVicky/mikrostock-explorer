@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.2.1",
+    date: "2026-12-21",
+    title: { id: "Seret file ke aplikasi lain kini works", en: "Dragging files to other apps now works" },
+    bullets: {
+      id: [
+        "Menyeret file/folder ke aplikasi lain (unggah, Explorer, browser) sekarang menyerahkan payload file asli ke sistem, seperti di Explorer — sebelumnya hanya Alt+seret yang bekerja.",
+      ],
+      en: [
+        "Dragging files/folders to other apps (uploads, Explorer, browsers) now hands the real file payload to the OS, like in Explorer — previously only Alt+drag worked.",
+      ],
+    },
+  },
+  {
     version: "1.2.0",
     date: "2026-12-16",
     title: { id: "Arsip 7z/rar & indeks pencarian", en: "7z/rar archives & search index" },

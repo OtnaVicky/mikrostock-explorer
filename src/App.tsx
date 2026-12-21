@@ -2673,10 +2673,15 @@ export default function App() {
     if (!item.absPath) return;
     const multi = selectedItems.length > 1 && selectedItems.some((i) => i.id === item.id);
     const paths = (multi ? selectedItems : [item]).filter((i) => i.absPath).map((i) => i.absPath!);
-    if (e.altKey && window.winApi?.fs?.startDrag) {
-      // Alt+seret: hand the drag to the OS so files can be dropped in Explorer.
+    // Hand the drag to the OS with the real file payload so other apps
+    // (upload targets, Explorer, browsers) accept the drop — like Explorer.
+    // Internal moves between our own folders keep working via dragPaths.
+    if (window.winApi?.fs?.startDrag) {
       e.preventDefault();
-      void window.winApi.fs.startDrag(paths);
+      setDragPaths(paths);
+      void window.winApi.fs.startDrag(paths).then((ok) => {
+        if (!ok) setDragPaths(null);
+      });
       return;
     }
     setDragPaths(paths);
