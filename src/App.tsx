@@ -1567,6 +1567,41 @@ export default function App() {
   const parent = viewData.crumbs.length > 1 ? viewData.crumbs[viewData.crumbs.length - 2] : null;
   const canUp = !!parent?.key;
 
+  // Windows Explorer behavior: "Up one level" keeps the folder we just left
+  // selected (and focused) in the parent, instead of clearing the selection.
+  const navigateUp = () => {
+    const parentKey = parent?.key;
+    if (!parentKey) return;
+    const curPath = pathOfLoc(active.loc);
+    navigate(parentKey);
+    if (!curPath) return;
+    const parentItems = dirCache[parentKey] ?? [];
+    const match = parentItems.find(
+      (it) => it.absPath !== undefined && samePath(it.absPath, curPath),
+    );
+    if (match) {
+      patch({ sel: [match.id], focusId: match.id });
+      anchorRef.current = match.id;
+      focusAndScroll(match.id);
+    } else {
+      // Parent contents may still be loading: retry once after they arrive.
+      window.setTimeout(() => {
+        setDirCache((cache) => {
+          const items = cache[parentKey] ?? [];
+          const m = items.find(
+            (it) => it.absPath !== undefined && samePath(it.absPath, curPath),
+          );
+          if (m) {
+            patch({ sel: [m.id], focusId: m.id });
+            anchorRef.current = m.id;
+            focusAndScroll(m.id);
+          }
+          return cache;
+        });
+      }, 400);
+    }
+  };
+
   const refresh = () => {
     if (refreshing) return;
     setRefreshing(true);
@@ -4618,7 +4653,7 @@ export default function App() {
         canUp={canUp}
         onBack={goBack}
         onForward={goForward}
-        onUp={() => parent?.key && navigate(parent.key)}
+        onUp={navigateUp}
         onRefresh={refresh}
         refreshing={refreshing}
         onNavigate={navigate}

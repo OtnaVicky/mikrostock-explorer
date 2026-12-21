@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { getView, type FsItem } from "../data";
-import { dirLoc, fetchDir, pathOfLoc } from "../fs";
+import { dirLoc, fetchDir, pathOfLoc, samePath } from "../fs";
 import { G, Icon } from "../icons";
 import type { ItemMeta, TagDef } from "../meta";
 import type { GroupBy, SortKey, ViewMode } from "../types";
@@ -86,11 +86,39 @@ export function SplitPane({
     };
   }, [curPath, showHidden]);
 
+  const prevLocRef = useRef<string | null>(null);
   useEffect(() => {
     setSelected(new Set());
     setFocusId(null);
     anchorRef.current = null;
+    // Keep the folder we just left selected when going up one level.
+    if (prevLocRef.current && pathOfLoc(prevLocRef.current) && pathOfLoc(loc) === parentPathOf(prevLocRef.current)) {
+      const gone = pathOfLoc(prevLocRef.current)!;
+      const retry = () => {
+        const m = items.find((it) => it.absPath !== undefined && samePath(it.absPath, gone));
+        if (m) {
+          setSelected(new Set([m.id]));
+          setFocusId(m.id);
+          anchorRef.current = m.id;
+          requestAnimationFrame(() => {
+            document
+              .querySelector<HTMLElement>(`[data-item-id="${CSS.escape(m.id)}"]`)
+              ?.scrollIntoView({ block: "nearest" });
+          });
+          return true;
+        }
+        return false;
+      };
+      retry();
+      if (!retry()) window.setTimeout(retry, 400);
+    }
+    prevLocRef.current = loc;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loc]);
+
+  function parentPathOf(p: string): string {
+    return p.replace(/[\\/]+$/, "").split(/[\\/]/).slice(0, -1).join("\\");
+  }
 
   const sorted = useMemo(() => {
     const arr = [...items];
