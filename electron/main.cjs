@@ -63,6 +63,16 @@ const mseOpenTagPath =
   mseOpenTagIdx >= 0 && process.argv[mseOpenTagIdx + 1] && !process.argv[mseOpenTagIdx + 1].startsWith("--")
     ? process.argv[mseOpenTagIdx + 1]
     : null;
+const mseTagMenuIdx = process.argv.indexOf("--mse-tag-menu");
+const mseTagMenuPath =
+  mseTagMenuIdx >= 0 && process.argv[mseTagMenuIdx + 1] && !process.argv[mseTagMenuIdx + 1].startsWith("--")
+    ? process.argv[mseTagMenuIdx + 1]
+    : null;
+const mseLabelMenuIdx = process.argv.indexOf("--mse-label-menu");
+const mseLabelMenuPath =
+  mseLabelMenuIdx >= 0 && process.argv[mseLabelMenuIdx + 1] && !process.argv[mseLabelMenuIdx + 1].startsWith("--")
+    ? process.argv[mseLabelMenuIdx + 1]
+    : null;
 
 /* ---------------- single instance ---------------- */
 
@@ -71,11 +81,20 @@ if (!gotLock && !isTagCli) {
   app.quit();
 }
 app.on("second-instance", (_event, argv) => {
-  if (!isTagCli && argv && argv.includes("--mse-open")) {
-    const i = argv.indexOf("--mse-open");
-    const p = argv[i + 1];
-    if (p && !p.startsWith("--")) {
-      broadcast("nav:open-path", p);
+  if (!isTagCli && argv) {
+    const openIdx = argv.indexOf("--mse-open");
+    const tagIdx = argv.indexOf("--mse-tag-menu");
+    const labelIdx = argv.indexOf("--mse-label-menu");
+    const idx = openIdx >= 0 ? openIdx : tagIdx >= 0 ? tagIdx : labelIdx;
+    if (idx >= 0) {
+      const p = argv[idx + 1];
+      if (p && !p.startsWith("--")) {
+        broadcast("nav:open-path", p);
+        return;
+      }
+    }
+    if (argv.includes("--mse-customize")) {
+      broadcast("nav:customize-tags", true);
       return;
     }
   }
@@ -233,9 +252,13 @@ function createWindow(opts = {}) {
         ? [`--mse-open=${encodeURIComponent(mseOpenPath)}`]
         : mseOpenTagPath
           ? [`--mse-open=${encodeURIComponent(mseOpenTagPath)}`]
-          : mseCustomize
-            ? ["--mse-customize"]
-            : [],
+          : mseTagMenuPath
+            ? [`--mse-open=${encodeURIComponent(mseTagMenuPath)}`, "--mse-customize"]
+            : mseLabelMenuPath
+              ? [`--mse-open=${encodeURIComponent(mseLabelMenuPath)}`, "--mse-customize"]
+              : mseCustomize
+                ? ["--mse-customize"]
+                : [],
     },
   });
   windows.add(win);

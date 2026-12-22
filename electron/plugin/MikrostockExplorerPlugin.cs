@@ -57,7 +57,7 @@ namespace MikrostockExplorerPlugin
     public interface IEnumExplorerCommand
     {
         [PreserveSig]
-        uint Next(uint celt, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] IExplorerCommand[] rgelt, out uint pceltFetched);
+        uint Next(uint celt, IntPtr rgelt, out uint pceltFetched);
         [PreserveSig]
         uint Skip(uint celt);
         [PreserveSig]
@@ -341,14 +341,21 @@ namespace MikrostockExplorerPlugin
 
         public EnumCommands(IExplorerCommand[] items) { _items = items; }
 
-        public uint Next(uint celt, IExplorerCommand[] rgelt, out uint pceltFetched)
+        public uint Next(uint celt, IntPtr rgelt, out uint pceltFetched)
         {
             pceltFetched = 0;
-            if (celt == 0) return 0;
-            if (_index >= _items.Length) return 1; // S_FALSE
-            rgelt[0] = _items[_index++];
-            pceltFetched = 1;
-            return 0;
+            if (rgelt == IntPtr.Zero || celt == 0) return 0x80070057; // E_INVALIDARG
+            uint count = 0;
+            while (count < celt && _index < _items.Length)
+            {
+                var cmd = _items[_index++];
+                IntPtr pUnk = Marshal.GetIUnknownForObject(cmd);
+                Marshal.WriteIntPtr(rgelt, (int)(count * IntPtr.Size), pUnk);
+                // GetIUnknownForObject already AddRef'ed; ownership passes to caller.
+                count++;
+            }
+            pceltFetched = count;
+            return count == 0 ? 1u : 0u; // S_FALSE when nothing fetched
         }
 
         public uint Skip(uint celt) { _index = Math.Min((uint)_items.Length, _index + celt); return 0; }
@@ -599,5 +606,299 @@ namespace MikrostockExplorerPlugin
     {
         protected override string CategoryTitle { get { return "Label"; } }
         protected override Guid CategoryGuid { get { return new Guid("C3D4E5F6-3333-4000-8000-000000000007"); } }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROPERTYKEY
+    {
+        public Guid fmtid;
+        public uint pid;
+        public PROPERTYKEY(Guid fmtid, uint pid) { this.fmtid = fmtid; this.pid = pid; }
+    }
+
+    // ------------------------------------------------------------------
+    // Command bar provider (Windows 11 Explorer command bar, red area).
+    // Registered under HKLM\...\Explorer\CommandBar by the installer;
+    // Explorer instantiates one provider CLSID and asks by command GUID.
+    // ------------------------------------------------------------------
+
+    [ComImport]
+    [Guid("64961751-0835-43C0-8FFE-D57686530E64")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IExplorerCommandProvider
+    {
+        [PreserveSig]
+        uint GetCommands(out IntPtr ppEnum);
+        [PreserveSig]
+        uint GetCommand(ref Guid guidCommand, out IExplorerCommand ppCmd);
+    }
+
+    [ComVisible(true)]
+    [Guid("5A9E1C47-2B6D-4F80-9C31-6E8A0D4B72F0")]
+    [ClassInterface(ClassInterfaceType.None)]
+    public class CommandBarProvider : IExplorerCommandProvider
+    {
+        public static readonly Guid TagGuid = new Guid("B2C3D4E5-2222-4000-8000-000000000006");
+        public static readonly Guid LabelGuid = new Guid("C3D4E5F6-3333-4000-8000-000000000007");
+
+        public uint GetCommands(out IntPtr ppEnum)
+        {
+            ppEnum = IntPtr.Zero;
+            try
+            {
+                var items = new IExplorerCommand[] { new TagCommand(), new LabelCommand() };
+                var en = new EnumCommands(items);
+                ppEnum = Marshal.GetIUnknownForObject(en);
+                return 0;
+            }
+            catch
+            {
+                return 0x80004005;
+            }
+        }
+
+        public uint GetCommand(ref Guid guidCommand, out IExplorerCommand ppCmd)
+        {
+            ppCmd = null;
+            if (guidCommand == TagGuid) { ppCmd = new TagCommand(); return 0; }
+            if (guidCommand == LabelGuid) { ppCmd = new LabelCommand(); return 0; }
+            return 0x80004002; // E_NOINTERFACE
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Details columns via the property system:
+    //   Mikrostock.Tag   (PKEY_Mikrostock_Tag)
+    //   Mikrostock.Label (PKEY_Mikrostock_Label)
+    // Registered in PropertySchema by the installer; values are read
+    // live from mse-store.json by this property handler.
+    // ------------------------------------------------------------------
+
+    public static class MikrostockPropertyKeys
+    {
+        // FMTID chosen for this app; PIDs 100 (Tag) and 101 (Label).
+        public static readonly Guid Fmtid = new Guid("E64A2F91-4C7B-4D10-9E3A-5B8C1D2F6A70");
+        public const uint PidTag = 100;
+        public const uint PidLabel = 101;
+    }
+
+    [ComImport]
+    [Guid("9546E85B-DB43-4D73-B7AC-700C5E8A2C3F")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IInitializeWithFileName
+    {
+        [PreserveSig]
+        uint Initialize(string pszFilePath, uint grfMode);
+    }
+
+    [ComImport]
+    [Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBB7919")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IPropertyStore
+    {
+        [PreserveSig]
+        uint GetCount(out uint cProps);
+        [PreserveSig]
+        uint GetAt(uint iProp, out PROPERTYKEY pkey);
+        [PreserveSig]
+        uint GetValue(ref PROPERTYKEY key, out PROPVARIANT pv);
+        [PreserveSig]
+        uint SetValue(ref PROPERTYKEY key, ref PROPVARIANT pv);
+        [PreserveSig]
+        uint Commit();
+    }
+
+    [ComImport]
+    [Guid("EB9E77F2-3272-4CB3-9B2A-18E7E0C9778C")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IPropertyStoreCapabilities
+    {
+        [PreserveSig]
+        uint IsPropertyStored(ref PROPERTYKEY key);
+        [PreserveSig]
+        uint AreValuesStored(uint cProps, PROPERTYKEY[] rgProps, out uint[] rgResults);
+    }
+
+    [ComVisible(true)]
+    [Guid("0B7D4E63-9A12-4C5E-8F6A-3D5B9E7C2A41")]
+    [ClassInterface(ClassInterfaceType.None)]
+    public class TagLabelPropertyStore : IPropertyStore, IPropertyStoreCapabilities, IInitializeWithFileName
+    {
+        private string _filePath = "";
+
+        public uint Initialize(string pszFilePath, uint grfMode)
+        {
+            _filePath = pszFilePath ?? "";
+            return 0;
+        }
+
+        string ReadValue(uint pid)
+        {
+            try
+            {
+                string path = PluginUtil.StorePath();
+                if (!File.Exists(path) || string.IsNullOrEmpty(_filePath)) return "";
+                string json = File.ReadAllText(path, Encoding.UTF8);
+                // Find this file's entry by its normalized key.
+                string key = "p:" + _filePath.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
+                int ki = json.IndexOf("\"" + key + "\"", StringComparison.Ordinal);
+                if (ki < 0) return "";
+                int brace = json.IndexOf('{', ki);
+                if (brace < 0) return "";
+                int end = FindEnd(json, brace);
+                if (end < 0) return "";
+                string obj = json.Substring(brace, end - brace + 1);
+                if (pid == MikrostockPropertyKeys.PidTag)
+                {
+                    string tagId = FirstStringInArray(obj, "tags");
+                    if (string.IsNullOrEmpty(tagId)) return "";
+                    return TagNameById(json, tagId) ?? tagId;
+                }
+                else
+                {
+                    var labels = StringsInArray(obj, "labels");
+                    return string.Join(", ", labels.ToArray());
+                }
+            }
+            catch { return ""; }
+        }
+
+        static int FindEnd(string s, int start)
+        {
+            int depth = 0; bool inStr = false;
+            for (int i = start; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (inStr) { if (c == '\\') i++; else if (c == '"') inStr = false; continue; }
+                if (c == '"') inStr = true;
+                else if (c == '{') depth++;
+                else if (c == '}') { depth--; if (depth == 0) return i; }
+            }
+            return -1;
+        }
+
+        static string TagNameById(string json, string id)
+        {
+            int ti = json.IndexOf("\"tags\"", StringComparison.Ordinal);
+            int scopeEnd = json.IndexOf("\"meta\"", ti < 0 ? 0 : ti, StringComparison.Ordinal);
+            string scope = ti >= 0 ? json.Substring(ti, (scopeEnd > ti ? scopeEnd - ti : json.Length - ti)) : json;
+            int search = 0;
+            while (true)
+            {
+                int oi = scope.IndexOf('{', search);
+                if (oi < 0) break;
+                int oe = FindEnd(scope, oi);
+                if (oe < 0) break;
+                string obj = scope.Substring(oi, oe - oi + 1);
+                string oid = GetS(obj, "id");
+                if (oid == id) return GetS(obj, "name");
+                search = oe + 1;
+            }
+            return null;
+        }
+
+        static string GetS(string obj, string key)
+        {
+            string pat = "\"" + key + "\"";
+            int i = obj.IndexOf(pat, StringComparison.Ordinal);
+            if (i < 0) return null;
+            int colon = obj.IndexOf(':', i + pat.Length);
+            if (colon < 0) return null;
+            int q1 = obj.IndexOf('"', colon);
+            if (q1 < 0) return null;
+            int q2 = obj.IndexOf('"', q1 + 1);
+            if (q2 < 0) return null;
+            return obj.Substring(q1 + 1, q2 - q1 - 1);
+        }
+
+        static string FirstStringInArray(string obj, string key)
+        {
+            var list = StringsInArray(obj, key);
+            return list.Count > 0 ? list[0] : "";
+        }
+
+        static List<string> StringsInArray(string obj, string key)
+        {
+            var result = new List<string>();
+            string pat = "\"" + key + "\"";
+            int i = obj.IndexOf(pat, StringComparison.Ordinal);
+            if (i < 0) return result;
+            int b = obj.IndexOf('[', i + pat.Length);
+            if (b < 0) return result;
+            int e = obj.IndexOf(']', b);
+            if (e < 0) return result;
+            string inside = obj.Substring(b + 1, e - b - 1);
+            int pos = 0;
+            while (true)
+            {
+                int q1 = inside.IndexOf('"', pos);
+                if (q1 < 0) break;
+                int q2 = inside.IndexOf('"', q1 + 1);
+                if (q2 < 0) break;
+                result.Add(inside.Substring(q1 + 1, q2 - q1 - 1));
+                pos = q2 + 1;
+            }
+            return result;
+        }
+
+        public uint GetCount(out uint cProps) { cProps = 2; return 0; }
+
+        public uint GetAt(uint iProp, out PROPERTYKEY pkey)
+        {
+            if (iProp == 0) pkey = new PROPERTYKEY(MikrostockPropertyKeys.Fmtid, MikrostockPropertyKeys.PidTag);
+            else if (iProp == 1) pkey = new PROPERTYKEY(MikrostockPropertyKeys.Fmtid, MikrostockPropertyKeys.PidLabel);
+            else { pkey = new PROPERTYKEY(); return 0x80070057; }
+            return 0;
+        }
+
+        public uint GetValue(ref PROPERTYKEY key, out PROPVARIANT pv)
+        {
+            pv = new PROPVARIANT();
+            if (key.fmtid != MikrostockPropertyKeys.Fmtid) return 0;
+            string v = ReadValue(key.pid);
+            if (string.IsNullOrEmpty(v)) return 0;
+            pv.vt = 8; // VT_BSTR
+            pv.p = Marshal.StringToBSTR(v);
+            return 0;
+        }
+
+        public uint SetValue(ref PROPERTYKEY key, ref PROPVARIANT pv)
+        {
+            return 0x80070005; // E_ACCESSDENIED (read-only here)
+        }
+
+        public uint Commit() { return 0; }
+
+        public uint IsPropertyStored(ref PROPERTYKEY key)
+        {
+            return CheckStored(ref key);
+        }
+
+        uint CheckStored(ref PROPERTYKEY key)
+        {
+            if (key.fmtid != MikrostockPropertyKeys.Fmtid) return 1; // S_FALSE
+            return string.IsNullOrEmpty(ReadValue(key.pid)) ? 1u : 0u;
+        }
+
+        public uint AreValuesStored(uint cProps, PROPERTYKEY[] rgProps, out uint[] rgResults)
+        {
+            rgResults = new uint[cProps];
+            for (uint i = 0; i < cProps; i++)
+            {
+                rgResults[i] = CheckStored(ref rgProps[i]);
+            }
+            return 0;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROPVARIANT
+    {
+        public ushort vt;
+        public ushort wReserved1;
+        public ushort wReserved2;
+        public ushort wReserved3;
+        public IntPtr p;
+        public IntPtr p2;
     }
 }

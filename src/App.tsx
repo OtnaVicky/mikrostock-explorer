@@ -1187,7 +1187,8 @@ export default function App() {
     if (initOpen) {
       const p = decodeURIComponent(initOpen.slice("--mse-open=".length));
       if (p) void navigateFromText(p);
-    } else if ((api.initialArgs ?? []).includes("--mse-customize")) {
+    }
+    if ((api.initialArgs ?? []).includes("--mse-customize")) {
       setTagManager(true);
     }
     return () => unsub?.();
