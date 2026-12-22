@@ -30,12 +30,12 @@ namespace MikrostockExplorerPlugin
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IExplorerCommand
     {
-        uint GetTitle(IntPtr psiItemArray, out IntPtr ppszName);
-        uint GetIcon(IntPtr psiItemArray, out IntPtr ppszIcon);
-        uint GetToolTip(IntPtr psiItemArray, out IntPtr ppszToolTip);
+        uint GetTitle(IShellItemArray psiItemArray, out IntPtr ppszName);
+        uint GetIcon(IShellItemArray psiItemArray, out IntPtr ppszIcon);
+        uint GetToolTip(IShellItemArray psiItemArray, out IntPtr ppszToolTip);
         uint GetCanonicalName(out Guid pguidCommandName);
-        uint GetState(IntPtr psiItemArray, uint fMask, out uint pCmdState);
-        uint Invoke(IntPtr psiItemArray, IntPtr hwndBindCtx);
+        uint GetState(IShellItemArray psiItemArray, uint fMask, out uint pCmdState);
+        uint Invoke(IShellItemArray psiItemArray, IntPtr hwndBindCtx);
         uint GetFlags(out uint pFlags);
         uint EnumSubCommands(out IntPtr ppUnkEnum);
     }
@@ -45,7 +45,7 @@ namespace MikrostockExplorerPlugin
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IInitializeCommand
     {
-        void Initialize(string pszCommandName, IntPtr ppsiItemArray);
+        void Initialize(string pszCommandName, IShellItemArray ppsiItemArray);
     }
 
     [ComImport]
@@ -116,29 +116,44 @@ namespace MikrostockExplorerPlugin
                 "mikrostock-explorer", "mse-store.json");
         }
 
+        // Raw v-table calls (no RCW casting): IShellItemArray slots are
+        // BindToHandler=3, GetCount=4, GetAt=5; IShellItem.GetDisplayName=5.
+        // Casting via GetObjectForIUnknown threw NullReferenceException
+        // inside Explorer's process, which made it hide our commands.
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        delegate int GetCountDelegate(IntPtr self, out uint count);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        delegate int GetAtDelegate(IntPtr self, uint index, ref Guid riid, out IntPtr ppv);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        delegate int GetDisplayNameDelegate(IntPtr self, uint sigdn, out IntPtr ppsz);
+
+        static IntPtr VSlot(IntPtr obj, int slot)
+        {
+            IntPtr vtbl = Marshal.ReadIntPtr(obj, 0);
+            return Marshal.ReadIntPtr(vtbl, IntPtr.Size * slot);
+        }
+
         public static string[] ItemPaths(IntPtr pArray)
         {
             var list = new List<string>();
             if (pArray == IntPtr.Zero) return list.ToArray();
-            IShellItemArray array = null;
             try
             {
-                array = (IShellItemArray)Marshal.GetObjectForIUnknown(pArray);
+                var getCount = (GetCountDelegate)Marshal.GetDelegateForFunctionPointer(VSlot(pArray, 4), typeof(GetCountDelegate));
+                var getAt = (GetAtDelegate)Marshal.GetDelegateForFunctionPointer(VSlot(pArray, 5), typeof(GetAtDelegate));
                 uint count = 0;
-                try { array.GetCount(out count); } catch { return list.ToArray(); }
+                if (getCount(pArray, out count) != 0) return list.ToArray();
                 Guid iidItem = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
                 for (uint i = 0; i < count; i++)
                 {
                     IntPtr pItem = IntPtr.Zero;
                     try
                     {
-                        array.GetAt(i, ref iidItem, out pItem);
-                        if (pItem == IntPtr.Zero) continue;
-                        var item = (IShellItem)Marshal.GetObjectForIUnknown(pItem);
+                        if (getAt(pArray, i, ref iidItem, out pItem) != 0 || pItem == IntPtr.Zero) continue;
+                        var getName = (GetDisplayNameDelegate)Marshal.GetDelegateForFunctionPointer(VSlot(pItem, 5), typeof(GetDisplayNameDelegate));
                         IntPtr pName;
                         // SIGDN_FILESYSPATH = 0x80058000
-                        item.GetDisplayName(0x80058000, out pName);
-                        if (pName != IntPtr.Zero)
+                        if (getName(pItem, 0x80058000, out pName) == 0 && pName != IntPtr.Zero)
                         {
                             list.Add(Marshal.PtrToStringUni(pName));
                             Marshal.FreeCoTaskMem(pName);
@@ -149,7 +164,6 @@ namespace MikrostockExplorerPlugin
                 }
             }
             catch { }
-            finally { if (array != null) Marshal.ReleaseComObject(array); }
             return list.ToArray();
         }
 
@@ -368,29 +382,29 @@ namespace MikrostockExplorerPlugin
             return all.ToArray();
         }
 
-        public void Initialize(string pszCommandName, IntPtr ppsiItemArray)
+        public void Initialize(string pszCommandName, IShellItemArray ppsiItemArray)
         {
             if (_paths == null || _paths.Length == 0)
-                _paths = PluginUtil.ItemPaths(ppsiItemArray);
+                _paths = PluginUtil.ItemPaths(ppsiItemArray != null ? Marshal.GetIUnknownForObject(ppsiItemArray) : IntPtr.Zero);
             if ((_paths == null || _paths.Length == 0) && !string.IsNullOrEmpty(pszCommandName))
             {
                 // pszCommandName may carry the verb name only; ignore for paths.
             }
         }
 
-        public uint GetTitle(IntPtr psiItemArray, out IntPtr ppszName)
+        public uint GetTitle(IShellItemArray psiItemArray, out IntPtr ppszName)
         {
             ppszName = PluginUtil.AllocString(_title);
             return 0;
         }
 
-        public uint GetIcon(IntPtr psiItemArray, out IntPtr ppszIcon)
+        public uint GetIcon(IShellItemArray psiItemArray, out IntPtr ppszIcon)
         {
             ppszIcon = IntPtr.Zero;
             return 0;
         }
 
-        public uint GetToolTip(IntPtr psiItemArray, out IntPtr ppszToolTip)
+        public uint GetToolTip(IShellItemArray psiItemArray, out IntPtr ppszToolTip)
         {
             ppszToolTip = PluginUtil.AllocString(_title);
             return 0;
@@ -409,7 +423,7 @@ namespace MikrostockExplorerPlugin
             return 0;
         }
 
-        public uint GetState(IntPtr psiItemArray, uint fMask, out uint pCmdState)
+        public uint GetState(IShellItemArray psiItemArray, uint fMask, out uint pCmdState)
         {
             pCmdState = 0; // ECS_ENABLED
             return 0;
@@ -427,11 +441,11 @@ namespace MikrostockExplorerPlugin
             return 0x80004002; // E_NOINTERFACE
         }
 
-        public uint Invoke(IntPtr psiItemArray, IntPtr hwndBindCtx)
+        public uint Invoke(IShellItemArray psiItemArray, IntPtr hwndBindCtx)
         {
             try
             {
-                var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray);
+                var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray != null ? Marshal.GetIUnknownForObject(psiItemArray) : IntPtr.Zero);
                 switch (_kind)
                 {
                     case "tag":
@@ -471,25 +485,25 @@ namespace MikrostockExplorerPlugin
 
         private string[] _paths = new string[0];
 
-        public void Initialize(string pszCommandName, IntPtr ppsiItemArray)
+        public void Initialize(string pszCommandName, IShellItemArray ppsiItemArray)
         {
             if (_paths == null || _paths.Length == 0)
-                _paths = PluginUtil.ItemPaths(ppsiItemArray);
+                _paths = PluginUtil.ItemPaths(ppsiItemArray != null ? Marshal.GetIUnknownForObject(ppsiItemArray) : IntPtr.Zero);
         }
 
-        public uint GetTitle(IntPtr psiItemArray, out IntPtr ppszName)
+        public uint GetTitle(IShellItemArray psiItemArray, out IntPtr ppszName)
         {
             ppszName = PluginUtil.AllocString(CategoryTitle);
             return 0;
         }
 
-        public uint GetIcon(IntPtr psiItemArray, out IntPtr ppszIcon)
+        public uint GetIcon(IShellItemArray psiItemArray, out IntPtr ppszIcon)
         {
             ppszIcon = IntPtr.Zero;
             return 0;
         }
 
-        public uint GetToolTip(IntPtr psiItemArray, out IntPtr ppszToolTip)
+        public uint GetToolTip(IShellItemArray psiItemArray, out IntPtr ppszToolTip)
         {
             ppszToolTip = PluginUtil.AllocString("Mikrostock Explorer — " + CategoryTitle);
             return 0;
@@ -501,7 +515,7 @@ namespace MikrostockExplorerPlugin
             return 0;
         }
 
-        public uint GetState(IntPtr psiItemArray, uint fMask, out uint pCmdState)
+        public uint GetState(IShellItemArray psiItemArray, uint fMask, out uint pCmdState)
         {
             pCmdState = 0;
             return 0;
@@ -513,9 +527,9 @@ namespace MikrostockExplorerPlugin
             return 0;
         }
 
-        public uint Invoke(IntPtr psiItemArray, IntPtr hwndBindCtx)
+        public uint Invoke(IShellItemArray psiItemArray, IntPtr hwndBindCtx)
         {
-            var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray);
+            var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray != null ? Marshal.GetIUnknownForObject(psiItemArray) : IntPtr.Zero);
             if (paths.Length > 0)
                 PluginUtil.RunApp(new[] { "--mse-open", paths[0] });
             else

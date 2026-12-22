@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.3",
+    date: "2026-12-22",
+    title: { id: "Perbaikan handler COM plugin Explorer", en: "Explorer plugin COM handler fix" },
+    bullets: {
+      id: [
+        "Memperbaiki deklarasi IExplorerCommand/IInitializeCommand ke bentuk kanonis SDK (parameter IShellItemArray bertipe interface) dan mengambil path item lewat panggilan v-table mentah — sebelumnya marshaling RCW gagal dan Explorer menyembunyikan menu Tag/Label.",
+      ],
+      en: [
+        "Fixes the IExplorerCommand/IInitializeCommand declarations to the canonical SDK form (typed IShellItemArray parameters) and reads item paths via raw v-table calls — RCW marshaling previously failed and Explorer hid the Tag/Label menus.",
+      ],
+    },
+  },
+  {
     version: "1.3.2",
     date: "2026-12-22",
     title: { id: "Perbaikan menu Tag/Label di Explorer", en: "Fix for Tag/Label menus in Explorer" },
