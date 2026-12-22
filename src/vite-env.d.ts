@@ -237,6 +237,8 @@ declare global {
     isMaximized: () => Promise<boolean>;
     setZoom?: (factor: number) => void;
     onMaximizeChange: (cb: (state: { maximized: boolean }) => void) => () => void;
+    initialArgs?: string[];
+    onOpenPath?: (cb: (path: string) => void) => () => void;
     fs?: WinApiFs;
     store?: WinApiStore;
     onCopyProgress?: (

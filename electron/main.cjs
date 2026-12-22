@@ -34,13 +34,51 @@ function broadcast(channel, payload) {
   }
 }
 
+/* ---------------- Explorer plugin CLI (headless tag/label ops) ----------------
+ * Invoked by the Explorer shell extension: `Mikrostock Explorer.exe
+ * --mse-tag <tagId|-> <paths…>` etc. Runs before any window/single-instance
+ * logic and exits without starting the UI. */
+
+const tagCli = require("./tag-cli.cjs");
+const isTagCli =
+  process.argv.includes("--mse-tag") ||
+  process.argv.includes("--mse-label") ||
+  process.argv.includes("--mse-tags");
+const storeFileForCli = () => path.join(app.getPath("userData"), "mse-store.json");
+
+if (isTagCli) {
+  tagCli
+    .runTagCli(process.argv, storeFileForCli())
+    .catch(() => process.exit(1));
+}
+/* --mse-open <path>: open the app at a folder (used by "Buka di Mikrostock…") */
+const mseOpenIdx = process.argv.indexOf("--mse-open");
+const mseOpenPath =
+  mseOpenIdx >= 0 && process.argv[mseOpenIdx + 1] && !process.argv[mseOpenIdx + 1].startsWith("--")
+    ? process.argv[mseOpenIdx + 1]
+    : null;
+const mseCustomize = process.argv.includes("--mse-customize");
+const mseOpenTagIdx = process.argv.indexOf("--mse-open-tag");
+const mseOpenTagPath =
+  mseOpenTagIdx >= 0 && process.argv[mseOpenTagIdx + 1] && !process.argv[mseOpenTagIdx + 1].startsWith("--")
+    ? process.argv[mseOpenTagIdx + 1]
+    : null;
+
 /* ---------------- single instance ---------------- */
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
+const gotLock = !isTagCli && app.requestSingleInstanceLock();
+if (!gotLock && !isTagCli) {
   app.quit();
 }
-app.on("second-instance", () => {
+app.on("second-instance", (_event, argv) => {
+  if (!isTagCli && argv && argv.includes("--mse-open")) {
+    const i = argv.indexOf("--mse-open");
+    const p = argv[i + 1];
+    if (p && !p.startsWith("--")) {
+      broadcast("nav:open-path", p);
+      return;
+    }
+  }
   const target =
     lastFocusedWin && !lastFocusedWin.isDestroyed() ? lastFocusedWin : [...windows][0];
   if (!target) return;
@@ -191,6 +229,13 @@ function createWindow(opts = {}) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      additionalArguments: mseOpenPath
+        ? [`--mse-open=${encodeURIComponent(mseOpenPath)}`]
+        : mseOpenTagPath
+          ? [`--mse-open=${encodeURIComponent(mseOpenTagPath)}`]
+          : mseCustomize
+            ? ["--mse-customize"]
+            : [],
     },
   });
   windows.add(win);
@@ -798,12 +843,13 @@ app.whenReady().then(() => {
       return new Response(null, { status: 404 });
     }
   });
-  if (gotLock) createWindow();
+  if (gotLock && !isTagCli) createWindow();
   app.on("activate", () => {
-    if (gotLock && BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (gotLock && !isTagCli && BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on("window-all-closed", () => {
+  if (isTagCli) return;
   if (process.platform !== "darwin") app.quit();
 });

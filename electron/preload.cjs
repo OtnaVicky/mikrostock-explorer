@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld("winApi", {
     ipcRenderer.on("window:state", listener);
     return () => ipcRenderer.removeListener("window:state", listener);
   },
+  initialArgs: process.argv.filter((a) => a.startsWith("--mse-")),
+  onOpenPath: (cb) => {
+    const listener = (_event, p) => cb(p);
+    ipcRenderer.on("nav:open-path", listener);
+    return () => ipcRenderer.removeListener("nav:open-path", listener);
+  },
   fs: {
     listDir: (dir, includeHidden, cloudHint) =>
       ipcRenderer.invoke("fs:list-dir", dir, includeHidden, cloudHint),

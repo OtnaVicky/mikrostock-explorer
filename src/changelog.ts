@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.0",
+    date: "2026-12-22",
+    title: { id: "Plugin Explorer: Tag & Label di Windows Explorer", en: "Explorer plugin: Tags & Labels in Windows Explorer" },
+    bullets: {
+      id: [
+        "Klik kanan file/folder di Windows Explorer kini memiliki submenu “Mikrostock Explorer”: beri Tag (satu per item), beri Label marketplace, hapus tag, sesuaikan tag, atau buka di aplikasi ini.",
+        "Plugin memakai data yang sama (mse-store.json) — tag yang dipasang dari Explorer langsung terlihat di sini, dan sebaliknya.",
+        "Juga tersedia menu konteks klasik “Beri Tag Mikrostock…” sebagai cadangan.",
+      ],
+      en: [
+        "Right-clicking files/folders in Windows Explorer now shows a “Mikrostock Explorer” submenu: set a Tag (one per item), set marketplace Labels, clear the tag, customize tags, or open here.",
+        "The plugin uses the same data (mse-store.json) — tags set from Explorer appear here immediately, and vice versa.",
+        "A classic “Beri Tag Mikrostock…” context verb is included as a fallback.",
+      ],
+    },
+  },
+  {
     version: "1.2.3",
     date: "2026-12-21",
     title: { id: "Klik lambat untuk ganti nama", en: "Slow-click to rename" },

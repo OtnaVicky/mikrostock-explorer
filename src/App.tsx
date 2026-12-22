@@ -1179,6 +1179,23 @@ export default function App() {
 
   useEffect(() => {
     const api = window.winApi;
+    if (!api?.onOpenPath) return;
+    const unsub = api.onOpenPath((p) => {
+      if (p) void navigateFromText(p);
+    });
+    const initOpen = (api.initialArgs ?? []).find((a) => a.startsWith("--mse-open="));
+    if (initOpen) {
+      const p = decodeURIComponent(initOpen.slice("--mse-open=".length));
+      if (p) void navigateFromText(p);
+    } else if ((api.initialArgs ?? []).includes("--mse-customize")) {
+      setTagManager(true);
+    }
+    return () => unsub?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const api = window.winApi;
     if (!api?.onUpdateEvent) return;
     const offs = [
       api.onUpdateEvent("available", (p) => {

@@ -59,7 +59,8 @@
     ],
     "asarUnpack": [
       "electron/*.ps1",
-      "electron/bin/**"
+      "electron/bin/**",
+      "electron/plugin/**"
     ],
     "directories": {
       "output": "release"
@@ -77,7 +78,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Mikrostock Explorer"
+      "shortcutName": "Mikrostock Explorer",
+      "include": "electron/plugin/installer-hooks.nsh"
     },
     "portable": {
       "artifactName": "MikrostockExplorer-Portable-${version}.exe"
