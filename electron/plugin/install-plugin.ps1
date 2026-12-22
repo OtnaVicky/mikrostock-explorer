@@ -21,7 +21,8 @@ if (-not $DllPath) {
 }
 if (-not (Test-Path $DllPath)) { throw "Plugin DLL not found: $DllPath" }
 
-$CLSID = "{7E3A9B2C-5D84-4E1F-9A6B-1C2D3E4F5A6B}"
+$CLSID_TAG = "{7E3A9B2C-5D84-4E1F-9A6B-1C2D3E4F5A6B}"
+$CLSID_LABEL = "{3F7C1A9E-8B2D-4C6A-9E5F-2D8B4A6C0E1F}"
 $LEAF = "{8F4B2C6D-1A2E-4B5C-9D3E-7F1A2B3C4D5E}"
 
 function Set-RegValue([string]$Path, [string]$Name, [string]$Value) {
@@ -40,7 +41,8 @@ function Set-RegValue([string]$Path, [string]$Name, [string]$Value) {
 Write-Host "[1/5] Registering COM classes (HKCU CLSID) ..."
 $codeBase = "file:///" + ($DllPath -replace '\\', '/')
 foreach ($pair in @(
-  @{ Clsid = $CLSID; Prog = "MikrostockExplorerPlugin.RootCommand"; Class = "MikrostockExplorerPlugin.RootCommand" },
+  @{ Clsid = $CLSID_TAG; Prog = "MikrostockExplorerPlugin.TagCommand"; Class = "MikrostockExplorerPlugin.TagCommand" },
+  @{ Clsid = $CLSID_LABEL; Prog = "MikrostockExplorerPlugin.LabelCommand"; Class = "MikrostockExplorerPlugin.LabelCommand" },
   @{ Clsid = $LEAF;  Prog = "MikrostockExplorerPlugin.LeafCommand";  Class = "MikrostockExplorerPlugin.LeafCommand" }
 )) {
   $base = "Software\Classes\CLSID\$($pair.Clsid)"
@@ -55,24 +57,35 @@ foreach ($pair in @(
   Set-RegValue "$base\ProgID" "(Default)" $pair.Prog
 }
 
-Write-Host "[2/5] CommandStore (modern submenu, HKCU) ..."
-$cs = "Software\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\MikrostockExplorer"
-Set-RegValue $cs "MUIVerb" "Mikrostock Explorer"
-Set-RegValue $cs "Icon" "$AppExe,0"
-Set-RegValue $cs "ExplorerCommandHandler" $CLSID
-Set-RegValue $cs "SubCommands" ""
+Write-Host "[2/5] CommandStore (Tag + Label, HKCU) ..."
+$csTag = "Software\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\MikrostockTagCmd"
+Set-RegValue $csTag "MUIVerb" "Tag"
+Set-RegValue $csTag "Icon" "$AppExe,0"
+Set-RegValue $csTag "ExplorerCommandHandler" $CLSID_TAG
+Set-RegValue $csTag "SubCommands" ""
+$csLabel = "Software\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\MikrostockLabelCmd"
+Set-RegValue $csLabel "MUIVerb" "Label"
+Set-RegValue $csLabel "Icon" "$AppExe,0"
+Set-RegValue $csLabel "ExplorerCommandHandler" $CLSID_LABEL
+Set-RegValue $csLabel "SubCommands" ""
 
-Write-Host "[3/5] Context menus (Directory, Background, *, Drive) ..."
+Write-Host "[3/5] Context menus (Tag + Label on Directory, Background, *, Drive) ..."
 foreach ($root in @(
-  "Software\Classes\Directory\shell\MikrostockExplorer",
-  "Software\Classes\Directory\Background\shell\MikrostockExplorer",
-  "Software\Classes\*\shell\MikrostockExplorer",
-  "Software\Classes\Drive\shell\MikrostockExplorer"
+  "Software\Classes\Directory\shell",
+  "Software\Classes\Directory\Background\shell",
+  "Software\Classes\*\shell",
+  "Software\Classes\Drive\shell"
 )) {
-  Set-RegValue $root "MUIVerb" "Mikrostock Explorer"
-  Set-RegValue $root "Icon" "$AppExe,0"
-  Set-RegValue $root "ExplorerCommandHandler" $CLSID
-  Set-RegValue $root "SubCommands" ""
+  $tag = "$root\MikrostockTagCmd"
+  Set-RegValue $tag "MUIVerb" "Tag"
+  Set-RegValue $tag "Icon" "$AppExe,0"
+  Set-RegValue $tag "ExplorerCommandHandler" $CLSID_TAG
+  Set-RegValue $tag "SubCommands" ""
+  $lbl = "$root\MikrostockLabelCmd"
+  Set-RegValue $lbl "MUIVerb" "Label"
+  Set-RegValue $lbl "Icon" "$AppExe,0"
+  Set-RegValue $lbl "ExplorerCommandHandler" $CLSID_LABEL
+  Set-RegValue $lbl "SubCommands" ""
 }
 
 Write-Host "[4/5] Classic fallback verbs (Directory + *) ..."

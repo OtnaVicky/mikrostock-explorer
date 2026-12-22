@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.1",
+    date: "2026-12-22",
+    title: { id: "Menu Tag & Label langsung di Explorer", en: "Tag & Label menus directly in Explorer" },
+    bullets: {
+      id: [
+        "Menu konteks Windows Explorer kini menampilkan “Tag ▾” dan “Label ▾” langsung sebagai entri terpisah — klik kanan file/folder untuk memilih tag/label tanpa membuka submenu utama.",
+        "Memperbaiki GUID COM plugin ke nilai resmi Windows SDK (IExplorerCommand/IInitializeCommand/IShellItemArray) agar handler benar-benar dimuat Explorer.",
+      ],
+      en: [
+        "The Windows Explorer context menu now shows “Tag ▾” and “Label ▾” as separate top-level entries — right-click a file/folder to pick a tag/label without opening the main submenu.",
+        "Fixed the plugin COM GUIDs to the official Windows SDK values (IExplorerCommand/IInitializeCommand/IShellItemArray) so Explorer actually loads the handler.",
+      ],
+    },
+  },
+  {
     version: "1.3.0",
     date: "2026-12-22",
     title: { id: "Plugin Explorer: Tag & Label di Windows Explorer", en: "Explorer plugin: Tags & Labels in Windows Explorer" },
