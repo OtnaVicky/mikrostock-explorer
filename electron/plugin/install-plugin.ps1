@@ -25,6 +25,13 @@ $CLSID_TAG = "{7E3A9B2C-5D84-4E1F-9A6B-1C2D3E4F5A6B}"
 $CLSID_LABEL = "{3F7C1A9E-8B2D-4C6A-9E5F-2D8B4A6C0E1F}"
 $LEAF = "{8F4B2C6D-1A2E-4B5C-9D3E-7F1A2B3C4D5E}"
 
+function Remove-RegValue([string]$Path, [string]$Name) {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($Path, $true)
+  if ($key) {
+    try { $key.DeleteValue($Name, $false) } finally { $key.Close() }
+  }
+}
+
 function Set-RegValue([string]$Path, [string]$Name, [string]$Value) {
   $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($Path)
   try {
@@ -62,12 +69,13 @@ $csTag = "Software\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\
 Set-RegValue $csTag "MUIVerb" "Tag"
 Set-RegValue $csTag "Icon" "$AppExe,0"
 Set-RegValue $csTag "ExplorerCommandHandler" $CLSID_TAG
-Set-RegValue $csTag "SubCommands" ""
+Remove-RegValue $csTag "SubCommands"
+# NOTE: no SubCommands value here — an empty one hides the command entirely.
 $csLabel = "Software\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\MikrostockLabelCmd"
 Set-RegValue $csLabel "MUIVerb" "Label"
 Set-RegValue $csLabel "Icon" "$AppExe,0"
 Set-RegValue $csLabel "ExplorerCommandHandler" $CLSID_LABEL
-Set-RegValue $csLabel "SubCommands" ""
+Remove-RegValue $csLabel "SubCommands"
 
 Write-Host "[3/5] Context menus (Tag + Label on Directory, Background, *, Drive) ..."
 foreach ($root in @(
@@ -80,12 +88,12 @@ foreach ($root in @(
   Set-RegValue $tag "MUIVerb" "Tag"
   Set-RegValue $tag "Icon" "$AppExe,0"
   Set-RegValue $tag "ExplorerCommandHandler" $CLSID_TAG
-  Set-RegValue $tag "SubCommands" ""
+  Remove-RegValue $tag "SubCommands"
   $lbl = "$root\MikrostockLabelCmd"
   Set-RegValue $lbl "MUIVerb" "Label"
   Set-RegValue $lbl "Icon" "$AppExe,0"
   Set-RegValue $lbl "ExplorerCommandHandler" $CLSID_LABEL
-  Set-RegValue $lbl "SubCommands" ""
+  Remove-RegValue $lbl "SubCommands"
 }
 
 Write-Host "[4/5] Classic fallback verbs (Directory + *) ..."

@@ -509,7 +509,7 @@ namespace MikrostockExplorerPlugin
 
         public uint GetFlags(out uint pFlags)
         {
-            pFlags = 0x04; // ECF_HASSUBCOMMANDS
+            pFlags = 0x001; // ECF_HASSUBCOMMANDS (0x004 is ECF_HIDELABEL)
             return 0;
         }
 

@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.2",
+    date: "2026-12-22",
+    title: { id: "Perbaikan menu Tag/Label di Explorer", en: "Fix for Tag/Label menus in Explorer" },
+    bullets: {
+      id: [
+        "Memperbaiki flag ECF_HASSUBCOMMANDS (sebelumnya memakai nilai ECF_HIDELABEL yang menyembunyikan label menu) dan menghapus nilai SubCommands kosong di registry yang membuat perintah tersembunyi.",
+      ],
+      en: [
+        "Fixes the ECF_HASSUBCOMMANDS flag (it previously used the ECF_HIDELABEL value, hiding the menu label) and removes the empty SubCommands registry value that hid the commands.",
+      ],
+    },
+  },
+  {
     version: "1.3.1",
     date: "2026-12-22",
     title: { id: "Menu Tag & Label langsung di Explorer", en: "Tag & Label menus directly in Explorer" },
