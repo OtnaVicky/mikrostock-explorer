@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.5",
+    date: "2026-12-22",
+    title: { id: "Perbaikan plugin Explorer (command bar & kolom)", en: "Explorer plugin fix (command bar & columns)" },
+    bullets: {
+      id: [
+        "Memperbaiki deklarasi COM plugin ke bentuk kanonis SDK (IInitializeCommand menerima IPropertyBag; parameter array sebagai IntPtr) dan parser daftar tag dari mse-store.json.",
+        "Menambahkan provider command bar (tombol Tag/Label di bilah perintah Explorer) dan properti Mikrostock.Tag / Mikrostock.Label untuk kolom Details.",
+      ],
+      en: [
+        "Fixes the plugin COM declarations to the canonical SDK forms (IInitializeCommand takes an IPropertyBag; array parameters as IntPtr) and the tag-list parser for mse-store.json.",
+        "Adds a command-bar provider (Tag/Label buttons in Explorer's command bar) and Mikrostock.Tag / Mikrostock.Label properties for Details columns.",
+      ],
+    },
+  },
+  {
     version: "1.3.3",
     date: "2026-12-22",
     title: { id: "Perbaikan handler COM plugin Explorer", en: "Explorer plugin COM handler fix" },

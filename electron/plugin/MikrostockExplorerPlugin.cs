@@ -30,12 +30,12 @@ namespace MikrostockExplorerPlugin
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IExplorerCommand
     {
-        uint GetTitle(IShellItemArray psiItemArray, out IntPtr ppszName);
-        uint GetIcon(IShellItemArray psiItemArray, out IntPtr ppszIcon);
-        uint GetToolTip(IShellItemArray psiItemArray, out IntPtr ppszToolTip);
+        uint GetTitle(IntPtr psiItemArray, out IntPtr ppszName);
+        uint GetIcon(IntPtr psiItemArray, out IntPtr ppszIcon);
+        uint GetToolTip(IntPtr psiItemArray, out IntPtr ppszToolTip);
         uint GetCanonicalName(out Guid pguidCommandName);
-        uint GetState(IShellItemArray psiItemArray, uint fMask, out uint pCmdState);
-        uint Invoke(IShellItemArray psiItemArray, IntPtr hwndBindCtx);
+        uint GetState(IntPtr psiItemArray, uint fMask, out uint pCmdState);
+        uint Invoke(IntPtr psiItemArray, IntPtr hwndBindCtx);
         uint GetFlags(out uint pFlags);
         uint EnumSubCommands(out IntPtr ppUnkEnum);
     }
@@ -246,13 +246,7 @@ namespace MikrostockExplorerPlugin
                     continue;
                 }
                 if (c == '"') inStr = true;
-                else if (c == '[' || c == '{') depth++;
-                else if (c == ']' || c == '}')
-                {
-                    depth--;
-                    if (depth == 0) break;
-                }
-                else if (c == '{')
+                else if (c == '{' && depth == 1)
                 {
                     int end = FindObjectEnd(json, p);
                     if (end > p)
@@ -263,7 +257,15 @@ namespace MikrostockExplorerPlugin
                         if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name))
                             output.Add(new KeyValuePair<string, string>(id, name));
                         p = end;
+                        continue;
                     }
+                    depth++;
+                }
+                else if (c == '[' || c == '{') depth++;
+                else if (c == ']' || c == '}')
+                {
+                    depth--;
+                    if (depth == 0) break;
                 }
             }
         }
@@ -401,19 +403,19 @@ namespace MikrostockExplorerPlugin
             // array passed to GetTitle/Invoke, so nothing to do here.
         }
 
-        public uint GetTitle(IShellItemArray psiItemArray, out IntPtr ppszName)
+        public uint GetTitle(IntPtr psiItemArray, out IntPtr ppszName)
         {
             ppszName = PluginUtil.AllocString(_title);
             return 0;
         }
 
-        public uint GetIcon(IShellItemArray psiItemArray, out IntPtr ppszIcon)
+        public uint GetIcon(IntPtr psiItemArray, out IntPtr ppszIcon)
         {
             ppszIcon = IntPtr.Zero;
             return 0;
         }
 
-        public uint GetToolTip(IShellItemArray psiItemArray, out IntPtr ppszToolTip)
+        public uint GetToolTip(IntPtr psiItemArray, out IntPtr ppszToolTip)
         {
             ppszToolTip = PluginUtil.AllocString(_title);
             return 0;
@@ -432,7 +434,7 @@ namespace MikrostockExplorerPlugin
             return 0;
         }
 
-        public uint GetState(IShellItemArray psiItemArray, uint fMask, out uint pCmdState)
+        public uint GetState(IntPtr psiItemArray, uint fMask, out uint pCmdState)
         {
             pCmdState = 0; // ECS_ENABLED
             return 0;
@@ -450,11 +452,11 @@ namespace MikrostockExplorerPlugin
             return 0x80004002; // E_NOINTERFACE
         }
 
-        public uint Invoke(IShellItemArray psiItemArray, IntPtr hwndBindCtx)
+        public uint Invoke(IntPtr psiItemArray, IntPtr hwndBindCtx)
         {
             try
             {
-                var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray != null ? Marshal.GetIUnknownForObject(psiItemArray) : IntPtr.Zero);
+                var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray);
                 switch (_kind)
                 {
                     case "tag":
@@ -483,66 +485,54 @@ namespace MikrostockExplorerPlugin
     }
 
     // ------------------------------------------------------------------
-    // Category root command — behaves as "Tag ▾" or "Label ▾" depending
-    // on which CLSID Explorer instantiated (TagCommand / LabelCommand).
+    // Category root commands — "Tag ▾" and "Label ▾" as two SEPARATE
+    // standalone classes. (An abstract shared base produced a broken
+    // .NET COM v-table: every method threw NullReferenceException when
+    // Explorer called it natively, so the menus stayed hidden.)
     // ------------------------------------------------------------------
 
-    public abstract class CategoryCommand : IExplorerCommand, IInitializeCommand
+    [ComVisible(true)]
+    [Guid("7E3A9B2C-5D84-4E1F-9A6B-1C2D3E4F5A6B")]
+    [ClassInterface(ClassInterfaceType.None)]
+    public class TagCommand : IExplorerCommand, IInitializeCommand
     {
-        protected abstract string CategoryTitle { get; }
-        protected abstract Guid CategoryGuid { get; }
-
         private string[] _paths = new string[0];
 
-        public void Initialize(string pszCommandName, IntPtr ppb)
-        {
-            // ppb is an IPropertyBag (or null); paths are read from the
-            // array handed to GetTitle/Invoke.
-        }
+        public void Initialize(string pszCommandName, IntPtr ppb) { }
 
-        public uint GetTitle(IShellItemArray psiItemArray, out IntPtr ppszName)
+        public uint GetTitle(IntPtr psiItemArray, out IntPtr ppszName)
         {
-            ppszName = PluginUtil.AllocString(CategoryTitle);
+            ppszName = PluginUtil.AllocString("Tag");
             return 0;
         }
 
-        public uint GetIcon(IShellItemArray psiItemArray, out IntPtr ppszIcon)
-        {
-            ppszIcon = IntPtr.Zero;
-            return 0;
-        }
+        public uint GetIcon(IntPtr psiItemArray, out IntPtr ppszIcon) { ppszIcon = IntPtr.Zero; return 0; }
 
-        public uint GetToolTip(IShellItemArray psiItemArray, out IntPtr ppszToolTip)
+        public uint GetToolTip(IntPtr psiItemArray, out IntPtr ppszToolTip)
         {
-            ppszToolTip = PluginUtil.AllocString("Mikrostock Explorer — " + CategoryTitle);
+            ppszToolTip = PluginUtil.AllocString("Mikrostock Explorer — Tag");
             return 0;
         }
 
         public uint GetCanonicalName(out Guid pguidCommandName)
         {
-            pguidCommandName = CategoryGuid;
+            pguidCommandName = new Guid("B2C3D4E5-2222-4000-8000-000000000006");
             return 0;
         }
 
-        public uint GetState(IShellItemArray psiItemArray, uint fMask, out uint pCmdState)
-        {
-            pCmdState = 0;
-            return 0;
-        }
+        public uint GetState(IntPtr psiItemArray, uint fMask, out uint pCmdState) { pCmdState = 0; return 0; }
 
         public uint GetFlags(out uint pFlags)
         {
-            pFlags = 0x001; // ECF_HASSUBCOMMANDS (0x004 is ECF_HIDELABEL)
+            pFlags = 0x001; // ECF_HASSUBCOMMANDS
             return 0;
         }
 
-        public uint Invoke(IShellItemArray psiItemArray, IntPtr hwndBindCtx)
+        public uint Invoke(IntPtr psiItemArray, IntPtr hwndBindCtx)
         {
-            var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray != null ? Marshal.GetIUnknownForObject(psiItemArray) : IntPtr.Zero);
-            if (paths.Length > 0)
-                PluginUtil.RunApp(new[] { "--mse-open", paths[0] });
-            else
-                PluginUtil.RunApp(new string[0]);
+            var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray);
+            if (paths.Length > 0) PluginUtil.RunApp(new[] { "--mse-open", paths[0] });
+            else PluginUtil.RunApp(new string[0]);
             return 0;
         }
 
@@ -555,57 +545,93 @@ namespace MikrostockExplorerPlugin
                 List<KeyValuePair<string, string>> tags;
                 List<KeyValuePair<string, string>> labels;
                 PluginUtil.ReadStoreNames(out tags, out labels);
-
                 var items = new List<IExplorerCommand>();
-                Action<IExplorerCommand> addLeaf = delegate(IExplorerCommand cmd)
+                foreach (var kv in tags)
                 {
-                    var leaf = cmd as LeafCommand;
-                    if (leaf != null) leaf.SetPaths(paths);
-                    items.Add(cmd);
-                };
-
-                if (CategoryTitle == "Tag")
-                {
-                    foreach (var kv in tags)
-                        addLeaf(new LeafCommand(kv.Value, "tag", kv.Key));
-                    addLeaf(new LeafCommand("Hapus tag", "clear", ""));
-                    addLeaf(new LeafCommand("Sesuaikan Tag…", "customize", ""));
+                    var leaf = new LeafCommand(kv.Value, "tag", kv.Key);
+                    leaf.SetPaths(paths);
+                    items.Add(leaf);
                 }
-                else
-                {
-                    foreach (var kv in labels)
-                        addLeaf(new LeafCommand(kv.Value, "label", kv.Key));
-                    addLeaf(new LeafCommand("Sesuaikan Tag…", "customize", ""));
-                }
-                addLeaf(new LeafCommand("Buka di Mikrostock Explorer", "open", ""));
-
+                var clr = new LeafCommand("Hapus tag", "clear", ""); clr.SetPaths(paths); items.Add(clr);
+                var cust = new LeafCommand("Sesuaikan Tag…", "customize", ""); cust.SetPaths(paths); items.Add(cust);
+                var open = new LeafCommand("Buka di Mikrostock Explorer", "open", ""); open.SetPaths(paths); items.Add(open);
                 var en = new EnumCommands(items.ToArray());
                 ppUnkEnum = Marshal.GetIUnknownForObject(en);
                 return 0;
             }
-            catch
-            {
-                return 0x80004002;
-            }
+            catch { return 0x80004002; }
         }
-    }
-
-    [ComVisible(true)]
-    [Guid("7E3A9B2C-5D84-4E1F-9A6B-1C2D3E4F5A6B")]
-    [ClassInterface(ClassInterfaceType.None)]
-    public class TagCommand : CategoryCommand
-    {
-        protected override string CategoryTitle { get { return "Tag"; } }
-        protected override Guid CategoryGuid { get { return new Guid("B2C3D4E5-2222-4000-8000-000000000006"); } }
     }
 
     [ComVisible(true)]
     [Guid("3F7C1A9E-8B2D-4C6A-9E5F-2D8B4A6C0E1F")]
     [ClassInterface(ClassInterfaceType.None)]
-    public class LabelCommand : CategoryCommand
+    public class LabelCommand : IExplorerCommand, IInitializeCommand
     {
-        protected override string CategoryTitle { get { return "Label"; } }
-        protected override Guid CategoryGuid { get { return new Guid("C3D4E5F6-3333-4000-8000-000000000007"); } }
+        private string[] _paths = new string[0];
+
+        public void Initialize(string pszCommandName, IntPtr ppb) { }
+
+        public uint GetTitle(IntPtr psiItemArray, out IntPtr ppszName)
+        {
+            ppszName = PluginUtil.AllocString("Label");
+            return 0;
+        }
+
+        public uint GetIcon(IntPtr psiItemArray, out IntPtr ppszIcon) { ppszIcon = IntPtr.Zero; return 0; }
+
+        public uint GetToolTip(IntPtr psiItemArray, out IntPtr ppszToolTip)
+        {
+            ppszToolTip = PluginUtil.AllocString("Mikrostock Explorer — Label");
+            return 0;
+        }
+
+        public uint GetCanonicalName(out Guid pguidCommandName)
+        {
+            pguidCommandName = new Guid("C3D4E5F6-3333-4000-8000-000000000007");
+            return 0;
+        }
+
+        public uint GetState(IntPtr psiItemArray, uint fMask, out uint pCmdState) { pCmdState = 0; return 0; }
+
+        public uint GetFlags(out uint pFlags)
+        {
+            pFlags = 0x001; // ECF_HASSUBCOMMANDS
+            return 0;
+        }
+
+        public uint Invoke(IntPtr psiItemArray, IntPtr hwndBindCtx)
+        {
+            var paths = (_paths != null && _paths.Length > 0) ? _paths : PluginUtil.ItemPaths(psiItemArray);
+            if (paths.Length > 0) PluginUtil.RunApp(new[] { "--mse-open", paths[0] });
+            else PluginUtil.RunApp(new string[0]);
+            return 0;
+        }
+
+        public uint EnumSubCommands(out IntPtr ppUnkEnum)
+        {
+            ppUnkEnum = IntPtr.Zero;
+            try
+            {
+                var paths = _paths ?? new string[0];
+                List<KeyValuePair<string, string>> tags;
+                List<KeyValuePair<string, string>> labels;
+                PluginUtil.ReadStoreNames(out tags, out labels);
+                var items = new List<IExplorerCommand>();
+                foreach (var kv in labels)
+                {
+                    var leaf = new LeafCommand(kv.Value, "label", kv.Key);
+                    leaf.SetPaths(paths);
+                    items.Add(leaf);
+                }
+                var cust = new LeafCommand("Sesuaikan Tag…", "customize", ""); cust.SetPaths(paths); items.Add(cust);
+                var open = new LeafCommand("Buka di Mikrostock Explorer", "open", ""); open.SetPaths(paths); items.Add(open);
+                var en = new EnumCommands(items.ToArray());
+                ppUnkEnum = Marshal.GetIUnknownForObject(en);
+                return 0;
+            }
+            catch { return 0x80004002; }
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
