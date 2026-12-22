@@ -45,7 +45,10 @@ namespace MikrostockExplorerPlugin
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IInitializeCommand
     {
-        void Initialize(string pszCommandName, IShellItemArray ppsiItemArray);
+        // SDK: Initialize(LPCWSTR pszCommandName, IPropertyBag* ppb) — the
+        // second parameter is a property bag, NOT an item array. Declaring
+        // it as IShellItemArray broke the v-table and made Explorer hide us.
+        void Initialize(string pszCommandName, IntPtr ppb);
     }
 
     [ComImport]
@@ -68,14 +71,15 @@ namespace MikrostockExplorerPlugin
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IShellItemArray
     {
+        // SDK order: BindToHandler, GetPropertyStore,
+        // GetPropertyDescriptionList, GetAttributes, GetCount, GetItemAt, EnumItems.
         void BindToHandler(IntPtr pbc, ref Guid rbhid, ref Guid riid, out IntPtr ppvOut);
-        uint GetCount(out uint pdwNumItems);
-        uint GetAt(uint dwIndex, ref Guid riid, out IntPtr ppvOut);
-        uint GetEnumFlags(uint grfFlags, out IntPtr ppenumShellItems);
-        uint GetAttributes(uint dwAttribs, out uint pdwAttribs);
         uint GetPropertyStore(uint flags, ref Guid riid, out IntPtr ppvOut);
-        uint GetPropertyIndex(ref Guid key, uint index, out uint piIndex);
-        uint GetPropertyCount(out uint plength);
+        uint GetPropertyDescriptionList(ref Guid keyType, ref Guid riid, out IntPtr ppv);
+        uint GetAttributes(uint dwAttribFlags, uint sfgaoMask, out uint pdwAttribs);
+        uint GetCount(out uint pdwNumItems);
+        uint GetItemAt(uint dwIndex, out IShellItem ppsi);
+        uint EnumItems(out IntPtr ppenumShellItems);
     }
 
     [Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
@@ -117,7 +121,9 @@ namespace MikrostockExplorerPlugin
         }
 
         // Raw v-table calls (no RCW casting): IShellItemArray slots are
-        // BindToHandler=3, GetCount=4, GetAt=5; IShellItem.GetDisplayName=5.
+        // BindToHandler=3, GetPropertyStore=4, GetPropertyDescriptionList=5,
+        // GetAttributes=6, GetCount=7, GetItemAt=8, EnumItems=9;
+        // IShellItem.GetDisplayName=5.
         // Casting via GetObjectForIUnknown threw NullReferenceException
         // inside Explorer's process, which made it hide our commands.
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
@@ -139,8 +145,8 @@ namespace MikrostockExplorerPlugin
             if (pArray == IntPtr.Zero) return list.ToArray();
             try
             {
-                var getCount = (GetCountDelegate)Marshal.GetDelegateForFunctionPointer(VSlot(pArray, 4), typeof(GetCountDelegate));
-                var getAt = (GetAtDelegate)Marshal.GetDelegateForFunctionPointer(VSlot(pArray, 5), typeof(GetAtDelegate));
+                var getCount = (GetCountDelegate)Marshal.GetDelegateForFunctionPointer(VSlot(pArray, 7), typeof(GetCountDelegate));
+                var getAt = (GetAtDelegate)Marshal.GetDelegateForFunctionPointer(VSlot(pArray, 8), typeof(GetAtDelegate));
                 uint count = 0;
                 if (getCount(pArray, out count) != 0) return list.ToArray();
                 Guid iidItem = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
@@ -382,14 +388,10 @@ namespace MikrostockExplorerPlugin
             return all.ToArray();
         }
 
-        public void Initialize(string pszCommandName, IShellItemArray ppsiItemArray)
+        public void Initialize(string pszCommandName, IntPtr ppb)
         {
-            if (_paths == null || _paths.Length == 0)
-                _paths = PluginUtil.ItemPaths(ppsiItemArray != null ? Marshal.GetIUnknownForObject(ppsiItemArray) : IntPtr.Zero);
-            if ((_paths == null || _paths.Length == 0) && !string.IsNullOrEmpty(pszCommandName))
-            {
-                // pszCommandName may carry the verb name only; ignore for paths.
-            }
+            // ppb is an IPropertyBag (or null); item paths arrive via the
+            // array passed to GetTitle/Invoke, so nothing to do here.
         }
 
         public uint GetTitle(IShellItemArray psiItemArray, out IntPtr ppszName)
@@ -485,10 +487,10 @@ namespace MikrostockExplorerPlugin
 
         private string[] _paths = new string[0];
 
-        public void Initialize(string pszCommandName, IShellItemArray ppsiItemArray)
+        public void Initialize(string pszCommandName, IntPtr ppb)
         {
-            if (_paths == null || _paths.Length == 0)
-                _paths = PluginUtil.ItemPaths(ppsiItemArray != null ? Marshal.GetIUnknownForObject(ppsiItemArray) : IntPtr.Zero);
+            // ppb is an IPropertyBag (or null); paths are read from the
+            // array handed to GetTitle/Invoke.
         }
 
         public uint GetTitle(IShellItemArray psiItemArray, out IntPtr ppszName)

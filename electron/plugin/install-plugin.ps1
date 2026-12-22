@@ -1,6 +1,7 @@
 param(
   [string]$AppExe = "",
-  [string]$DllPath = ""
+  [string]$DllPath = "",
+  [switch]$Machine
 )
 $ErrorActionPreference = 'Stop'
 
@@ -26,14 +27,16 @@ $CLSID_LABEL = "{3F7C1A9E-8B2D-4C6A-9E5F-2D8B4A6C0E1F}"
 $LEAF = "{8F4B2C6D-1A2E-4B5C-9D3E-7F1A2B3C4D5E}"
 
 function Remove-RegValue([string]$Path, [string]$Name) {
-  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($Path, $true)
+  $key = $RegRoot.OpenSubKey($Path, $true)
   if ($key) {
     try { $key.DeleteValue($Name, $false) } finally { $key.Close() }
   }
 }
 
+$RegRoot = if ($Machine) { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
+
 function Set-RegValue([string]$Path, [string]$Name, [string]$Value) {
-  $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($Path)
+  $key = $RegRoot.CreateSubKey($Path)
   try {
     if ($Name -eq "(Default)") {
       $key.SetValue($null, $Value, [Microsoft.Win32.RegistryValueKind]::String)

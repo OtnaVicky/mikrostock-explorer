@@ -1,5 +1,7 @@
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -AssemblyName Microsoft.Win32.Registry
+param([switch]$Machine)
+$RegRoot = if ($Machine) { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
 $paths = @(
   "Software\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\MikrostockExplorer",
   "Software\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\MikrostockTagCmd",
@@ -23,6 +25,7 @@ $paths = @(
   "Software\Classes\CLSID\{8F4B2C6D-1A2E-4B5C-9D3E-7F1A2B3C4D5E}"
 )
 foreach ($p in $paths) {
-  [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($p, $false)
+  if ($Machine) { [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKeyTree($p, $false) }
+  else { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($p, $false) }
 }
 Write-Host "Plugin uninstalled. Restart Explorer to remove leftover menu entries."
